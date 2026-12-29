@@ -1,0 +1,200 @@
+import { useFocusEffect } from '@react-navigation/native';
+import { FlashList } from '@shopify/flash-list';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { Animated, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import { shelvesOf } from '../data/shelves';
+import type { Item } from '../data/types';
+import { setFrontBook } from '../state/book';
+import { useSubject } from '../state/browse';
+import { useHomeSections, useHomeUpkeep } from '../state/home';
+import { radius, space, useLayout } from '../theme';
+import { FullMessage, Skeleton, Txt } from '../ui/base';
+import { bookLabel } from '../ui/book';
+import { Cover } from '../ui/Cover';
+import { Deck, deckStep } from '../ui/Deck';
+import { useDockSpace } from '../ui/dock';
+import { openBook } from '../ui/flight';
+import { Lights } from '../ui/Lights';
+import { Press } from '../ui/motion';
+import { Screen, useClockShade } from '../ui/screen';
+import { Shelf } from '../ui/Shelf';
+import { HomeTop } from '../ui/Side';
+import { SubjectBar, SubjectEnd } from '../ui/Subjects';
+
+const GAP = 14;
+/** How far down the second column starts, so the wall reads as a wall and not as a table. */
+const STAGGER = 46;
+const MARGIN = space.l - GAP / 2;
+/** Books that arrive late mustn't push the page along. */
+const STAY_PUT = { disabled: true };
+
+export function ReadScreen() {
+  useHomeUpkeep();
+  const { width, wide } = useLayout();
+  const { height } = useWindowDimensions();
+  const bottom = useDockSpace();
+  const lists = useHomeSections();
+  const { shade, onScroll } = useClockShade();
+  const { front, picks, subjects } = useMemo(() => shelvesOf(lists, 'read'), [lists]);
+  const [subject, setSubject] = useState<string | null>(null);
+  const browsed = useSubject('read', subject);
+  const [room, setRoom] = useState(width);
+  const columns = wide ? 4 : 2;
+  const across = Math.floor((room - space.l * 2 - GAP * (columns - 1)) / columns);
+  const books = subject ? browsed.items ?? [] : picks;
+
+  const renderBook = useCallback(
+    ({ item, index }: { item: Item; index: number }) => (
+      <View style={[styles.brick, index > 0 && index < columns && index % 2 === 1 && styles.lower]}>
+        <WallBook item={item} width={across} />
+      </View>
+    ),
+    [across, columns],
+  );
+
+  return (
+    <Screen>
+      <View onLayout={e => setRoom(e.nativeEvent.layout.width)} style={styles.flex}>
+        <FlashList
+          key={columns}
+          contentContainerStyle={{ paddingBottom: bottom, paddingHorizontal: MARGIN }}
+          maintainVisibleContentPosition={STAY_PUT}
+          data={books}
+          drawDistance={600}
+          keyExtractor={item => item.itemId}
+          ListFooterComponent={books.length > 0 ? <SubjectEnd browsed={browsed} /> : null}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <Front items={front} />
+              <Shelf side="read" style={styles.shelf} />
+              <Txt accessibilityRole="header" kind="title" style={styles.browse}>
+                Find your next one
+              </Txt>
+              <SubjectBar subjects={subjects} chosen={subject} onChoose={setSubject} />
+            </View>
+          }
+          ListEmptyComponent={
+            // As high as the screen, so the page stays where it is while one subject's books make way for another's.
+            <View style={{ minHeight: height }}>
+              {subject && browsed.failed ? (
+                <FullMessage
+                  icon="book"
+                  title="The books won't load"
+                  text="Check your connection and try again."
+                  action="Try again"
+                  onAction={browsed.more}
+                />
+              ) : subject && browsed.items ? (
+                <FullMessage icon="book" title="Nothing here yet" text="Try another subject." />
+              ) : (
+                <Waiting columns={columns} across={across} />
+              )}
+            </View>
+          }
+          masonry
+          onEndReached={subject ? browsed.more : undefined}
+          onEndReachedThreshold={1}
+          onScroll={onScroll}
+          numColumns={columns}
+          renderItem={renderBook}
+          showsVerticalScrollIndicator={false}
+          testID="read_wall"
+        />
+      </View>
+      {shade}
+    </Screen>
+  );
+}
+
+function Front({ items }: { items: Item[] }) {
+  const { width } = useLayout();
+  const x = useRef(new Animated.Value(0)).current;
+  const at = useRef(0);
+  const step = deckStep(width);
+  const show = useCallback(
+    (index: number) => {
+      at.current = index;
+      const item = items[Math.max(0, Math.min(index, items.length - 1))];
+      if (item) setFrontBook({ key: item.itemId, picture: item.coverArt });
+    },
+    [items],
+  );
+  useFocusEffect(useCallback(() => show(at.current), [show]));
+  return (
+    <View>
+      <Lights items={items} x={x} step={step} />
+      <HomeTop />
+      {items.length > 0 ? (
+        <Deck items={items} x={x} onFront={show} />
+      ) : (
+        <Skeleton style={{ width: step, height: step * 1.46, marginLeft: space.l, marginBottom: 118 }} />
+      )}
+    </View>
+  );
+}
+
+/** The shape of the books on their way. */
+function Waiting({ columns, across }: { columns: number; across: number }) {
+  return (
+    <View accessibilityLabel="Loading" accessible style={styles.waiting}>
+      {Array.from({ length: columns }, (_, i) => (
+        <View key={i} style={i % 2 === 1 && styles.lower}>
+          {[0, 1].map(row => (
+            <View key={row} style={styles.waitingBook}>
+              <Skeleton style={{ width: across, height: Math.round(across * 1.46) }} />
+              <Skeleton style={[styles.waitingTitle, { width: across * 0.8 }]} />
+              <Skeleton style={[styles.waitingName, { width: across * 0.5 }]} />
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const WallBook = memo(function WallBook({ item, width }: { item: Item; width: number }) {
+  const cover = useRef<ViewInstance>(null);
+  return (
+    <Press
+      accessibilityLabel={bookLabel(item)}
+      accessibilityRole="button"
+      onPress={() => openBook(item, cover)}
+      style={{ width, marginBottom: 22 }}
+      testID="wall_book"
+    >
+      <Cover
+        box={cover}
+        uri={item.coverArt}
+        width={width}
+        height={Math.round(width * 1.46)}
+        mediaType={item.mediaType}
+        title={item.title}
+        creator={item.creator}
+        round={radius.s}
+      />
+      <Txt kind="item" numberOfLines={2} style={styles.wallTitle}>
+        {item.title}
+      </Txt>
+      {item.creator ? (
+        <Txt kind="small" tone="muted" numberOfLines={1}>
+          {item.creator}
+        </Txt>
+      ) : null}
+    </Press>
+  );
+});
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  // The wall is set in from the edges; what's above it isn't.
+  header: { marginHorizontal: -MARGIN },
+  brick: { paddingHorizontal: GAP / 2 },
+  lower: { paddingTop: STAGGER },
+  waiting: { flexDirection: 'row', gap: GAP, paddingHorizontal: GAP / 2 },
+  waitingBook: { marginBottom: 22 },
+  waitingTitle: { height: 16, borderRadius: 6, marginTop: 12 },
+  waitingName: { height: 12, borderRadius: 6, marginTop: 8 },
+  shelf: { marginTop: 22 },
+  browse: { paddingHorizontal: space.l, marginTop: 34, marginBottom: space.m },
+  wallTitle: { marginTop: 9 },
+});
