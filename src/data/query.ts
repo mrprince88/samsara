@@ -65,6 +65,11 @@ export function subjectQuery(subject: string, kind: MediaType): string {
   return `${query} AND ${OURS} AND NOT collection:(${uploads})`;
 }
 
+/** Subjects that say outright what isn't for every shelf, whatever its title says. */
+export const TELLING =
+  'antarvasna OR antarvasnamp3 OR kamvasna OR kamukta OR chudai OR "sex story" OR "sex stories" OR "sex kahani" OR ' +
+  '"erotic audio" OR "audio porn" OR "phone sex"';
+
 /** Books that are opened often but don't belong on the home pages: one is in Urdu, marked as English, and one falls apart. */
 const LEFT_OUT = ['Surah-al-waqiah', 'theprojectgutenb41450gut'];
 const others = `NOT identifier:(${LEFT_OUT.map(id => `"${id}"`).join(' OR ')})`;
@@ -77,7 +82,8 @@ const others = `NOT identifier:(${LEFT_OUT.map(id => `"${id}"`).join(' OR ')})`;
 export const POPULAR = {
   'archive-books':
     `mediatype:texts AND ${OURS} AND ${others} AND format:EPUB AND downloads:[50000 TO 999999999] AND NOT ` +
-    'collection:(inlibrary OR printdisabled OR no-preview OR usfederalcourts OR newspapers OR magazine_rack OR manuals)',
+    'collection:(inlibrary OR printdisabled OR no-preview OR usfederalcourts OR newspapers OR magazine_rack OR manuals) ' +
+    `AND NOT subject:(${TELLING})`,
   'gutenberg-books': `mediatype:texts AND ${OURS} AND ${others} AND collection:gutenberg`,
   'librivox-recordings': `mediatype:audio AND ${OURS} AND collection:librivoxaudio`,
 };

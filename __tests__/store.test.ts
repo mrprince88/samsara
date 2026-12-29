@@ -193,6 +193,18 @@ describe('what a title says outright', () => {
     'Adult Comics 4',
     'Playboy 1975 05',
     'Penthouse Letters',
+    'Mamu Ki Gand Chud Gai',
+    'Devar Se Chudi',
+    'भाभी की चुदाई',
+    'पति से चुदवाया',
+    'हिंदी ऑडियो सेक्स स्टोरी',
+    'सेक्सी कहानियाँ',
+    'कामुक कहानी',
+    'अन्तर्वासना',
+    'अंतर्वासना हिंदी',
+    'सविता भाभी 12',
+    'मस्तराम की कहानियाँ',
+    'देसी सेक्स वीडियो',
   ])('%s', title => expect(isExplicit(title)).toBe(true));
   test.each([
     'Sussex',
@@ -233,8 +245,27 @@ describe('what a title says outright', () => {
     'Mastram Kapoor',
     'Cock Robin',
     'Hot Milk',
+    'Kanch Ki Chudi',
     'The Teen Girl’s Survival Guide',
     'गोदान',
+    'भाभी - कहानी - हिंदी',
+    'देवर भाभी',
+    'आजा होजा - मस्तराम कपूर - हिंदी बालसाहित्य',
+    'मस्तराम कपूर की कहानियाँ',
+    'चुड़ैल की कहानी',
+    'काँच की चूड़ी',
+    'चुड़ासमा राजपूत',
+    'लौंडा बदनाम हुआ',
+    'यूरी लंड - नरसंहार',
+    'सेक्स और दानव',
+    'सेक्स शिक्षा',
+    'यौन शिक्षा का भूत',
+    'सम्पूर्ण कामसूत्र',
+    'गांडीव',
+    'अच्युतानंद',
+    'भोसले राजवंश',
+    // The word the Mimamsa has for what the Vedas ask of us.
+    'चोदना और धर्म',
   ])('and doesn’t: %s', title => expect(isExplicit(title)).toBe(false));
 });
 
@@ -373,7 +404,8 @@ describe('finding', () => {
   test('gives the results, and stores them afterwards', async () => {
     web(() => found([doc('a'), doc('b', { collection: ['no-preview'] })]));
     const { items, total } = await library.findBooks('x', ['title'], 'read', true);
-    expect([ids(items), total]).toEqual([['a'], 2]);
+    // Nor counted, or a page would be empty under a number that says it isn't.
+    expect([ids(items), total]).toEqual([['a'], 1]);
     expect(library.itemsById(['a']).size).toBe(0);
     await later();
     // What isn't for everyone is known, but not shown on a home page.
@@ -384,6 +416,9 @@ describe('finding', () => {
   test('asks separately which books aren’t for every shelf', async () => {
     const asked = web(() => found([doc('a'), doc('b')]), ['b']);
     expect(ids((await library.findBooks('x', ['subject'], 'read', true)).items)).toEqual(['a']);
+    // A title can be harmless, so it goes by what a book is filed under as well.
+    const [aside] = jest.mocked(fetch).mock.calls.at(-1)!;
+    expect(decodeURIComponent(String(aside))).toMatch(/collection:no-preview OR subject:\(.*"sex story"/);
     await later();
     expect([...library.itemsById(['a', 'b']).keys()]).toEqual(['a']);
     // These two make an answer ten times as large.

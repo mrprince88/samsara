@@ -72,6 +72,10 @@ const PICTURES = 'pics?|pictures?|photos?|videos?|films?|movies?|clips?';
 const WOMEN = 'girls?|teens?|moms?|wives|wife|housewi(?:fe|ves)|aunt(?:y|ies)|bhabh?is?|milfs?';
 const KAHANI = 'kahaa?n(?:i|iy+a+n?|iyon?|ia+n?)|katha(?:ye|yen)?';
 const HER = 'bhabh?i|aunt[iy]|saa?li|beh[ae]?n|bah[ae]n|didi|maa|mami|chaa?chi|biwi|beti|padosan';
+const HIM = 'bhai|devar|jeth|sasur|abbu|papa|pati|mard|dost|naukar';
+/** The same in Hindi's own letters, without the dots and marks that `isExplicit` takes off. */
+const KAHANI_HINDI = 'कहानी|कहानियां|कहानियों|कहानिया|कथा|कथाएं|किस्सा|किस्से|स्टोरी|स्टोरीज';
+const FILM_HINDI = 'वीडियो|विडियो|फिल्म|फिल्में|मूवी|फोटो|चैट';
 
 /**
  * Titles that say outright what they're for. "Sex" by itself isn't one: it's also in Havelock Ellis, in botany and in
@@ -97,6 +101,13 @@ const EXPLICIT = [
   'kamukta|savita bhabh?i|bhosd\\w*|gaand|phudd?i|mastram(?! ka?poo?r)',
   `(?:gandi|garam|kamuk|nangi|hawas ki|sex ki) (?:hindi |urdu )?(?:${KAHANI})`,
   `(?:${HER}) ki (?:chut|choot|gand)|(?:chut|choot) (?:chaa?t|maa?r|phaa?d)\\w*|lund (?:chus|choos)\\w*`,
+  `(?:${HIM}) se chudi?|chud (?:ga(?:i|yi|ya)|kar)|chudne|gand chud\\w*|(?:gand|chut|choot) (?:me|mai|mein|main) lund`,
+  // Bangles, a witch and the Chudasamas are spelled with another letter, and usually with a longer vowel.
+  'चुद(?!ासमा)[^ ]*|चोद(?:ा|ी|ू|ो|कर|ते|ती|ने)|(?:मादर|बहन|भैन) ?चोद[^ ]*|चूत|गांड|गाण्ड|भोसड[^ ]*',
+  '(?:अंतर्|अन्तर्)वासना[^ ]*|सविता भाभी|(?:मोटा|बडा|लंबा|काला) (?:लंड|लण्ड|लौडा)|(?:लंड|लण्ड) (?:चूस|चुस)[^ ]*',
+  `(?:सेक्स|सेक्सी|कामुक|गंदी|गरम|हवस की|पोर्न) (?:(?:हिंदी|हिन्दी|ऑडियो) )?(?:${KAHANI_HINDI}|${FILM_HINDI})`,
+  `मस्तराम (?:(?:की|के|का) )?(?:(?:हिंदी|हिन्दी) )?(?:${KAHANI_HINDI})|नंगी (?:भाभी|आंटी|लडकी|लडकियां|${FILM_HINDI})`,
+  '(?:हॉट|देसी|ग्रुप|भाभी|आंटी|हिंदी|हिन्दी) सेक्स(?! (?:शिक्षा|और|में))|सेक्सी (?:भाभी|आंटी|लडकी|लडकियां)',
 ].map(words => new RegExp(`(?:^| )(?:${words})(?= |$)`));
 
 /** Books about it, which are only that. */
@@ -106,6 +117,10 @@ const ABOUT = / (?:history|psychology|philosophy|sociology|addict\w*|myth|brain|
 export function isExplicit(title: string): boolean {
   const words = title
     .toLowerCase()
+    // Hindi's dots below, and marks that only say how letters join, are written by some and left out by others.
+    .normalize('NFC')
+    .replace(/[\u093c\u200c\u200d]/g, '')
+    .replace(/\u0901/g, '\u0902')
     .replace(/[^\p{L}\p{M}\p{N}+]+/gu, ' ')
     .trim();
   return !ABOUT.test(` ${words} `) && EXPLICIT.some(kind => kind.test(words));

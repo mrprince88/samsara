@@ -1,6 +1,6 @@
 import { getJson } from './http';
 import { mapSearchDoc, type MetadataResponse } from './mappers';
-import { looksForeign, withoutOtherLanguages } from './query';
+import { looksForeign, TELLING, withoutOtherLanguages } from './query';
 import { htmlToText } from './text';
 import type { ItemRecord } from './types';
 
@@ -22,6 +22,8 @@ const FIELDS = [
 ];
 /** The one collection that matters: books that aren't for every shelf. */
 const UNSUITABLE = 'no-preview';
+/** Few are in it. Many more only say what they are in the words they're filed under. */
+const UNSUITABLE_QUERY = `(collection:${UNSUITABLE} OR subject:(${TELLING}) OR creator:(antarvasna OR kamukta))`;
 
 interface SearchResponse {
   response?: { numFound?: number; docs?: Record<string, unknown>[] };
@@ -66,7 +68,7 @@ const booksOf = (docs: Record<string, unknown>[]) =>
 export async function searchPage(query: string, signal?: AbortSignal): Promise<{ items: ItemRecord[]; total: number }> {
   const [found, unsuitable] = await Promise.all([
     answer(query, FIELDS, signal),
-    answer(`${query} AND collection:${UNSUITABLE}`, ['identifier'], signal),
+    answer(`${query} AND ${UNSUITABLE_QUERY}`, ['identifier'], signal),
   ]);
   const marked = new Set(unsuitable.docs.map(doc => doc.identifier));
   const items = booksOf(found.docs.map(doc => (marked.has(doc.identifier) ? { ...doc, collection: UNSUITABLE } : doc)));

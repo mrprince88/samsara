@@ -77,7 +77,10 @@ export async function findBooks(
   const { items, total } = await searchPage(query, signal);
   // Whoever is waiting for these gets them first.
   setTimeout(() => store(items).catch(() => {}), 0);
-  return { items: hideAdult ? items.filter(item => !item.adult) : items, total };
+  if (!hideAdult) return { items, total };
+  const suitable = items.filter(item => !item.adult);
+  // What's left out isn't counted either, or an empty page would say it had some.
+  return { items: suitable, total: total - (items.length - suitable.length) };
 }
 
 /** What else the archive has on a subject, for whoever has seen what was chosen for it. */
