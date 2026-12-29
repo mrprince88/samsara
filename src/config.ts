@@ -26,6 +26,6 @@ export const firebase = local.firebase;
 export const openAiKey = local.openAiKey;
 export const features = { ...everything, ...local.features };
 
-export const APP_VERSION = '0.0.2';
+export const APP_VERSION = '1.0.0';
 /** Keep in step with versionCode in android/app/build.gradle. */
-export const APP_VERSION_CODE = 2;
+export const APP_VERSION_CODE = 4;
