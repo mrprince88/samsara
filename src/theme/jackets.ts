@@ -1,4 +1,5 @@
-export type Motif = 'sun' | 'rings' | 'moon' | 'steps' | 'arch' | 'bars';
+export type Motif = 'sun' | 'rings' | 'moon' | 'steps' | 'arch' | 'bars' | 'planet' | 'hills' | 'waves';
+/** What a book without a cover can get. The others are only for covers that were chosen. */
 const MOTIFS: readonly Motif[] = ['sun', 'rings', 'moon', 'steps', 'arch'];
 
 export interface Jacket {
@@ -40,8 +41,24 @@ function pick(seed: string): number {
   return hash;
 }
 
-export const jacketOf = (seed: string) => JACKETS[pick(seed) % JACKETS.length];
+/**
+ * The cover of something the app names itself, as "drawn:4/rings/Suspense": which colours, which shape, and the words. It
+ * goes wherever the address of a picture does.
+ */
+export const drawnCover = (colours: number, motif: Motif, words: string) => `drawn:${colours}/${motif}/${words}`;
+
+const DRAWN = /^drawn:(\d+)\/([a-z]+)\/(.*)$/s;
+export const isDrawn = (cover: string) => cover.startsWith('drawn:');
+/** What's written on it. Undefined for the address of a picture. */
+export const wordsOn = (cover: string) => DRAWN.exec(cover)?.[3];
+
+export const jacketOf = (seed: string): Jacket => {
+  const chosen = DRAWN.exec(seed)?.[1];
+  return JACKETS[(chosen === undefined ? pick(seed) : Number(chosen)) % JACKETS.length];
+};
 export const motifOf = (seed: string, audio: boolean): Motif => {
+  const chosen = DRAWN.exec(seed)?.[2];
+  if (chosen) return chosen as Motif;
   const n = Math.floor(pick(seed) / JACKETS.length);
   // Recordings get sound now and then, which nothing else does.
   return audio && n % 3 === 0 ? 'bars' : MOTIFS[n % MOTIFS.length];

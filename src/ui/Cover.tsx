@@ -2,6 +2,7 @@ import React, { useState, type RefObject } from 'react';
 import { Image, StyleSheet, View, type ViewInstance } from 'react-native';
 import { isAudioType } from '../data/mappers';
 import { radius, useColors } from '../theme';
+import { wordsOn } from '../theme/jackets';
 import { lookAt, useLook } from '../theme/looks';
 import { Jacket } from './Jacket';
 
@@ -38,6 +39,7 @@ export function Cover({
   // Remembering which address failed, not just that one did, keeps recycled rows honest.
   const [failed, setFailed] = useState<string | null>(null);
   const drawn = !uri || failed === uri || look === 'plain';
+  const words = uri ? wordsOn(uri) : undefined;
   return (
     <View
       ref={box}
@@ -53,8 +55,9 @@ export function Cover({
         {drawn ? (
           <Jacket
             seed={uri ?? title ?? ''}
-            title={title}
-            creator={creator}
+            // A small one has no title, as there's no room for it.
+            title={title && (words ?? title)}
+            creator={words === undefined ? creator : null}
             audio={isAudioType(mediaType)}
             width={width}
             height={height}

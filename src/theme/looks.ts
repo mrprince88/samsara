@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { all, write } from '../data/db';
 import { Device } from '../native';
 import { chooseColor } from './colors';
-import { jacketOf } from './jackets';
+import { isDrawn, jacketOf } from './jackets';
 
 /**
  * What a cover looks like: its colour as "#rrggbb", 'none' for one without colour, or 'plain' for one with nothing on it
@@ -22,6 +22,7 @@ function known(): Map<string, string> {
 
 /** Looks at a cover once, in the background. */
 export function lookAt(picture: string): Promise<string> {
+  if (isDrawn(picture)) return Promise.resolve('plain');
   const already = looking.get(picture) ?? (known().has(picture) ? Promise.resolve(known().get(picture)!) : null);
   if (already) return already;
   const search = Device.coverColors(picture).then(found => {
@@ -53,7 +54,10 @@ export function useLook(picture: string | null | undefined): string {
     },
     [picture],
   );
-  return useSyncExternalStore(subscribe, () => (picture ? known().get(picture) ?? '' : ''));
+  return useSyncExternalStore(subscribe, () => {
+    if (!picture) return '';
+    return isDrawn(picture) ? 'plain' : known().get(picture) ?? '';
+  });
 }
 
 /** The colour to light a page in, or null for none. */

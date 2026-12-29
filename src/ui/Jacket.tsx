@@ -8,8 +8,8 @@ const LETTER = 0.57;
 
 /** The largest type that keeps the longest word whole and the title within its lines. */
 export function fitTitle(title: string, across: number, most: number, lines: number): { size: number; lines: number } {
-  const words = title.split(/\s+/);
-  const longest = Math.max(...words.map(word => word.length));
+  const words = title.split(/\s+/).map(lettersIn);
+  const longest = Math.max(...words);
   let size = Math.min(most, across / (longest * LETTER));
   for (;;) {
     const needed = linesOf(words, Math.floor(across / (size * LETTER)));
@@ -18,10 +18,20 @@ export function fitTitle(title: string, across: number, most: number, lines: num
   }
 }
 
-function linesOf(words: string[], letters: number): number {
+/** In Hindi most vowels are marks on the letter before, and take no room of their own. */
+const lettersIn = (word: string) => Math.max(1, word.replace(/[\p{Mn}\u200d]/gu, '').length);
+/** Where each hill stands, how far down its top is, and how large it is. */
+const HILLS = [
+  [0.16, 0.56, 0.72],
+  [0.86, 0.6, 0.7],
+  [0.5, 0.74, 0.6],
+] as const;
+const HINDI = /[\u0900-\u097f]/;
+
+function linesOf(words: number[], letters: number): number {
   let lines = 1;
   let used = 0;
-  for (const { length } of words) {
+  for (const length of words) {
     if (used > 0 && used + 1 + length > letters) {
       lines++;
       used = length;
@@ -54,9 +64,12 @@ export const Jacket = memo(function Jacket({
   const worded = title !== undefined && title !== '' && width >= 88;
   const inset = Math.round(width * 0.085);
   const square = height < width * 1.2;
-  const { size, lines } = fitTitle(title ?? '', width - inset * 2, width * 0.135, square ? 3 : 5);
+  const hindi = HINDI.test(title ?? '');
+  // Its letters are small beside English ones of the same size, and have marks above and below that need room.
+  const { size, lines } = fitTitle(title ?? '', width - inset * 2, width * (hindi ? 0.17 : 0.135), square ? 3 : 5);
+  const lineHeight = size * (hindi ? 1.4 : 1.08);
   const small = Math.max(10, width * 0.068);
-  const words = worded ? inset + lines * size * 1.08 + (creator ? small * 1.9 : 0) : 0;
+  const words = worded ? inset + lines * lineHeight + (creator ? small * 1.9 : 0) : 0;
   return (
     <View style={[styles.jacket, { width, height, backgroundColor: colours.ground }]}>
       <View style={[styles.art, { top: words + width * 0.05 }]}>
@@ -67,7 +80,7 @@ export const Jacket = memo(function Jacket({
           <Text
             allowFontScaling={false}
             numberOfLines={lines}
-            style={[styles.title, { color: colours.ink, fontSize: size, lineHeight: size * 1.08 }]}
+            style={[styles.title, { color: colours.ink, fontSize: size, lineHeight }]}
           >
             {title}
           </Text>
@@ -164,6 +177,59 @@ function Art({
           />
         );
       });
+    case 'planet':
+      return (
+        <>
+          <View style={disc(w * 0.62, h * 0.56, room * 0.5, shape)} />
+          <View
+            style={[
+              disc(w * 0.62, h * 0.56, room * 0.96, 'transparent'),
+              { borderWidth: room * 0.06, borderColor: second, transform: [{ rotate: '-20deg' }, { scaleY: 0.26 }] },
+            ]}
+          />
+          <View style={disc(w * 0.16, h * 0.36, room * 0.06, second)} />
+          <View style={disc(w * 0.9, h * 0.12, room * 0.045, shape)} />
+        </>
+      );
+    case 'hills':
+      return (
+        <>
+          <View style={disc(w * 0.62, h * 0.5, room * 0.56, shape)} />
+          {HILLS.map(([x, top, size]) => (
+            // A square on its corner, pressed flat. Android can't do both to one view.
+            <View
+              key={x}
+              style={{
+                position: 'absolute',
+                left: w * (x - size / 2),
+                top: h * top - w * size * (0.5 - Math.SQRT1_2 / 2),
+                transform: [{ scaleY: 0.5 }],
+              }}
+            >
+              <View
+                style={{
+                  width: w * size,
+                  height: w * size,
+                  backgroundColor: second,
+                  transform: [{ rotate: '45deg' }],
+                }}
+              />
+            </View>
+          ))}
+        </>
+      );
+    case 'waves':
+      return [0, 1, 2].flatMap(row =>
+        [0, 1, 2, 3].map(i => (
+          <View
+            key={`${row}${i}`}
+            style={[
+              disc(w * (i * 0.4 - (row % 2 ? 0.1 : 0.3) + 0.1), h * (0.52 + row * 0.26), w * 0.42, ground),
+              { borderWidth: w * 0.05, borderColor: row % 2 ? second : shape },
+            ]}
+          />
+        )),
+      );
     case 'bars':
       return [0.35, 0.7, 0.5, 0.95, 0.6, 0.8, 0.4].map((part, i) => {
         const each = w / 7;
