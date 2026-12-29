@@ -15,6 +15,7 @@ import { radius, space, useColors, useLayout } from '../theme';
 import { bookLabel } from './book';
 import { Cover } from './Cover';
 import { openBook } from './flight';
+import { usePane } from './dock';
 import { FrontWords } from './FrontWords';
 import { useFront } from './Lights';
 
@@ -34,13 +35,17 @@ export function Deck({
   x: Animated.Value;
   onFront: (index: number) => void;
 }) {
-  const { width, wide, fontScale } = useLayout();
-  // On two lines, hardly any title would fit for someone who set their text large.
-  const threeLines = fontScale > 1.5 && !wide;
+  const { width, fontScale } = useLayout();
+  const pane = usePane();
   const colors = useColors();
   const across = deckStep(width);
   const height = Math.round(across * 1.46);
-  const room = Math.min(width, across + 260);
+  const room = Math.min(pane, across + 260);
+  // The title stands beside the books where there's room for its longest word, and under them everywhere else.
+  const beside = pane - room > 260;
+  const spacious = pane - room > 340;
+  // On two lines, hardly any title would fit for someone who set their text large.
+  const threeLines = fontScale > 1.5 && !beside;
   const pager = useRef<ScrollViewInstance>(null);
   const front = useFront(x, across, items.length, onFront);
   const covers = useRef<{ current: ViewInstance | null }[]>([]);
@@ -49,12 +54,12 @@ export function Deck({
   const peek = Math.min(side - space.m, 90);
 
   return (
-    <View style={wide && styles.beside}>
+    <View style={beside && styles.beside}>
       <Glide
         onGlide={Animated.event([{ nativeEvent: { x } }], { useNativeDriver: true })}
         single
         step={across}
-        style={{ height: height + 34, width: room }}
+        style={[styles.hand, { height: height + 34, width: room }]}
       >
         <Fan
           far={peek + across * 0.12}
@@ -107,13 +112,13 @@ export function Deck({
         </ScrollView>
       </Glide>
       <FrontWords
-        centered={!wide}
+        centered={!beside}
         items={items}
-        lines={wide ? 4 : threeLines ? 3 : 2}
+        lines={beside ? 4 : threeLines ? 3 : 2}
         note={item => item.creator}
         step={across}
-        style={wide ? styles.wordsWide : styles.words}
-        title={wide && width - room > 340 ? styles.large : threeLines ? styles.lower : styles.title}
+        style={beside ? styles.wordsBeside : styles.words}
+        title={spacious ? styles.large : threeLines ? styles.lower : styles.title}
         x={x}
       />
     </View>
@@ -122,10 +127,10 @@ export function Deck({
 
 const styles = StyleSheet.create({
   card: { position: 'absolute', top: 6 },
-  // On a wide screen the title stands beside the books and not under them.
-  beside: { flexDirection: 'row', alignItems: 'center' },
+  hand: { alignSelf: 'center' },
+  beside: { flexDirection: 'row' },
   words: { marginHorizontal: space.l },
-  wordsWide: { flex: 1, maxWidth: 560, marginHorizontal: space.l },
+  wordsBeside: { flex: 1, maxWidth: 560, marginHorizontal: space.l, alignSelf: 'center' },
   title: { fontSize: 30, lineHeight: 36 },
   large: { fontSize: 44, lineHeight: 54 },
   lower: { fontSize: 23, lineHeight: 27 },
