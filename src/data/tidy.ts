@@ -189,7 +189,9 @@ export function tidyTitle(raw: string, by: readonly string[] = [], language?: st
         title = rest.replace(/[\s,:–-]+$/, '');
     }
   }
-  title = title.replace(/(.{3})\s+-\s+(?:in )?(?:hindi|urdu|english|bengali|marathi|sanskrit|punjabi)$/i, '$1');
+  title = title
+    .replace(/(.{3})\s+-\s+(?:in )?(?:hindi|urdu|english|bengali|marathi|sanskrit|punjabi)$/i, '$1')
+    .replace(/(.{3})\s+-\s+(?:a )?novel$/i, '$1');
   const letters = title.replace(/[^\p{L}]/gu, '');
   const shouted =
     title === title.toUpperCase() && title !== title.toLowerCase() && (letters.length > 4 || title.includes(' '));

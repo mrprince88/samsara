@@ -67,6 +67,7 @@ describe('titles', () => {
     expect(by('the-art-of-seduction-robert-greene', 'Robert Greene')).toBe('The Art of Seduction');
     expect(by('DHAN YATRA - HINDI - MUSHTAQ AHMED YUSUFI', 'Mushtaq Ahmed Yusufi')).toBe('Dhan Yatra');
     expect(by('Short Stories by Franz Kafka', 'Franz Kafka')).toBe('Short Stories');
+    expect(by('NINETEEN EIGHTY FOUR - NOVEL - GEORGE ORWELL', 'GEORGE ORWELL')).toBe('Nineteen Eighty Four');
     expect(by('WAR AND PEACE')).toBe('War and Peace');
   });
   test('are left alone when nothing is wrong with them', () => {
