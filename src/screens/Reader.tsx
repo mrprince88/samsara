@@ -1,0 +1,362 @@
+import { StackActions, useNavigation, useRoute } from '@react-navigation/native';
+import React, { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { getDetail, getFile, keptPage, keepPage } from '../data/library';
+import {
+  keepScans,
+  LentBookError,
+  loadScans,
+  pageText,
+  paragraphsOf,
+  streamable,
+  type Scan,
+  type Scans,
+} from '../data/scans';
+import { formatSize } from '../data/text';
+import type { BookFile, ItemDetail } from '../data/types';
+import { navigationRef } from '../nav/actions';
+import type { Route } from '../nav/types';
+import { Device, Downloads, PdfView } from '../native';
+import { isFlowing, startDownload, useDownload } from '../state/downloads';
+import { showMessage } from '../state/messages';
+import { CoverTheme, radius, space, useColors } from '../theme';
+import { Button, FullMessage, IconButton, TextButton, Txt } from '../ui/base';
+import { DownloadButton } from '../ui/DownloadButton';
+import { Opening } from '../ui/Opening';
+import { TextSettings, TextSettingsButton, usePaper } from '../ui/reading';
+import { Screen, TopBar } from '../ui/screen';
+import { isScreenReaderOn } from '../ui/voice';
+import { EpubReader } from './EpubReader';
+import { PageText, type TextOfPage } from './PageText';
+
+/** Reads the copy on the device if there is one, straight from the archive if that's possible, or downloads it. */
+export function ReaderScreen() {
+  const { fileId, itemId } = useRoute<Route<'Reader'>>().params;
+  const [cover] = useState(() => getFile(fileId)?.coverArt);
+  // Its colours have to be seen on the paper, whatever the rest of the app is like.
+  const { dark } = usePaper();
+  return (
+    <CoverTheme itemId={itemId ?? fileId} cover={cover} dark={dark}>
+      <Copy fileId={fileId} itemId={itemId} />
+    </CoverTheme>
+  );
+}
+
+function Copy({ fileId, itemId }: { fileId: string; itemId?: string }) {
+  const download = useDownload(fileId);
+  const [file] = useState(() => getFile(fileId));
+  const [detail] = useState(() => (itemId ? getDetail(itemId) : null));
+  // Settled on arrival: a download that finishes mustn't pull the page out from under the reader.
+  const [stream] = useState(() => (detail && download?.status !== 'COMPLETED' ? streamable(detail, file) : null));
+  const missing = download === undefined && !stream;
+
+  useEffect(() => {
+    if (missing && file) startDownload(file);
+    // Only on arrival: cancelling the download must not start it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (detail && stream === 'scans') return <ScanReader detail={detail} fileId={fileId} file={file} />;
+  if (detail && file && stream === 'text') {
+    return (
+      <EpubReader
+        fileId={fileId}
+        uri={file.url}
+        title={detail.title}
+        author={detail.creator}
+        cover={detail.coverArt}
+        onOnline={() => openOnline(detail.itemId, fileId)}
+      />
+    );
+  }
+  if (download?.status === 'COMPLETED') {
+    return isFlowing(download) ? (
+      <EpubReader
+        fileId={fileId}
+        uri={download.uri}
+        title={download.request.itemTitle}
+        author={download.request.creator}
+      />
+    ) : (
+      <PdfReader
+        fileId={fileId}
+        itemId={download.request.itemId}
+        uri={download.uri}
+        title={download.request.itemTitle}
+      />
+    );
+  }
+  return (
+    <Screen>
+      <TopBar title={download?.request.itemTitle ?? file?.itemTitle} />
+      {!file && !download ? (
+        <FullMessage icon="files" title="This file isn't there" text="Open the book again to refresh its files." />
+      ) : (
+        <Fetching fileId={fileId} />
+      )}
+    </Screen>
+  );
+}
+
+/** Archive.org's own reader, for the few books that won't open in this one. */
+const openOnline = (itemId: string, fileId: string) =>
+  navigationRef.dispatch(StackActions.replace('OnlineReader', { itemId, fileId }));
+
+/** Scanned pages, each fetched as it's reached. Nothing has to be downloaded first. */
+function ScanReader({ detail, fileId, file }: { detail: ItemDetail; fileId: string; file: BookFile | null }) {
+  const [scans, setScans] = useState<Scans | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const { itemId } = detail;
+
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    loadScans(detail)
+      .then(list => {
+        if (!current) return;
+        setScans(list);
+        // So that it opens at once next time.
+        requestIdleCallback(() => keepScans(detail, list));
+      })
+      .catch(error => {
+        if (!current) return;
+        if (error instanceof LentBookError) openOnline(itemId, fileId);
+        else setFailed(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [detail, itemId, fileId, attempt]);
+
+  const readText = useCallback(
+    async (page: number) => ({
+      pages: scans!.pages.length,
+      paragraphs: await pageText(detail, scans!.numbers[page - 1]),
+      recognised: true,
+    }),
+    [detail, scans],
+  );
+
+  return (
+    <PagesScreen
+      fileId={fileId}
+      title={detail.title}
+      readText={scans ? readText : undefined}
+      scans={scans?.pages}
+      right={file ? <DownloadButton fileId={fileId} file={file} /> : null}
+      message={
+        failed ? (
+          <FullMessage
+            icon="book"
+            title="The pages won't load"
+            text="Check your connection, or read it on archive.org instead."
+            action="Try again"
+            onAction={() => setAttempt(n => n + 1)}
+            second="Open archive.org"
+            onSecond={() => openOnline(itemId, fileId)}
+          />
+        ) : scans ? null : (
+          <Opening uri={detail.coverArt} title={detail.title} creator={detail.creator} />
+        )
+      }
+    />
+  );
+}
+
+function Fetching({ fileId }: { fileId: string }) {
+  const navigation = useNavigation();
+  const colors = useColors();
+  const download = useDownload(fileId);
+  const failed = download?.status === 'FAILED';
+  const paused = download?.status === 'PAUSED';
+  const { done = 0, total = 0 } = download ?? {};
+  return (
+    <View style={styles.fetching}>
+      <Txt kind="title">{failed ? "The book couldn't be downloaded" : paused ? 'Paused' : 'Fetching your book'}</Txt>
+      <View style={[styles.track, { backgroundColor: colors.border }]}>
+        <View
+          style={[
+            styles.fill,
+            {
+              backgroundColor: colors.primary,
+              width: `${total > 0 ? (done / total) * 100 : 0}%`,
+            },
+          ]}
+        />
+      </View>
+      <Txt kind="label" tone="muted" testID="reader_progress">
+        {total > 0 ? `${formatSize(done)} of ${formatSize(total)}` : failed ? 'Check your connection.' : 'Starting'}
+      </Txt>
+      {failed || paused ? (
+        <Button
+          title={failed ? 'Try again' : 'Continue'}
+          onPress={() => Downloads.resume(fileId)}
+          style={styles.action}
+        />
+      ) : (
+        <TextButton
+          title="Cancel"
+          tone="muted"
+          onPress={() => {
+            Downloads.remove(fileId);
+            navigation.goBack();
+          }}
+          testID="reader_cancel"
+        />
+      )}
+      <Txt kind="label" tone="muted" style={styles.hint}>
+        You can leave this page. The book will be waiting under My books.
+      </Txt>
+    </View>
+  );
+}
+
+/** A PDF holds its own text, if Android is new enough to get it out. If not, the archive may have it. */
+async function textOfPdf(uri: string, itemId: string, page: number): Promise<TextOfPage> {
+  const { pages, text } = JSON.parse(await Device.pdfText(uri, page)) as { pages: number; text: string | null };
+  if (text?.trim()) return { pages, paragraphs: paragraphsOf(text) };
+  const detail = getDetail(itemId);
+  if (detail?.scans && detail.home) {
+    const scans = await loadScans(detail);
+    // Only the same number of pages means the same pages.
+    if (scans.pages.length === pages) {
+      return { pages, paragraphs: await pageText(detail, scans.numbers[page - 1]), recognised: true };
+    }
+  }
+  if (text === null) throw new Error('This device is too old to read the text of a PDF.');
+  return { pages, paragraphs: [] };
+}
+
+function PdfReader({ fileId, itemId, uri, title }: { fileId: string; itemId: string; uri: string; title: string }) {
+  const [failed, setFailed] = useState(false);
+  const readText = useCallback((page: number) => textOfPdf(uri, itemId, page), [uri, itemId]);
+  return (
+    <PagesScreen
+      fileId={fileId}
+      title={title}
+      uri={uri}
+      readText={readText}
+      onFail={message => {
+        setFailed(true);
+        showMessage(message);
+      }}
+      message={
+        failed ? (
+          <FullMessage
+            icon="files"
+            title="This book can't be opened"
+            text="The file may be damaged. Delete it and download it again."
+            action="Delete download"
+            onAction={() => Downloads.remove(fileId)}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
+/** Pages under a bar that says which one you're on. */
+function PagesScreen({
+  fileId,
+  title,
+  uri,
+  scans,
+  right,
+  message,
+  readText,
+  onFail,
+}: {
+  fileId: string;
+  title: string;
+  uri?: string;
+  scans?: Scan[];
+  right?: ReactNode;
+  /** Shown in place of the pages. */
+  message: ReactNode;
+  readText?: (page: number) => Promise<TextOfPage>;
+  onFail?: (message: string) => void;
+}) {
+  const [saved] = useState(() => keptPage(fileId));
+  const list = useMemo(() => (scans ? JSON.stringify(scans) : undefined), [scans]);
+  const [place, setPlace] = useState<{ page: number; pages: number } | null>(null);
+  // Pictures of pages say nothing to a screen reader, so with one the text comes first.
+  const [asText, setAsText] = useState(isScreenReaderOn);
+  const [settings, setSettings] = useState(false);
+  const textual = asText && readText !== undefined;
+  const paper = usePaper();
+  const here = place?.page ?? saved ?? 1;
+  const arrive = (page: number, pages: number) => {
+    setPlace({ page, pages });
+    keepPage(fileId, page, pages);
+  };
+  return (
+    <Screen>
+      <View style={[styles.flex, textual && { backgroundColor: paper.color }]}>
+        <TopBar
+          title={title}
+          right={
+            <>
+              {place && !message && !textual ? (
+                <Txt kind="label" tone="muted" style={styles.place} testID="pdf_page">
+                  {place.page} / {place.pages}
+                </Txt>
+              ) : null}
+              {readText && !message ? (
+                <>
+                  {textual ? <TextSettingsButton onPress={() => setSettings(true)} /> : null}
+                  <IconButton
+                    name={textual ? 'files' : 'text'}
+                    label={textual ? 'Show the printed page' : 'Show as text'}
+                    onPress={() => setAsText(!textual)}
+                    testID="reader_as_text"
+                  />
+                </>
+              ) : null}
+              {right}
+            </>
+          }
+        />
+        {message ??
+          (textual ? (
+            <PageText page={here} load={readText} onPage={arrive} onPicture={() => setAsText(false)} />
+          ) : (
+            <PdfView
+              accessibilityLabel={place ? `Page ${place.page} of ${place.pages}` : 'Pages'}
+              accessible
+              initialPage={here}
+              onFail={e => onFail?.(e.nativeEvent.message)}
+              onPageChange={e => arrive(e.nativeEvent.page, e.nativeEvent.pages)}
+              scans={list}
+              style={styles.flex}
+              testID="pdf_view"
+              uri={uri}
+            />
+          ))}
+        <TextSettings visible={settings} onClose={() => setSettings(false)} />
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  place: { paddingHorizontal: space.s },
+  fetching: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: space.xl,
+    gap: space.m,
+    alignItems: 'center',
+  },
+  track: {
+    alignSelf: 'stretch',
+    height: 6,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    marginTop: space.s,
+  },
+  fill: { height: 6, borderRadius: radius.pill },
+  action: { marginTop: space.s },
+  hint: { textAlign: 'center', marginTop: space.l, maxWidth: 300 },
+});
