@@ -32,7 +32,8 @@ export function FrontWords({
   const fade = (i: number) =>
     x.interpolate({
       inputRange: [(i - 0.5) * step, i * step, (i + 0.5) * step],
-      outputRange: [0, 1, 0],
+      // The first and the last don't make way for anything when they're pulled further.
+      outputRange: [i === 0 ? 1 : 0, 1, i === items.length - 1 ? 1 : 0],
       extrapolate: 'clamp',
     });
   return (

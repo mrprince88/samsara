@@ -36,6 +36,17 @@ export function useFront(x: Animated.Value, step: number, count: number, onFront
   return front;
 }
 
+/** Halfway, both lights are a bit over half as strong, or the page would get darker and lighter again. */
+const lit = (x: Animated.Value, index: number, count: number, step: number) => {
+  const before = index === 0 ? [1, 1, 1, 1] : [0, 0.38, 0.71, 0.92];
+  const after = index === count - 1 ? [1, 1, 1, 1] : [0.92, 0.71, 0.38, 0];
+  return x.interpolate({
+    inputRange: [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map(away => (index + away) * step),
+    outputRange: [...before, 1, ...after],
+    extrapolate: 'clamp',
+  });
+};
+
 /** Every book's light, one over the other. Moving along turns one down as it turns the next one up. */
 export function Lights({ items, x, step }: { items: readonly Item[]; x: Animated.Value; step: number }) {
   if (items.length === 0) return <Glow height={TOP_LIGHT} />;
@@ -43,7 +54,7 @@ export function Lights({ items, x, step }: { items: readonly Item[]; x: Animated
     <View pointerEvents="none" style={styles.lights}>
       {items.map((item, i) => (
         <CoverTheme key={item.itemId} itemId={item.itemId} cover={item.coverArt}>
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: nearness(x, i, step) }]}>
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: lit(x, i, items.length, step) }]}>
             <Glow />
           </Animated.View>
         </CoverTheme>

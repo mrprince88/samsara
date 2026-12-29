@@ -1,7 +1,16 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from 'react-native';
 import { formatLength } from '../data/text';
 import type { Item } from '../data/types';
+import GlideView from '../native/GlideNativeComponent';
 import { radius, space, useColors, useLayout } from '../theme';
 import { bookLabel } from './book';
 import { Cover } from './Cover';
@@ -14,6 +23,8 @@ export const wheelStep = (width: number) => Math.round(Math.min(width * 0.515, 2
 
 /** It gets no wider than this, however wide the screen. */
 export const WHEEL_ROOM = 620;
+
+const Glide = Animated.createAnimatedComponent(GlideView);
 
 /** Between one cover and the next, seen from the hub. */
 const ANGLE = 28;
@@ -42,7 +53,6 @@ export function Wheel({
   const set = items.map(item => item.itemId).join();
   useEffect(() => {
     front.current = 0;
-    pager.current?.scrollTo({ x: 0, animated: false });
     x.setValue(0);
     onFront(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -50,7 +60,12 @@ export function Wheel({
 
   return (
     <View style={[styles.middle, { width: room }]}>
-      <View style={{ height: side + 40, width: room }}>
+      <Glide
+        key={set}
+        onGlide={Animated.event([{ nativeEvent: { x } }], { useNativeDriver: true })}
+        step={side}
+        style={{ height: side + 40, width: room }}
+      >
         <View style={[StyleSheet.absoluteFill, styles.cut]}>
           <View
             style={[
@@ -109,15 +124,11 @@ export function Wheel({
             </Animated.View>
           );
         })}
-        <Animated.ScrollView
+        <ScrollView
           ref={pager}
           contentContainerStyle={{ width: (items.length - 1) * side + room, paddingLeft: (room - side) / 2 }}
-          decelerationRate="fast"
           horizontal
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], { useNativeDriver: true })}
-          scrollEventThrottle={16}
           showsHorizontalScrollIndicator={false}
-          snapToInterval={side}
           style={StyleSheet.absoluteFill}
         >
           {items.map((item, i) => (
@@ -127,14 +138,14 @@ export function Wheel({
               accessibilityRole="button"
               onPress={() => {
                 if (i === front.current) openBook(item, covers.current[i]);
-                else pager.current?.scrollTo({ x: i * side });
+                else pager.current?.scrollTo({ x: i * side, animated: false });
               }}
               style={{ width: side }}
               testID="wheel_cover"
             />
           ))}
-        </Animated.ScrollView>
-      </View>
+        </ScrollView>
+      </Glide>
       <FrontWords
         items={items}
         lines={2}

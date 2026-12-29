@@ -8,7 +8,8 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
 import org.samsara.app.device.DeviceModule
 import org.samsara.app.downloads.DownloadsModule
-import org.samsara.app.lifted.LiftedViewManager
+import org.samsara.app.front.FanViewManager
+import org.samsara.app.front.GlideViewManager
 import org.samsara.app.pdf.PdfViewManager
 import org.samsara.app.player.PlayerModule
 
@@ -21,7 +22,7 @@ class SamsaraPackage : BaseReactPackage() {
   }
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
-    listOf(PdfViewManager(), LiftedViewManager())
+    listOf(PdfViewManager(), GlideViewManager(), FanViewManager())
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     listOf(PlayerModule.NAME, DownloadsModule.NAME, DeviceModule.NAME).associateWith { name ->
