@@ -1,0 +1,83 @@
+import { LOOKUP_FIELDS, type LookupField, type MediaType } from './types';
+
+/** The app is for books in English and Hindi. These are all the ways the archive writes that. */
+const OURS = 'language:(eng OR english OR en OR hin OR hindi OR hi)';
+
+/**
+ * Keeps other languages out of a question. Many books don't say what language they're in, the best-known Hindi novels
+ * among them, so where only marked ones will do, the question has to say so itself.
+ */
+export const withoutOtherLanguages = (query: string) =>
+  query.includes(OURS) ? query : `${query} AND NOT (language:* AND NOT ${OURS})`;
+
+/** Letters from Greek to Arabic, from Bengali to Mongolian, and those of East Asia. */
+const OTHER_LETTERS = /[\u0370-\u08ff\u0980-\u1cff\u3040-\ud7ff\uf900-\ufaff\ufb1d-\ufdff\ufe70-\ufeff]/;
+
+/** Whether a book that doesn't say what language it's in shows by its title that it's in another. */
+export const looksForeign = ({ title, language }: { title: string; language: string | null }) =>
+  !language && OTHER_LETTERS.test(title);
+
+const FIELD: Record<LookupField, string> = { title: 'title', author: 'creator', subject: 'subject' };
+
+/** Words that are in every other subject's name, and tell it from none. */
+const SMALL = new Set('a an and as at by for from in into of on or the to with'.split(' '));
+
+/** Everything that means something to Lucene is a space here, and its three words of command are ordinary words. */
+const harmless = (text: string) =>
+  text
+    .replace(/[-+&|!(){}[\]^"~*?:\\/=<>]+/g, ' ')
+    .replace(/\b(?:AND|OR|NOT)\b/g, word => word.toLowerCase())
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** A word that's only punctuation is never found, and would leave the whole search with nothing. */
+const wordsOf = (text: string) =>
+  harmless(text)
+    .split(/[\s,;]+/)
+    .map(word => word.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, ''))
+    .filter(Boolean);
+
+export function searchQuery(keyword: string, filters: readonly LookupField[], kinds: readonly MediaType[]): string {
+  const all = wordsOf(keyword);
+  const telling = all.filter(word => !SMALL.has(word.toLowerCase()));
+  const bySubject = filters.length === 1 && filters[0] === 'subject';
+  const words = bySubject && telling.length > 0 ? telling : all;
+  if (words.length === 0) return '';
+  const fields = (filters.length > 0 ? filters : LOOKUP_FIELDS).map(filter => FIELD[filter]);
+  const found = words.map(word => `(${fields.map(field => `${field}:${word}`).join(' OR ')})`).join(' ');
+  return `${found} AND mediatype:(${kinds.join(' OR ')})`;
+}
+
+/** Everything by one person. Empty for a name without a letter in it. */
+export function creatorQuery(creator: string): string {
+  const name = harmless(creator);
+  return /[\p{L}\p{N}]/u.test(name) ? `creator:(${name}) AND mediatype:(texts OR audio)` : '';
+}
+
+/**
+ * Books to browse on one subject, from the archive's libraries. Anyone can add to the archive, and going by downloads
+ * alone, what was put there last week under every subject there is would come first.
+ */
+export function subjectQuery(subject: string, kind: MediaType): string {
+  const query = searchQuery(subject, ['subject'], [kind]);
+  if (!query) return '';
+  const uploads = kind === 'audio' ? 'opensource_audio' : 'opensource OR inlibrary OR printdisabled';
+  return `${query} AND ${OURS} AND NOT collection:(${uploads})`;
+}
+
+/** Books that are opened often but don't belong on the home pages: one is in Urdu, marked as English, and one falls apart. */
+const LEFT_OUT = ['Surah-al-waqiah', 'theprojectgutenb41450gut'];
+const others = `NOT identifier:(${LEFT_OUT.map(id => `"${id}"`).join(' OR ')})`;
+
+/**
+ * Where the home pages get what people open most this week: the archive's books, whoever put them there, those of Project
+ * Gutenberg among them, and LibriVox's recordings. What only the archive's own page can open stays out, and so do papers
+ * that aren't books. Going only by what's been opened often before, the archive answers in two seconds instead of forty.
+ */
+export const POPULAR = {
+  'archive-books':
+    `mediatype:texts AND ${OURS} AND ${others} AND format:EPUB AND downloads:[50000 TO 999999999] AND NOT ` +
+    'collection:(inlibrary OR printdisabled OR no-preview OR usfederalcourts OR newspapers OR magazine_rack OR manuals)',
+  'gutenberg-books': `mediatype:texts AND ${OURS} AND ${others} AND collection:gutenberg`,
+  'librivox-recordings': `mediatype:audio AND ${OURS} AND collection:librivoxaudio`,
+};
