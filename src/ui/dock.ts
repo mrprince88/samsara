@@ -1,0 +1,60 @@
+import { useEffect, useRef } from 'react';
+import { Animated, Dimensions, Keyboard } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePlayer } from '../state/player';
+import { space, useLayout } from '../theme';
+import { glideTo } from './motion';
+import { useScreenReader } from './voice';
+
+/** The tab bar floats over the page, with the player bar on top of it while something is loaded. */
+export const TAB_BAR = 64;
+export const PLAYER_BAR = 64;
+export const DOCK_GAP = 8;
+/** On a tablet the tabs stand at the side instead. */
+export const RAIL = 92;
+export const DRAWER = 220;
+
+/** How much of the screen's width the tabs leave to the page. */
+export function usePane() {
+  const { width, wide, expanded } = useLayout();
+  return width - (expanded ? DRAWER : wide ? RAIL : 0);
+}
+
+/** How much of the bottom of a page the bars cover. */
+export function useDockHeight() {
+  const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
+  const loaded = usePlayer(s => s.index >= 0);
+  if (wide) return 0;
+  return Math.max(insets.bottom, DOCK_GAP) + TAB_BAR + DOCK_GAP + (loaded ? PLAYER_BAR + DOCK_GAP : 0);
+}
+
+/**
+ * Room to leave under the last thing on a page. For a screen reader the bars stand below the page instead of over
+ * it, as they would hide whatever it's reading.
+ */
+export function useDockSpace() {
+  const height = useDockHeight();
+  return (useScreenReader() ? 0 : height) + space.l;
+}
+
+/** Raises the bar over the keyboard while there's a field in it. */
+export function useKeyboardLift(on: boolean) {
+  const insets = useSafeAreaInsets();
+  const lift = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!on) {
+      lift.setValue(0);
+      return;
+    }
+    const shown = Keyboard.addListener('keyboardDidShow', ({ endCoordinates }) =>
+      glideTo(lift, Math.min(0, endCoordinates.screenY - Dimensions.get('window').height + insets.bottom), 160),
+    );
+    const hidden = Keyboard.addListener('keyboardDidHide', () => glideTo(lift, 0, 160));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, [insets.bottom, lift, on]);
+  return lift;
+}

@@ -1,0 +1,162 @@
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import React, { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { Animated, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { space, useColors } from '../theme';
+import { IconButton, Txt } from './base';
+import { Glow } from './Glow';
+import { glideTo } from './motion';
+import { SystemBars } from './SystemBars';
+import { useReadFirst } from './voice';
+
+export function TopBar({
+  title,
+  left,
+  right,
+  close,
+  floating,
+}: {
+  title?: string;
+  left?: ReactNode;
+  right?: ReactNode;
+  /** A cross in place of the arrow, for screens that cover the tabs. */
+  close?: boolean;
+  /** Lies over the page. From 0 to 1, how much of its title and background shows. */
+  floating?: Animated.AnimatedInterpolation<number>;
+}) {
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const colors = useColors();
+  // Over a page, the title is only there once the page has scrolled away from its own.
+  const first = useReadFirst(floating ? undefined : title);
+  return (
+    <View pointerEvents="box-none" style={[{ paddingTop: insets.top }, floating && styles.floating]}>
+      {floating ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, opacity: floating }]}
+        />
+      ) : null}
+      <View pointerEvents="box-none" style={styles.bar}>
+        {left ?? (
+          <IconButton
+            name={close ? 'close' : 'back'}
+            label={close ? 'Close' : 'Back'}
+            filled={floating !== undefined}
+            onPress={() => navigation.goBack()}
+            testID="top_back"
+          />
+        )}
+        <Animated.View
+          importantForAccessibility={floating ? 'no-hide-descendants' : 'auto'}
+          style={[styles.flex, floating && { opacity: floating }]}
+        >
+          <Txt
+            ref={first}
+            accessibilityRole="header"
+            kind="title"
+            maxFontSizeMultiplier={1.5}
+            numberOfLines={1}
+            style={styles.title}
+          >
+            {title ?? ''}
+          </Txt>
+        </Animated.View>
+        {right}
+      </View>
+    </View>
+  );
+}
+
+/** The name at the top of a tab. */
+export function Heading({ title, left, right }: { title: string; left?: ReactNode; right?: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.heading, { paddingTop: insets.top + space.m }]}>
+      {left}
+      <Txt accessibilityRole="header" kind="display" style={styles.flex}>
+        {title}
+      </Txt>
+      {right}
+    </View>
+  );
+}
+
+/**
+ * Keeps the clock readable over a page that scrolls under it. At the top of the page there's only the cover's light
+ * behind the clock, and nothing comes between them. Another `list` starts at its top again.
+ */
+export function useClockShade(list?: string) {
+  const insets = useSafeAreaInsets();
+  const { background } = useColors();
+  const shown = useRef(new Animated.Value(0)).current;
+  const scrolled = useRef(false);
+  const turn = useCallback(
+    (on: boolean) => {
+      if (on === scrolled.current) return;
+      scrolled.current = on;
+      glideTo(shown, on ? 1 : 0, 180);
+    },
+    [shown],
+  );
+  useEffect(() => turn(false), [turn, list]);
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => turn(event.nativeEvent.contentOffset.y > 8),
+    [turn],
+  );
+  const shade = (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.floating,
+        {
+          height: insets.top + 12,
+          opacity: shown,
+          backgroundImage: `linear-gradient(180deg, ${background}D9 0%, ${background}99 60%, ${background}00 100%)`,
+        },
+      ]}
+    />
+  );
+  return { shade, onScroll };
+}
+
+export function Screen({
+  glow,
+  children,
+}: {
+  /** How far down the cover's light reaches. Left out, there's none. */
+  glow?: number;
+  children: ReactNode;
+}) {
+  const colors = useColors();
+  const focused = useIsFocused();
+  return (
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      {focused ? <SystemBars light={colors.dark} /> : null}
+      {glow ? <Glow height={glow} /> : null}
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  floating: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
+  bar: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.xs,
+    gap: space.xs,
+  },
+  title: { paddingHorizontal: space.xs },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: space.gutter,
+    paddingRight: space.xs,
+    paddingBottom: space.m,
+    minHeight: 56,
+    gap: space.s,
+  },
+});

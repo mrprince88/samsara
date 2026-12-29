@@ -1,0 +1,59 @@
+"""Writes src/ui/icons/*.xml. Strokes unless the path starts with '#', which means filled."""
+import pathlib
+C = lambda x, y, r: f"M{x-r},{y} a{r},{r} 0 1 1 {2*r},0 a{r},{r} 0 1 1 {-2*r},0 Z"
+REPEAT = "M17,3 L20,6 L17,9 M20,6 H7 a3,3 0 0 0 -3,3 V11 M7,21 L4,18 L7,15 M4,18 H17 a3,3 0 0 0 3,-3 V13"
+HEART = "M12,20 C5,15.5 3.5,12 3.5,8.8 A4.4,4.4 0 0 1 12,7 A4.4,4.4 0 0 1 20.5,8.8 C20.5,12 19,15.5 12,20 Z"
+EYE = "M2.5,12 C5,7.5 8.3,5.5 12,5.5 C15.7,5.5 19,7.5 21.5,12 C19,16.5 15.7,18.5 12,18.5 C8.3,18.5 5,16.5 2.5,12 Z " + C(12, 12, 3)
+ICONS = {
+  "home": "M4,11 L12,4 L20,11 V20 H14.5 V14.5 H9.5 V20 H4 Z",
+  "search": C(10.5, 10.5, 6.5) + " M15.3,15.3 L20,20",
+  "user": C(12, 8, 3.7) + " M5,20 C5.5,16 8.3,14.3 12,14.3 C15.7,14.3 18.5,16 19,20",
+  "back": "M20,12 H4.5 M11,5.5 L4.5,12 L11,18.5",
+  "close": "M6,6 L18,18 M18,6 L6,18",
+  "chevron_down": "M5,9 L12,16 L19,9",
+  "chevron_right": "M9,5 L16,12 L9,19",
+  "chevron_left": "M15,5 L8,12 L15,19",
+  "text": "M5,6 H19 M5,10.5 H19 M5,15 H19 M5,19.5 H13",
+  "share": "M12,15 V4 M7.8,8 L12,3.8 L16.2,8 M5,12.5 V20 H19 V12.5",
+  "heart": HEART, "heart_filled": "#" + HEART,
+  "download": "M12,4 V15 M7.5,10.5 L12,15 L16.5,10.5 M5,20 H19",
+  "play": "#M8,5 L19,12 L8,19 Z",
+  "pause": "#M7,5 H10.2 V19 H7 Z M13.8,5 H17 V19 H13.8 Z",
+  "next": "#M6,6 L14.5,12 L6,18 Z M16,6 H18 V18 H16 Z",
+  "previous": "#M18,6 L9.5,12 L18,18 Z M6,6 H8 V18 H6 Z",
+  "rewind": "M12,5 A7.5,7.5 0 1 1 5.2,9.3 M12,1.8 L8.8,5 L12,8.2",
+  "forward": "M12,5 A7.5,7.5 0 1 0 18.8,9.3 M12,1.8 L15.2,5 L12,8.2",
+  "repeat": REPEAT, "repeat_one": REPEAT + " M10.8,10.9 L12.3,9.9 V14.3",
+  "clock": C(12, 12, 8) + " M12,7.5 V12 L15,14",
+  "mic": "M12,3.5 a2.8,2.8 0 0 1 2.8,2.8 V11 a2.8,2.8 0 0 1 -5.6,0 V6.3 A2.8,2.8 0 0 1 12,3.5 Z M5.5,11 a6.5,6.5 0 0 0 13,0 M12,17.5 V21",
+  "audio": "M4.5,14 V12 a7.5,7.5 0 0 1 15,0 V14 M4.5,14 h3 v5.5 h-1.5 a1.5,1.5 0 0 1 -1.5,-1.5 Z M19.5,14 h-3 v5.5 h1.5 a1.5,1.5 0 0 0 1.5,-1.5 Z",
+  "book": "M12,6.5 C10,5 7,4.5 4,4.8 V18.3 C7,18 10,18.5 12,20 C14,18.5 17,18 20,18.3 V4.8 C17,4.5 14,5 12,6.5 Z M12,6.5 V20",
+  "trash": "M5,7 H19 M9.5,7 V4.5 H14.5 V7 M7,7 L7.8,20 H16.2 L17,7 M10.5,11 V16 M13.5,11 V16",
+  "folder": "M4,6.5 a1,1 0 0 1 1,-1 H9.5 L11.5,8 H19 a1,1 0 0 1 1,1 V17.5 a1,1 0 0 1 -1,1 H5 a1,1 0 0 1 -1,-1 Z",
+  "list": "M4,6.5 H20 M4,12 H20 M4,17.5 H20",
+  "files": "M6,3.5 H14 L18.5,8 V20.5 H6 Z M14,3.5 V8 H18.5",
+  "check": "M5,12.5 L10,17.5 L19.5,7",
+  # Samsara: a butterfly whose wings are an open book. ui/Mark.tsx puts it together.
+  "mark_page": "#M12.7,7.6 C14.6,5.4 17.6,4.3 21,4.4 a1,1 0 0 1 1,1 V13.6 a1,1 0 0 1 -1,1 C17.6,14.5 14.8,15 12.7,16.6 Z",
+  "mark_tail": "#M12.7,17.6 C14.6,16.2 16.9,15.7 19.4,15.7 C20.3,18.4 18.4,21.2 15.8,21.2 C13.9,21.2 12.7,19.8 12.7,17.6 Z",
+  "mark_feelers": "M12,7.4 C11.8,5.2 10.8,3.6 8.9,3 M12,7.4 C12.2,5.2 13.2,3.6 15.1,3",
+  "bell": "M6,16.5 V11 a6,6 0 0 1 12,0 V16.5 L19.5,18.5 H4.5 Z M10,21 H14",
+  "shield": "M12,3.5 L19,6 V11.5 C19,16 16,19.3 12,20.5 C8,19.3 5,16 5,11.5 V6 Z",
+  "logout": "M10,4.5 H5 V19.5 H10 M14.5,7.5 L19,12 L14.5,16.5 M19,12 H9.5",
+  "retry": "M19,12 a7,7 0 1 1 -2.2,-5.1 M19,3.8 V7.5 H15.3",
+  "eye": EYE, "eye_off": EYE + " M4,4 L20,20",
+  "copy": "M9,9 H19.5 V19.5 H9 Z M5.5,15 H4.5 V4.5 H15 V5.5",
+  "sparkle": "M12,4 L13.8,10.2 L20,12 L13.8,13.8 L12,20 L10.2,13.8 L4,12 L10.2,10.2 Z",
+}
+out = pathlib.Path(__file__).parent.parent / "src/ui/icons"
+for name, path in ICONS.items():
+    paint = 'android:fillColor="#000000" android:pathData="%s"' % path[1:] if path[0] == "#" else (
+        'android:strokeColor="#000000" android:strokeWidth="1.8" android:strokeLineCap="round" '
+        'android:strokeLineJoin="round" android:pathData="%s"' % path)
+    (out / f"{name}.xml").write_text(
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" '
+        f'android:viewportWidth="24" android:viewportHeight="24">\n    <path {paint} />\n</vector>\n')
+lines = ["/** Written by scripts/icons.py. */", "export const icons = {"]
+lines += [f"  {n}: require('./{n}.xml')," for n in ICONS] + ["} as const;", "", "export type IconName = keyof typeof icons;", ""]
+(out / "index.ts").write_text("\n".join(lines))
+print(len(ICONS), "icons")
