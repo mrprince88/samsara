@@ -13,6 +13,8 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 - **Listen** to audiobooks while you do something else. Set the speed or a sleep timer, and every book remembers where you stopped.
 - **Find something new.** See what people are reading this week, browse handpicked books of 24 kinds, search by title, author or subject, or pick an audiobook by how much time you have.
 - **Keep your books close.** What you've started, loved or downloaded is waiting on the first page.
+- **Tune in to old radio.** 45 shows from the 1930s to the 1960s, from Gunsmoke to X Minus One, with nearly 10,000 episodes sorted by year.
+- **Read and listen in Hindi.** Premchand, Manto, Tagore and many more, and search finds them in Hindi or English letters.
 - **Go offline.** Download a book or a whole audiobook and take it with you.
 
 The app takes its colours from the cover in front of you, so it looks a little different with every book.
