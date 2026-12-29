@@ -20,6 +20,8 @@ export interface Spec extends TurboModule {
    * bytes of its beginning to read, or 0 for all of it.
    */
   readText(uri: string, most: number): Promise<string>;
+  /** A text that comes with the app, by where it is among its assets. */
+  readAsset(path: string): string;
   /** Fetches a scanned page before it's asked for, whole or in few dots. `width` is that of the scan. */
   readAhead(url: string, width: number, small: boolean): void;
   /** What a page of a PDF says, as JSON: { pages, text }. `text` is null before Android 15. Pages count from 1. */

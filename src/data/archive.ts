@@ -1,6 +1,6 @@
 import { getJson } from './http';
 import { mapSearchDoc, type MetadataResponse } from './mappers';
-import { looksForeign, TELLING, withoutOtherLanguages } from './query';
+import { looksForeign, TELLING, theseQuery, withoutOtherLanguages } from './query';
 import { htmlToText } from './text';
 import type { ItemRecord } from './types';
 
@@ -79,6 +79,12 @@ export async function searchPage(query: string, signal?: AbortSignal): Promise<{
 export async function openedMost(query: string): Promise<ItemRecord[]> {
   const { docs } = await answer(query, FIELDS, undefined, 'week desc', 100);
   return booksOf(docs);
+}
+
+/** Which of these items people open most this week. */
+export async function orderOfWeek(ids: readonly string[]): Promise<string[]> {
+  const { docs } = await answer(theseQuery(ids), ['identifier'], undefined, 'week desc', ids.length);
+  return docs.map(doc => String(doc.identifier));
 }
 
 export const search = async (query: string, signal?: AbortSignal): Promise<ItemRecord[]> =>

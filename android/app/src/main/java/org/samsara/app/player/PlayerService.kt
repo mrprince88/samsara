@@ -33,9 +33,12 @@ class PlayerService : MediaSessionService() {
   private lateinit var store: PlayerStore
   private val handler = Handler(Looper.getMainLooper())
 
+  /** The episode that's on, and how far it had got when that was last looked at. */
+  private var episode: PlayerStore.Heard? = null
+
   private val saveTick = object : Runnable {
     override fun run() {
-      savePlace()
+      savePlace(going = true)
       handler.postDelayed(this, SAVE_EVERY_MS)
     }
   }
@@ -97,10 +100,19 @@ class PlayerService : MediaSessionService() {
     super.onDestroy()
   }
 
-  private fun savePlace() {
+  /** While an episode is `going`, how far it has got is only kept in mind. It's written down when it stops or makes way. */
+  private fun savePlace(going: Boolean = false) {
     val item = player.currentMediaItem ?: return
     val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
-    store.savePlace(player.currentMediaItemIndex, item, player.currentPosition, duration)
+    val position = player.currentPosition
+    val before = episode
+    val isEpisode = item.mediaMetadata.extras?.getBoolean(PlayerStore.EPISODE) == true
+    // If the app was closed in the middle of another one, this place is all that's left of it.
+    if (isEpisode) store.placeIn(item)?.takeIf { it.id != item.mediaId }?.let(store::saveHeard)
+    store.savePlace(player.currentMediaItemIndex, item, position, duration)
+    episode = if (isEpisode) PlayerStore.Heard(item.mediaId, position, duration) else null
+    if (before != null && before.id != episode?.id) store.saveHeard(before)
+    if (!going) episode?.let(store::saveHeard)
   }
 
   private fun setSleepTimer(minutes: Double) {
@@ -146,6 +158,7 @@ class PlayerService : MediaSessionService() {
     override fun onPlaybackStateChanged(playbackState: Int) {
       if (playbackState != Player.STATE_ENDED) return
       // The book is finished: rest at its beginning, ready to start over.
+      savePlace()
       val itemId = player.currentMediaItem?.mediaMetadata?.extras?.getString(PlayerStore.ITEM_ID)
       player.pause()
       player.seekTo(0, 0)

@@ -44,6 +44,10 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
+export const MONTHS = 'January February March April May June July August September October November December'.split(
+  ' ',
+);
+
 export function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(s / 3600);
@@ -154,6 +158,13 @@ export function shortTitle(title: string): string {
 export const plainTitle = (title: string) =>
   title
     .toLowerCase()
+    // Some write Hindi's dot below a letter, and some leave it out. Its other marks are vowels, and tell words apart.
+    .normalize('NFC')
+    .replace(/\u093c/g, '')
+    .replace(/\u0901/g, '\u0902')
     .replace(/\([^)]*\)|\bversion \d+\b|\s*[;,:/] (or|by|a novel|a romance|a tale)\b.*$/g, '')
-    .replace(/^(the|a|an) |[^\p{L}\p{N}]/gu, '')
+    .replace(/^(the|a|an) |[^\p{L}\p{N}\u0900-\u0903\u093a-\u094f\u0955-\u0957\u0962\u0963]/gu, '')
     .trim();
+
+/** For a line of a few facts, which should end between two of them and not in the middle of "30 min". */
+export const unbroken = (fact: string) => fact.replace(/ /g, '\u00a0');

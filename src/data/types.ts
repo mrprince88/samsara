@@ -68,6 +68,8 @@ export interface BookFile {
   seconds: number;
   url: string;
   coverArt: string;
+  /** A picture for the system to show with it, for an episode of a show, whose cover the app draws. */
+  art?: string;
 }
 
 export interface PastSearch {

@@ -334,6 +334,21 @@ describe('records', () => {
     expect(main([original('a.txt', 3), original('old/b.txt', 9), original('ReadMe_first.txt', 9)])).toBe('b/a.txt');
     expect(main([{ name: 'a.txt', source: 'derivative' }])).toBeNull();
   });
+  test('a huge PDF gives way to a light copy of the same pages, under its own name', () => {
+    const of = (size: number, light: number) =>
+      map([original('b.pdf', size), { name: 'b_text.pdf', size: String(light) }, { name: 'b_jp2.zip' }]);
+    const { detail, files } = of(1420e6, 9e6);
+    expect(detail).toMatchObject({ mainFile: 'b/b.pdf', scans: 'b' });
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatchObject({ name: 'b.pdf', size: 9e6, url: 'https://s/d/b_text.pdf' });
+    // Where there's little to gain, it's left as it is.
+    for (const [size, light] of [
+      [20e6, 2e6],
+      [110e6, 78e6],
+      [110e6, 0],
+    ])
+      expect(of(size, light).files[0]).toMatchObject({ size, url: 'https://s/d/b.pdf' });
+  });
   test('a table of contents gives way to the first chapter', () => {
     const pages = [original('9-h/9-h.htm', 10), original('9-h/ch10.htm', 100), original('9-h/ch2.htm', 90)];
     expect(map([...pages, original('9-h/notes.htm', 5)]).detail.mainFile).toBe('b/9-h/ch2.htm');

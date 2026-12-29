@@ -13,6 +13,9 @@ import org.json.JSONObject
 class PlayerStore(context: Context) {
   private val prefs = context.getSharedPreferences("player", Context.MODE_PRIVATE)
 
+  /** In a file of its own, as it grows with every episode and the other one is written every few seconds. */
+  private val heard by lazy { context.getSharedPreferences("heard", Context.MODE_PRIVATE) }
+
   var queueJson: String
     get() = prefs.getString("queue", "").orEmpty()
     set(value) = prefs.edit { putString("queue", value) }
@@ -35,6 +38,27 @@ class PlayerStore(context: Context) {
 
   fun forgetProgress(itemId: String) = prefs.edit { remove("at:$itemId") }
 
+  /** How far an episode of a show has been heard. */
+  class Heard(val id: String, val positionMs: Long, val durationMs: Long)
+
+  /** The episode that was on last, of the show that `item` is from. */
+  fun placeIn(item: MediaItem): Heard? {
+    val (id, position, duration) = progressOf(item.mediaMetadata.extras?.getString(ITEM_ID).orEmpty()).split('\n')
+      .takeIf { it.size == 3 } ?: return null
+    return Heard(id, position.toLongOrNull() ?: 0, duration.toLongOrNull() ?: 0)
+  }
+
+  fun saveHeard(episode: Heard) {
+    val ended = episode.durationMs > 0 && episode.positionMs >= episode.durationMs - CLOSING_MS
+    // Only looked into.
+    if (!ended && episode.positionMs < OPENING_MS) return
+    val at = if (ended) TO_THE_END else episode.positionMs
+    if (heard.getLong(episode.id, 0) != at) heard.edit { putLong(episode.id, at) }
+  }
+
+  fun heardIn(itemId: String): String =
+    heard.all.entries.filter { it.key.startsWith("$itemId/") }.joinToString("\n") { "${it.key}\t${it.value}" }
+
   fun clearQueue() = prefs.edit {
     remove("queue")
     remove("index")
@@ -53,18 +77,28 @@ class PlayerStore(context: Context) {
     /** Where a track can be streamed from, for when its download has been deleted. */
     const val ONLINE = "online"
 
+    /** Whether a track is an episode, which is marked when it has been heard. */
+    const val EPISODE = "episode"
+
+    private const val TO_THE_END = -1L
+    private const val OPENING_MS = 10_000L
+    private const val CLOSING_MS = 30_000L
+
     private fun JSONObject.toMediaItem(): MediaItem {
       // Asked for out here, as a Bundle has a getString of its own.
       val itemId = getString("itemId")
       val online = optString("url")
+      val episode = optBoolean("episode")
       val metadata = MediaMetadata.Builder()
         .setTitle(getString("title"))
         .setArtist(optString("artist"))
         .setAlbumTitle(optString("album"))
-        .setArtworkUri(Uri.parse(getString("cover")))
+        // A cover the app draws is no picture the system could show, so those come with one that is.
+        .setArtworkUri(Uri.parse(optString("art").ifEmpty { getString("cover") }))
         .setExtras(Bundle().apply {
           putString(ITEM_ID, itemId)
           putString(ONLINE, online)
+          putBoolean(EPISODE, episode)
         })
         .build()
       val uri = Uri.parse(getString("uri"))

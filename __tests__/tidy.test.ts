@@ -213,3 +213,28 @@ test("a scanned page's text comes in paragraphs, with cut words joined and speck
   expect(mapPageText(xml)).toEqual(['To Sherlock Holmes she is always', 'Jack & Jill']);
   expect(mapPageText('<OBJECT><HIDDENTEXT/></OBJECT>')).toEqual([]);
 });
+
+test('a Hindi title is only the name, however much was written after it', () => {
+  const names = [
+    'वैशाली की नगरवधू - उपन्यास - हिंदी',
+    'अपराध और दंड - उपन्यास - हिंदी - सोवियत साहित्य',
+    'अग्नि दीक्षा - रूसी उपन्यास - निकोलाई ओस्ट्रोवस्की',
+    'घासीराम कोतवाल - हिंदी - नाटक - विजय तेंदुलकर',
+    'शेखर - हिंदी - भाग 2',
+    'सूरज का सातवां घोड़ा',
+    'हिंदी - एक परिचय',
+  ].map(title => tidyTitle(title));
+  expect(names).toEqual([
+    'वैशाली की नगरवधू',
+    'अपराध और दंड',
+    'अग्नि दीक्षा',
+    'घासीराम कोतवाल',
+    'शेखर - भाग 2',
+    'सूरज का सातवां घोड़ा',
+    'हिंदी - एक परिचय',
+  ]);
+});
+
+test('where a book was scanned is not what it is about', () => {
+  expect(tidySubjects(['Banasthali', 'IIIT', 'C-DAC, Noida', 'Allama', 'Hindi poetry'])).toEqual(['Hindi poetry']);
+});

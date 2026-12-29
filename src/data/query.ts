@@ -59,11 +59,46 @@ export function creatorQuery(creator: string): string {
  * alone, what was put there last week under every subject there is would come first.
  */
 export function subjectQuery(subject: string, kind: MediaType): string {
+  if (subject === HINDI && kind === 'texts') return hindiBooksQuery;
   const query = searchQuery(subject, ['subject'], [kind]);
   if (!query) return '';
   const uploads = kind === 'audio' ? 'opensource_audio' : 'opensource OR inlibrary OR printdisabled';
   return `${query} AND ${OURS} AND NOT collection:(${uploads})`;
 }
+
+/* ---- Hindi ---- */
+
+const IN_HINDI = 'language:(hin OR hindi OR hi)';
+/** Novels, stories, plays and poems. Without these words, what's in Hindi is mostly scripture and horoscopes. */
+const LITERATURE = 'उपन्यास OR कहानी OR कहानियाँ OR कहानियां OR कविता OR कविताएँ OR नाटक';
+const IN_ENGLISH_LETTERS = 'upanyas OR kahani OR kahaniya OR kahaniyan OR natak OR kavita';
+const CHILDREN =
+  'children OR childrens OR kids OR bal OR baal OR bachchon OR panchatantra OR panchtantra OR birbal OR बाल OR बालसाहित्य ' +
+  'OR बच्चों OR बच्चे OR पंचतंत्र OR पंचतन्त्र OR बीरबल';
+/** Fairy tales read by one voice, which don't say who they're for. */
+const FAIRY_TALES = 'चक्रधर';
+/** What's for grown-ups may be there, but nothing that makes a child or a parent part of it. */
+const FAMILY =
+  'title:((chudai OR चुदाई OR sex OR सेक्स) AND (baap OR beti OR maa OR mummy OR sasur OR बाप OR बेटी OR माँ OR मां OR मम्मी OR ससुर))';
+const FOR_ADULTS = `NOT title:(${CHILDREN}) AND NOT subject:(${CHILDREN}) AND NOT creator:(${FAIRY_TALES}) AND NOT ${FAMILY}`;
+const NOT_LENT = 'NOT collection:(inlibrary OR printdisabled OR no-preview OR newspapers OR magazine_rack)';
+const OFTEN = 'downloads:[500 TO 999999999]';
+
+/** The chip for Hindi books stands among the subjects, but it's a language. */
+export const HINDI = 'hindi';
+const hindiBooksQuery = `mediatype:texts AND ${IN_HINDI} AND title:(${LITERATURE} OR ${IN_ENGLISH_LETTERS}) AND ${FOR_ADULTS} AND ${NOT_LENT}`;
+
+/** Asked every day, for what goes first on the shelves the app put together itself. */
+export const WEEKLY = {
+  /** Titles in English letters are mostly studies of novels, and not novels. */
+  hindiBooks: `mediatype:texts AND ${IN_HINDI} AND format:"Text PDF" AND ${OFTEN} AND title:(${LITERATURE}) AND ${FOR_ADULTS} AND ${NOT_LENT}`,
+  hindi:
+    `mediatype:audio AND ${IN_HINDI} AND format:"VBR MP3" AND ${OFTEN} AND (title:(${LITERATURE} OR ${IN_ENGLISH_LETTERS} ` +
+    `OR audiobook) OR subject:(${LITERATURE} OR ${IN_ENGLISH_LETTERS} OR audiobook OR audiobooks OR literature OR sahitya) ` +
+    `OR collection:librivoxaudio) AND ${FOR_ADULTS}`,
+};
+
+export const theseQuery = (ids: readonly string[]) => `identifier:(${ids.map(id => `"${id}"`).join(' OR ')})`;
 
 /** Subjects that say outright what isn't for every shelf, whatever its title says. */
 export const TELLING =

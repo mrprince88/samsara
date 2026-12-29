@@ -24,6 +24,11 @@ export interface Spec extends TurboModule {
   snapshot(): PlayerSnapshot;
   /** Where listening stopped in an item: "fileId\npositionMs\ndurationMs", or an empty string. */
   progressOf(itemId: string): string;
+  /**
+   * How far each episode of a show has been heard: "fileId\tpositionMs" on a line of its own, with -1 for one that was
+   * heard to its end.
+   */
+  heardIn(itemId: string): string;
 
   setQueue(queueJson: string, index: CodegenTypes.Int32, positionMs: number, play: boolean): void;
   play(): void;

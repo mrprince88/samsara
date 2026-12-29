@@ -1,3 +1,4 @@
+import { dressed } from './ours';
 import { htmlToText } from './text';
 import { authorInTitle, tidyDescription, tidyNames, tidyPublisher, tidySubjects, tidyTitle, yearOf } from './tidy';
 import type { BookFile, ItemDetail, ItemRecord, Side } from './types';
@@ -140,7 +141,7 @@ export function mapSearchDoc(doc: Record<string, unknown>): ItemRecord | null {
   const [mediaType = null] = asList(doc.mediatype);
   const { title, creators } = nameBook(written, asList(doc.creator), language);
   const [year] = asList(doc.year);
-  return {
+  return dressed({
     itemId,
     title,
     creator: creators.slice(0, MOST_CREATORS).join(', ') || null,
@@ -154,7 +155,7 @@ export function mapSearchDoc(doc: Record<string, unknown>): ItemRecord | null {
     downloads: above(doc.downloads) ?? 0,
     rating: above(doc.avg_rating),
     adult: asList(doc.collection).includes('no-preview') || isExplicit(written),
-  };
+  });
 }
 
 /* ---- One item and its files ---- */
@@ -190,6 +191,9 @@ function isUseful(name: string, original: boolean, audio: boolean): boolean {
   return AUDIO_EXTENSIONS.includes(extension) || extension === 'pdf' || extension === 'epub';
 }
 
+/** For an e-book, which a phone unpacks before it shows the first page, and for a PDF that has a lighter copy. */
+const TOO_LARGE = 60_000_000;
+
 type Book = Pick<ItemDetail, 'itemId' | 'title' | 'creator' | 'coverArt' | 'home' | 'lent' | 'mediaType'>;
 type RawFile = Record<string, unknown>;
 
@@ -221,6 +225,24 @@ function mapFile(book: Book, raw: RawFile, source: RawFile | undefined): BookFil
   };
 }
 
+/**
+ * Of a few scans the archive has a PDF of a gigabyte, and the same pages again in ten megabytes. The light one is sent in
+ * place of the other. It goes by the other's name, so that the place in the book and a copy on the phone are still found.
+ */
+function lighten(entries: readonly Entry[]): Entry[] {
+  const byName = new Map(entries.map(({ file }) => [file.name, file]));
+  const stoodIn = new Set<string>();
+  const lighter = entries.map(entry => {
+    const { file } = entry;
+    if (file.extension !== 'pdf' || file.size < TOO_LARGE) return entry;
+    const light = byName.get(`${withoutExtension(file.name)}_text.pdf`);
+    if (!light?.size || light.size * 2 > file.size) return entry;
+    stoodIn.add(light.name);
+    return { ...entry, file: { ...file, url: light.url, size: light.size } };
+  });
+  return lighter.filter(({ file }) => !stoodIn.has(file.name));
+}
+
 function mapFiles(book: Book, files: readonly RawFile[]): Entry[] {
   const byName = new Map(files.map(file => [nameOf(file), file]));
   const seen = new Set<string>();
@@ -238,10 +260,12 @@ function mapFiles(book: Book, files: readonly RawFile[]): Entry[] {
     return [{ file, original, ownName: withoutExtension(nameOf(source) || file.name) }];
   });
   // Where every part has the title of the whole book, they go by the names of their files.
-  return entries.map(({ file, original, ownName }) => ({
-    original,
-    file: shared.has(file.title) ? { ...file, title: ownName } : file,
-  }));
+  return lighten(
+    entries.map(({ file, original, ownName }) => ({
+      original,
+      file: shared.has(file.title) ? { ...file, title: ownName } : file,
+    })),
+  );
 }
 
 const isAtTop = (file: BookFile) => !file.name.includes('/');
@@ -257,9 +281,6 @@ const largest = (files: readonly BookFile[]): BookFile | undefined => [...files]
 
 /** The one with the most in it, before any that are tucked away in a folder. */
 const fullest = (files: readonly BookFile[]) => largest(files.filter(isAtTop)) ?? largest(files);
-
-/** A phone has to unpack it all before it shows the first page. */
-const TOO_LARGE = 60_000_000;
 
 /** Which of a book's web pages it starts at. */
 function firstWebPage(files: readonly BookFile[]): BookFile | undefined {
@@ -304,20 +325,23 @@ export function mapDetail(
   const mediaType = one('mediatype') ?? null;
   const audio = isAudioType(mediaType);
   const language = one('language') ?? null;
-  const named = nameBook(asList(metadata.title).join(', ') || itemId, asList(metadata.creator), language);
-  const creators = named.creators.slice(0, MOST_CREATORS);
+  const written = nameBook(asList(metadata.title).join(', ') || itemId, asList(metadata.creator), language);
   const names = raw.map(nameOf);
   const cover = names.find(name => /^cover_[^/]*\.(?:jpe?g|png)$/i.test(name));
   const publisher = one('publisher');
   const book = {
-    itemId,
-    title: named.title,
-    creator: creators.join(', ') || null,
-    mediaType,
-    coverArt: cover ? `https://archive.org/download/${itemId}/${encodePath(cover)}` : coverUrl(itemId),
+    ...dressed({
+      itemId,
+      title: written.title,
+      creator: written.creators.slice(0, MOST_CREATORS).join(', ') || null,
+      mediaType,
+      coverArt: cover ? `https://archive.org/download/${itemId}/${encodePath(cover)}` : coverUrl(itemId),
+    }),
     lent: one('access-restricted-item') === 'true',
     home: server && dir ? { server, dir, twin: working.find(other => other !== server) } : null,
   };
+  // One that the app gave its own name has one author.
+  const creators = book.title === written.title ? written.creators.slice(0, MOST_CREATORS) : asList(book.creator);
   const entries = mapFiles(book, raw);
   const files = entries.map(entry => entry.file);
   const parts = playableFiles(files);
@@ -328,7 +352,7 @@ export function mapDetail(
     ...book,
     creators,
     language,
-    description: tidyDescription(htmlToText(asList(metadata.description).join('\n\n')), named.title),
+    description: tidyDescription(htmlToText(asList(metadata.description).join('\n\n')), written.title),
     collection: asList(metadata.collection),
     mainFile: main?.fileId ?? (scans ? `${itemId}/${scans}` : null),
     subjects: tidySubjects(asList(metadata.subject), creators),

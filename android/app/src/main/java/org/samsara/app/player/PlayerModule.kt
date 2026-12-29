@@ -81,6 +81,7 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
   override fun savedQueue(): String = store.queueJson
   override fun snapshot(): WritableMap = last.toMap()
   override fun progressOf(itemId: String): String = store.progressOf(itemId)
+  override fun heardIn(itemId: String): String = store.heardIn(itemId)
 
   override fun setQueue(queueJson: String, index: Double, positionMs: Double, play: Boolean) {
     store.queueJson = queueJson

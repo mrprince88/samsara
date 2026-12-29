@@ -141,6 +141,19 @@ const raised = (title: string) =>
     })
     .join(' ');
 
+/** "गोदान - उपन्यास - हिंदी - प्रेमचंद" says what kind of book it is, in what language and by whom. */
+const IN_HINDI =
+  /^(?:\S+ )?(?:हिंदी|हिन्दी|hindi|उपन्यास|कहानी|कहानियां|कहानियाँ|कहानी संग्रह|नाटक|कविता|कविताएं|कविताएँ)$/i;
+const VOLUME = /(?:^|\s)(?:भाग|खंड|खण्ड|part|vol)|^[\d०-९]+$/i;
+
+function hindiName(title: string): string {
+  if (!/[\u0900-\u097f]/.test(title)) return title;
+  const parts = title.split(/\s+[-–—]\s*|\s*[-–—]\s+/);
+  const end = parts.findIndex((part, i) => i > 0 && IN_HINDI.test(part));
+  if (end < 0) return title;
+  return [...parts.slice(0, end), ...parts.slice(end).filter(part => VOLUME.test(part))].join(' - ');
+}
+
 /** `by` is who wrote it, if that's known; a title needn't say so twice. */
 export function tidyTitle(raw: string, by: readonly string[] = [], language?: string | null): string {
   let title = decodeEntities(raw).replace(/\s+/g, ' ').trim();
@@ -189,7 +202,7 @@ export function tidyTitle(raw: string, by: readonly string[] = [], language?: st
         title = rest.replace(/[\s,:–-]+$/, '');
     }
   }
-  title = title
+  title = hindiName(title)
     .replace(/(.{3})\s+-\s+(?:in )?(?:hindi|urdu|english|bengali|marathi|sanskrit|punjabi)$/i, '$1')
     .replace(/(.{3})\s+-\s+(?:a )?novel$/i, '$1');
   const letters = title.replace(/[^\p{L}]/gu, '');
@@ -234,6 +247,10 @@ export function tidySubject(raw: string): string {
   return capital(subject);
 }
 
+/** Where India's libraries had their books scanned, which the archive has down as what they are about. */
+const SCANNED_AT =
+  /^(?:banasthali|iiit(?:[- ].*)?|(?:noida )?c-?dac|allama|rbsc|ministryofculture|generalities|dli top-up)$/i;
+
 export function tidySubjects(raw: readonly string[], by: readonly string[] = [], most = 10): string[] {
   // Who wrote it is said, and can be pressed, elsewhere.
   const seen = new Set(by.map(name => name.toLowerCase()));
@@ -248,6 +265,7 @@ export function tidySubjects(raw: readonly string[], by: readonly string[] = [],
         const plain =
           subject.length <= 50 &&
           !/^(?:librivox|audio[- ]?books?|e-?books?|books?|texts?|mp3)$/i.test(subject) &&
+          !SCANNED_AT.test(subject) &&
           !/https?:|www\.|^\W*\d*\W*$/.test(subject) &&
           !/^[\x20-\x7e]{1,2}$/.test(subject);
         return plain && !seen.has(key) && seen.add(key);

@@ -99,6 +99,8 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     }
   }
 
+  override fun readAsset(path: String): String = context.assets.open(path).bufferedReader().use { it.readText() }
+
   override fun coverColors(url: String, promise: Promise) = background.execute {
     promise.resolve(runCatching { lookAt(url) }.getOrDefault(""))
   }

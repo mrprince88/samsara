@@ -1,7 +1,9 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 import { aboutWork, metadata, openedMost, search, searchPage } from './archive';
 import { all, first, placeholders, useLive, write, writeBatch } from './db';
+import { detailOfShow, episodesOf } from './episodes';
 import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf } from './mappers';
+import { dressed, showOf } from './ours';
 import { creatorQuery, searchQuery, subjectQuery } from './query';
 import { plainTitle } from './text';
 import type { BookFile, Item, ItemDetail, ItemRecord, LookupField, MediaType, PastSearch, Side } from './types';
@@ -13,6 +15,8 @@ const KIND: Record<Side, MediaType> = { read: 'texts', listen: 'audio' };
 /** Every cover's address is made from the id, so it isn't stored. */
 const COVER = `'${coverUrl('')}' || itemId`;
 const ITEM = `itemId, title, creator, mediaType, ${COVER} AS coverArt, seconds, year, pages`;
+
+const booksFrom = (...query: Parameters<typeof all>): Item[] => all<Item>(...query).map(dressed);
 
 /** A name without what differs from one record to the next: "J. R. R. Tolkien" and "J.R.R. Tolkien" are the same. */
 const nameKey = (name: string) =>
@@ -101,18 +105,19 @@ export async function findOnSubject(
 export const addBooks = async (docs: readonly Record<string, unknown>[]): Promise<void> =>
   store(docs.map(mapSearchDoc).filter(item => item !== null));
 
-/** The archive's favourites of the week: their ids, the most opened first. Explicit ones have no place on a front page. */
-export async function fetchPopular(query: string): Promise<string[]> {
-  const items = (await openedMost(query)).filter(item => !item.adult);
+/** The archive's favourites of the week: their ids, the most opened first. Explicit ones have no place at the very front. */
+export async function fetchPopular(query: string, explicitToo = false): Promise<string[]> {
+  const items = (await openedMost(query)).filter(item => explicitToo || !item.adult);
   await store(items);
   return items.map(item => item.itemId);
 }
 
 /** The ones among these that the phone knows, and that are fit for a home page. */
-export function itemsById(ids: readonly string[]): Map<string, Item> {
+export function itemsById(ids: readonly string[], explicitToo = false): Map<string, Item> {
   const wanted = [...new Set(ids)];
-  const sql = `SELECT ${ITEM} FROM books WHERE adult = 0 AND itemId IN (${placeholders(wanted.length)})`;
-  return new Map(all<Item>(sql, wanted).map(item => [item.itemId, item]));
+  const suitable = explicitToo ? '' : 'adult = 0 AND';
+  const sql = `SELECT ${ITEM} FROM books WHERE ${suitable} itemId IN (${placeholders(wanted.length)})`;
+  return new Map(booksFrom(sql, wanted).map(item => [item.itemId, item]));
 }
 
 /* ---- By length ---- */
@@ -126,7 +131,7 @@ export const useListensOfLength = (from: number, to: number, limit: number): Ite
   useLive(
     ['books'],
     () =>
-      all<Item>(`${bestOfEach("mediaType = 'audio' AND adult = 0 AND seconds >= ? AND seconds < ?")} LIMIT ?`, [
+      booksFrom(`${bestOfEach("mediaType = 'audio' AND adult = 0 AND seconds >= ? AND seconds < ?")} LIMIT ?`, [
         from,
         to,
         limit,
@@ -181,7 +186,7 @@ export function useMoreBy(creator: string | null, exceptId: string, hideAdult: b
       if (!name) return [];
       const known = first<Pick<Item, 'title'>>('SELECT title FROM books WHERE itemId = ?', [exceptId]);
       const open = titleKey({ itemId: exceptId, title: known?.title ?? getDetail(exceptId)?.title ?? '' });
-      return all<Item>(
+      return booksFrom(
         bestOfEach(
           `itemId IN (SELECT itemId FROM books WHERE instr(people, ?) > 0)
             AND itemId <> ? AND plain <> ? ${hideAdult ? 'AND adult = 0' : ''}`,
@@ -208,7 +213,7 @@ export function useOtherForm(detail: ItemDetail | null): Item | null {
       const other = sideOf(detail.mediaType) === 'read' ? 'listen' : 'read';
       const sql = `SELECT ${ITEM} FROM books WHERE plain = ? AND mediaType = ? AND adult = 0 ORDER BY downloads DESC`;
       const surname = surnameOf(detail.creators[0]);
-      return all<Item>(sql, [title, KIND[other]]).find(item => surnameOf(item.creator) === surname) ?? null;
+      return booksFrom(sql, [title, KIND[other]]).find(item => surnameOf(item.creator) === surname) ?? null;
     },
     [detail],
   );
@@ -227,6 +232,8 @@ function withAbout(detail: ItemDetail, about: string | null): ItemDetail {
 const aboutOf = (work: string) => first<{ about: string }>('SELECT about FROM works WHERE work = ?', [work])?.about;
 
 export function getDetail(itemId: string): ItemDetail | null {
+  const show = showOf(itemId);
+  if (show) return detailOfShow(show);
   const kept = first<{ json: string; about: string | null }>(
     'SELECT json, about FROM details LEFT JOIN works USING (work) WHERE itemId = ?',
     [itemId],
@@ -237,17 +244,25 @@ export function getDetail(itemId: string): ItemDetail | null {
 const FILE = `SELECT fileId, itemId, details.title AS itemTitle, name, files.title AS title, extension, format, creator,
   size, seconds, url, coverArt FROM files JOIN details USING (itemId)`;
 
-export const getFile = (fileId: string): BookFile | null => first<BookFile>(`${FILE} WHERE fileId = ?`, [fileId]);
+export function getFile(fileId: string): BookFile | null {
+  const show = showOf(fileId.slice(0, fileId.indexOf('/')));
+  if (show) return episodesOf(show).find(episode => episode.fileId === fileId) ?? null;
+  return first<BookFile>(`${FILE} WHERE fileId = ?`, [fileId]);
+}
 
-export const getFiles = (itemId: string): BookFile[] =>
-  all<BookFile>(`${FILE} WHERE itemId = ? ORDER BY place`, [itemId]);
+export function getFiles(itemId: string): BookFile[] {
+  const show = showOf(itemId);
+  return show ? episodesOf(show) : all<BookFile>(`${FILE} WHERE itemId = ? ORDER BY place`, [itemId]);
+}
 
 export const useDetail = (itemId: string): ItemDetail | null =>
   useLive(['details', 'works'], () => getDetail(itemId), [itemId]);
 
 export const useFiles = (itemId: string): BookFile[] => useLive(['details', 'files'], () => getFiles(itemId), [itemId]);
 
-export const getPlayable = (itemId: string): BookFile[] => playableFiles(getFiles(itemId));
+/** Two episodes may well have the same title, so a show is played as it's listed. */
+export const getPlayable = (itemId: string): BookFile[] =>
+  showOf(itemId) ? getFiles(itemId) : playableFiles(getFiles(itemId));
 
 /** The archive doesn't have it, or doesn't any more. */
 export class MissingItemError extends Error {}
@@ -271,6 +286,8 @@ const keepingFile = (file: BookFile, place: number): SQLBatchTuple => [
 ];
 
 export async function refreshDetail(itemId: string, signal?: AbortSignal): Promise<ItemDetail> {
+  const show = showOf(itemId);
+  if (show) return detailOfShow(show);
   const response = await metadata(itemId, signal);
   const known = first<Pick<ItemRecord, 'rating'>>('SELECT rating FROM books WHERE itemId = ?', [itemId]);
   const mapped = mapDetail(response, known?.rating ?? null);
@@ -313,7 +330,7 @@ export type KeptItem = Item & { createdAt: number };
 const KEPT = 'itemId, title, creator, mediaType, coverArt';
 const NEWEST = 'ORDER BY createdAt DESC, rowid DESC';
 
-const newest = (table: Saved, limit = -1) => all<Item>(`SELECT ${KEPT} FROM ${table} ${NEWEST} LIMIT ?`, [limit]);
+const newest = (table: Saved, limit = -1) => booksFrom(`SELECT ${KEPT} FROM ${table} ${NEWEST} LIMIT ?`, [limit]);
 const remove = (table: Saved, itemId: string) => write(table, `DELETE FROM ${table} WHERE itemId = ?`, [itemId]);
 const ofSide = (items: readonly Item[], side: Side) => items.filter(item => sideOf(item.mediaType) === side);
 
