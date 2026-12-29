@@ -3,7 +3,6 @@ import {
   Animated,
   Modal,
   PanResponder,
-  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -15,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clearMessage, useMessage } from '../state/messages';
 import { radius, space, useColors } from '../theme';
 import { Icon, TextButton, Txt } from './base';
-import { glideTo, springTo } from './motion';
+import { glideTo, springTo, Touch } from './motion';
 import { RowRemoval, useReadFirst } from './voice';
 
 export function Dialog({
@@ -41,16 +40,16 @@ export function Dialog({
   const colors = useColors();
   return (
     <Modal animationType="fade" onRequestClose={onCancel} statusBarTranslucent transparent visible={visible}>
-      <Pressable accessible={false} onPress={onCancel} style={styles.scrim}>
-        <Pressable accessible={false} style={[styles.dialog, { backgroundColor: colors.surface }]}>
+      <Touch accessible={false} onPress={onCancel} style={styles.scrim}>
+        <Touch accessible={false} style={[styles.dialog, { backgroundColor: colors.surface }]}>
           <SheetTitle>{title}</SheetTitle>
           {text ? <Txt tone="muted">{text}</Txt> : null}
           <View style={styles.dialogActions}>
             {cancel !== null && onCancel ? <TextButton title={cancel} tone="muted" onPress={onCancel} /> : null}
             <TextButton title={confirm} tone={danger ? 'danger' : 'primary'} onPress={onConfirm} />
           </View>
-        </Pressable>
-      </Pressable>
+        </Touch>
+      </Touch>
     </Modal>
   );
 }
@@ -115,7 +114,7 @@ export function Sheet({
       <Animated.View
         style={[styles.shade, { opacity: hidden.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
       />
-      <Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={styles.flex} />
+      <Touch accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={styles.flex} />
       <Animated.View
         style={[
           styles.sheet,
@@ -192,7 +191,7 @@ export function MessageHost({ bottom }: { bottom: number }) {
         {message.text}
       </Txt>
       {message.action ? (
-        <Pressable
+        <Touch
           accessibilityRole="button"
           hitSlop={10}
           onPress={() => {
@@ -203,7 +202,7 @@ export function MessageHost({ bottom }: { bottom: number }) {
           <Txt kind="heading" style={[styles.messageAction, { color: colors.background }]}>
             {message.action.title}
           </Txt>
-        </Pressable>
+        </Touch>
       ) : null}
     </Animated.View>
   );

@@ -1,10 +1,10 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import type { Block, Book } from '../data/epub';
 import { leafOf, leavesOf, stretchesOf, type Laid, type Leaf, type Stretch } from '../data/leaves';
 import { Loading, Txt } from './base';
 import { askSizes, BLANK, BlockView } from './BookBlock';
-import { glideTo } from './motion';
+import { glideTo, Touch } from './motion';
 import { useReadingType } from './reading';
 
 export interface Turner {
@@ -170,7 +170,7 @@ export function PageTurner({
       style={styles.frame}
       testID="epub_pages"
     >
-      <Pressable
+      <Touch
         accessible={false}
         onPress={e => {
           const x = e.nativeEvent.pageX / Math.max(1, box.width);
@@ -194,7 +194,7 @@ export function PageTurner({
             ) : null,
           )}
         </Animated.View>
-      </Pressable>
+      </Touch>
       {now ? null : (
         <View pointerEvents="none" style={styles.over}>
           <Loading />

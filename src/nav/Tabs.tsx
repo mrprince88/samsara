@@ -2,7 +2,7 @@ import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigat
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FilesScreen } from '../screens/Files';
 import { ItemDetailScreen } from '../screens/ItemDetail';
@@ -20,7 +20,7 @@ import { DOCK_GAP, DRAWER, RAIL, TAB_BAR, useDockHeight, useKeyboardLift } from 
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
 import { MiniPlayer } from '../ui/MiniPlayer';
-import { Appear, Burst, glideTo, isStill, springTo } from '../ui/motion';
+import { Appear, Burst, glideTo, isStill, springTo, Touch } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
 import { SearchField } from '../ui/SearchField';
 import { useScreenReader } from '../ui/voice';
@@ -132,7 +132,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
     const color = selected ? colors.onPrimary : colors.text;
     const search = route.name === 'SearchTab';
     return (
-      <Pressable
+      <Touch
         key={route.key}
         accessibilityLabel={title}
         accessibilityRole="tab"
@@ -171,7 +171,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
             {title}
           </Txt>
         )}
-      </Pressable>
+      </Touch>
     );
   });
 
@@ -315,7 +315,7 @@ function SearchBar({ whole }: { whole: number }) {
           ]}
         />
         {(['read', 'listen'] as const).map(name => (
-          <Pressable
+          <Touch
             key={name}
             accessibilityLabel={name === 'read' ? 'Books' : 'Audiobooks'}
             accessibilityRole="tab"
@@ -325,7 +325,7 @@ function SearchBar({ whole }: { whole: number }) {
             testID={`search_${name}`}
           >
             <Icon name={name === 'read' ? 'book' : 'audio'} color={side === name ? colors.onPrimary : colors.text} />
-          </Pressable>
+          </Touch>
         ))}
       </Animated.View>
       <Animated.View

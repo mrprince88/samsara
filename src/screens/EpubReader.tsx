@@ -1,7 +1,7 @@
 import { FlashList, type FlashListRef, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useNavigation } from '@react-navigation/native';
 import React, { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Block, Book, Contents } from '../data/epub';
 import { pageOf, keepPage } from '../data/library';
@@ -12,7 +12,7 @@ import { usePrefs } from '../state/prefs';
 import { radius, space, useColors } from '../theme';
 import { FullMessage, Icon, IconButton, Loading, Txt } from '../ui/base';
 import { BlockView } from '../ui/BookBlock';
-import { Appear, glideTo, springTo } from '../ui/motion';
+import { Appear, glideTo, springTo, Touch } from '../ui/motion';
 import { Opening } from '../ui/Opening';
 import { Sheet, SheetTitle } from '../ui/overlay';
 import { PageTurner, type Turner } from '../ui/PageTurner';
@@ -286,7 +286,7 @@ const LONGEST_CHAPTER = 150;
 function ContentsRow({ entry, here, onPress }: { entry: Contents; here: boolean; onPress: () => void }) {
   const colors = useColors();
   return (
-    <Pressable
+    <Touch
       accessibilityRole="button"
       accessibilityState={{ selected: here }}
       android_ripple={{ color: colors.border }}
@@ -298,7 +298,7 @@ function ContentsRow({ entry, here, onPress }: { entry: Contents; here: boolean;
         {chapterName(entry.title)}
       </Txt>
       {here ? <Icon name="book" size={18} color={colors.accent} /> : null}
-    </Pressable>
+    </Touch>
   );
 }
 
@@ -604,9 +604,9 @@ function Pages({
         // A screen reader would offer "double-tap to activate" on every paragraph. The bar has a button for it.
         if (reader) return <View>{block}</View>;
         return (
-          <Pressable accessible={false} onPress={onPress}>
+          <Touch accessible={false} onPress={onPress}>
             {block}
-          </Pressable>
+          </Touch>
         );
       }}
       showsVerticalScrollIndicator={false}

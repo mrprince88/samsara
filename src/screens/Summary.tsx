@@ -1,6 +1,6 @@
 import { useRoute } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { useDetail } from '../data/library';
 import { loadSummary } from '../data/summary';
 import { openSearch } from '../nav/actions';
@@ -9,6 +9,7 @@ import { useBookInView } from '../state/book';
 import { CoverTheme, space } from '../theme';
 import { FullMessage, Loading, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
+import { Touch } from '../ui/motion';
 import { Screen, TopBar } from '../ui/screen';
 
 export function SummaryScreen() {
@@ -43,9 +44,9 @@ export function SummaryScreen() {
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom }]}>
             <Txt kind="display">{detail?.title}</Txt>
             {detail?.creator ? (
-              <Pressable accessibilityRole="link" onPress={() => openSearch(detail.creators[0], 'author')}>
+              <Touch accessibilityRole="link" onPress={() => openSearch(detail.creators[0], 'author')}>
                 <Txt tone="muted">{detail.creator}</Txt>
-              </Pressable>
+              </Touch>
             ) : null}
             <Markdown text={text} />
           </ScrollView>

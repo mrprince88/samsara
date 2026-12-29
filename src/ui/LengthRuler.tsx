@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Animated, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { space, useColors, useLayout } from '../theme';
 import { Txt } from './base';
 import { nearness } from './Lights';
+import { Touch } from './motion';
 
 const HOUR = 3600;
 const about = (hours: number, short: string, full: string) => ({
@@ -79,7 +80,7 @@ export function LengthRuler({ onChange }: { onChange: (index: number) => void })
           snapToInterval={STEP}
         >
           {LENGTHS.map(({ short }, i) => (
-            <Pressable key={short} onPress={() => go(i)} style={styles.stop} testID={`length_${i}`}>
+            <Touch key={short} onPress={() => go(i)} style={styles.stop} testID={`length_${i}`}>
               <View style={styles.ticks}>
                 {TICKS.map(tick =>
                   // Nothing comes after the last stop.
@@ -104,7 +105,7 @@ export function LengthRuler({ onChange }: { onChange: (index: number) => void })
                   {short}
                 </Txt>
               </Animated.View>
-            </Pressable>
+            </Touch>
           ))}
         </Animated.ScrollView>
         <View pointerEvents="none" style={[styles.needle, { left: room / 2 - 2, backgroundColor: colors.primary }]} />

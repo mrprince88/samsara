@@ -1,13 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  Animated,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  type ScrollViewInstance,
-  type ViewInstance,
-} from 'react-native';
+import { Animated, ScrollView, StyleSheet, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { formatLength } from '../data/text';
 import type { Item } from '../data/types';
 import GlideView from '../native/GlideNativeComponent';
@@ -18,6 +10,7 @@ import { usePane } from './dock';
 import { openBook } from './flight';
 import { FrontWords } from './FrontWords';
 import { useFront } from './Lights';
+import { Touch } from './motion';
 
 export const wheelStep = (width: number) => Math.round(Math.min(width * 0.515, 260));
 
@@ -132,7 +125,7 @@ export function Wheel({
           style={StyleSheet.absoluteFill}
         >
           {items.map((item, i) => (
-            <Pressable
+            <Touch
               key={item.itemId}
               accessibilityLabel={bookLabel(item)}
               accessibilityRole="button"

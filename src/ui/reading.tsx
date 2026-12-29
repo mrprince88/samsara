@@ -1,10 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { setPrefs, usePrefs, type PaperName, type ReaderFont, type ReaderWay } from '../state/prefs';
 import { radius, space, TEXT, useColors, useIsDark } from '../theme';
 import { PAPERS } from '../theme/papers';
 import { Segmented, Txt } from './base';
-import { Press, springTo } from './motion';
+import { Press, springTo, Touch } from './motion';
 import { Sheet, SheetTitle } from './overlay';
 import { Slide } from './Slide';
 
@@ -39,7 +39,7 @@ export function useReadingType() {
 
 export function TextSettingsButton({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable
+    <Touch
       accessibilityLabel="Text settings"
       accessibilityRole="button"
       onPress={onPress}
@@ -49,7 +49,7 @@ export function TextSettingsButton({ onPress }: { onPress: () => void }) {
       <Txt kind="title" allowFontScaling={false}>
         Aa
       </Txt>
-    </Pressable>
+    </Touch>
   );
 }
 

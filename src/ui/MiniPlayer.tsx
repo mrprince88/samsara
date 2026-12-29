@@ -1,13 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  ActivityIndicator,
-  Animated,
-  PanResponder,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Animated, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { navigationRef } from '../nav/actions';
 import { Player } from '../native';
 import { useCurrentTrack, usePlayer, usePosition } from '../state/player';
@@ -15,7 +7,7 @@ import { radius, space, useColors, useLayout } from '../theme';
 import { IconButton, Txt } from './base';
 import { Cover } from './Cover';
 import { PLAYER_BAR } from './dock';
-import { isStill, springTo } from './motion';
+import { isStill, springTo, Touch } from './motion';
 
 const openPlayer = () => navigationRef.navigate('Player');
 
@@ -77,7 +69,7 @@ function Bar() {
       ]}
       testID="mini_player"
     >
-      <Pressable
+      <Touch
         accessibilityActions={[{ name: 'dismiss', label: 'Stop' }]}
         accessibilityLabel={`${track.title}, ${track.album}. Open player`}
         accessibilityRole="button"
@@ -94,7 +86,7 @@ function Bar() {
             {track.album}
           </Txt>
         </View>
-      </Pressable>
+      </Touch>
       {wide ? <IconButton name="previous" label="Previous part" onPress={() => Player.previous()} /> : null}
       {buffering ? (
         <ActivityIndicator color={colors.text} style={styles.spinner} />

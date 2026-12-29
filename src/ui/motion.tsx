@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  type GestureResponderEvent,
   Pressable,
   type PressableProps,
   type StyleProp,
@@ -41,7 +42,53 @@ export function glideTo(value: Animated.Value, toValue: number, duration = 260, 
   );
 }
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+/** How far a finger may stray from where it came down before it has changed its mind. */
+const STRAY = 56;
+const ANYWHERE = 100_000;
+
+/**
+ * Pressable, for things that may have been moved. It asks the layout whether a finger is still on the button, and the
+ * layout forgets where a finished movement left something once anything on it is drawn again: over the keyboard, the
+ * search bar was taken to be at the bottom of the screen, and only a finger that kept perfectly still could press what's
+ * on it. So this goes by how far the finger went instead.
+ */
+export function Touch({ onPress, onPressIn, onPressOut, onPressMove, ...rest }: PressableProps) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const strayed = useRef(false);
+  const move = (event: GestureResponderEvent) => {
+    onPressMove?.(event);
+    if (!start.current) return;
+    const { pageX, pageY } = event.nativeEvent;
+    const gone = Math.hypot(pageX - start.current.x, pageY - start.current.y) > STRAY;
+    if (gone === strayed.current) return;
+    strayed.current = gone;
+    (gone ? onPressOut : onPressIn)?.(event);
+  };
+  return (
+    <Pressable
+      {...rest}
+      onPress={event => {
+        // A screen reader presses without a finger, and what the last finger did is nothing to it.
+        const gone = strayed.current && event.nativeEvent.touches !== undefined;
+        strayed.current = false;
+        if (!gone) onPress?.(event);
+      }}
+      onPressIn={event => {
+        start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
+        strayed.current = false;
+        onPressIn?.(event);
+      }}
+      onPressMove={move}
+      onPressOut={event => {
+        start.current = null;
+        onPressOut?.(event);
+      }}
+      pressRetentionOffset={ANYWHERE}
+    />
+  );
+}
+
+const AnimatedPressable = Animated.createAnimatedComponent(Touch);
 
 /** Something to press that gives way under the finger. */
 export function Press({

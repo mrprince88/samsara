@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   PixelRatio,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -16,7 +15,7 @@ import { radius, space, type, useColors } from '../theme';
 import { Icon } from './icon';
 import type { IconName } from './icons';
 import { Fluttering } from './Mark';
-import { Burst, glideTo, Press, springTo, SwapIcon, useBreath } from './motion';
+import { Burst, glideTo, Press, springTo, SwapIcon, Touch, useBreath } from './motion';
 import { say } from './voice';
 
 export { Icon };
@@ -156,7 +155,7 @@ export function TextButton({
 }) {
   const colors = useColors();
   return (
-    <Pressable
+    <Touch
       accessibilityRole="button"
       android_ripple={{ color: colors.border }}
       onPress={onPress}
@@ -166,7 +165,7 @@ export function TextButton({
       <Txt kind="heading" tone={tone}>
         {title}
       </Txt>
-    </Pressable>
+    </Touch>
   );
 }
 
@@ -350,7 +349,7 @@ export function Segmented<T extends string>({
       {options.map((option, i) => {
         const chosen = i === index;
         return (
-          <Pressable
+          <Touch
             key={option.value}
             accessibilityRole={tabs ? 'tab' : 'radio'}
             accessibilityState={tabs ? { selected: chosen } : { checked: chosen }}
@@ -361,7 +360,7 @@ export function Segmented<T extends string>({
             <Txt kind="heading" style={[styles.centerText, { color: chosen ? colors.onPrimary : colors.text }]}>
               {option.title}
             </Txt>
-          </Pressable>
+          </Touch>
         );
       })}
     </View>

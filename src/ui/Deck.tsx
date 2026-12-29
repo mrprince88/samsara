@@ -1,13 +1,5 @@
 import React, { useRef } from 'react';
-import {
-  Animated,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  type ScrollViewInstance,
-  type ViewInstance,
-} from 'react-native';
+import { Animated, ScrollView, StyleSheet, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import type { Item } from '../data/types';
 import FanView from '../native/FanNativeComponent';
 import GlideView from '../native/GlideNativeComponent';
@@ -18,6 +10,7 @@ import { openBook } from './flight';
 import { usePane } from './dock';
 import { FrontWords } from './FrontWords';
 import { useFront } from './Lights';
+import { Touch } from './motion';
 
 /** How far a finger goes from one book to the next, which is also how wide a book is. */
 export const deckStep = (width: number) => Math.round(Math.min(width * 0.525, 280));
@@ -96,7 +89,7 @@ export function Deck({
           style={StyleSheet.absoluteFill}
         >
           {items.map((item, i) => (
-            <Pressable
+            <Touch
               key={item.itemId}
               accessibilityLabel={`${bookLabel(item)}, ${i + 1} of ${items.length}`}
               accessibilityRole="button"
