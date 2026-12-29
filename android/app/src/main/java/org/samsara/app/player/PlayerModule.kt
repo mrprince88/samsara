@@ -1,0 +1,222 @@
+package org.samsara.app.player
+
+import android.content.ComponentName
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.WritableMap
+import org.samsara.app.specs.NativePlayerSpec
+
+@OptIn(UnstableApi::class)
+class PlayerModule(private val context: ReactApplicationContext) : NativePlayerSpec(context) {
+  private val store = PlayerStore(context)
+  private val main = Handler(Looper.getMainLooper())
+
+  // Touched on the main thread only.
+  private var controller: MediaController? = null
+  private var connecting = false
+  private val waiting = ArrayDeque<(MediaController) -> Unit>()
+
+  @Volatile
+  private var last = Snapshot(
+    index = if (store.queueJson.isEmpty()) -1 else store.index,
+    positionMs = store.positionMs,
+    speed = store.speed,
+  )
+
+  /** Buffering has no event of its own, so it is sampled while something plays. */
+  private val bufferTick = object : Runnable {
+    override fun run() {
+      controller?.let(::publish)
+      main.postDelayed(this, 2_000)
+    }
+  }
+
+  private val listener = object : Player.Listener {
+    override fun onEvents(player: Player, events: Player.Events) = publish(player)
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+      main.removeCallbacks(bufferTick)
+      if (isPlaying) main.postDelayed(bufferTick, 2_000)
+    }
+  }
+
+  private val sessionListener = object : MediaController.Listener {
+    override fun onExtrasChanged(controller: MediaController, extras: Bundle) = publish(controller)
+
+    override fun onDisconnected(controller: MediaController) {
+      this@PlayerModule.controller = null
+      main.removeCallbacks(bufferTick)
+      // The service has gone, but the queue is kept, paused, unless it was stopped on purpose.
+      last = last.copy(playing = false, buffering = false, sleepAt = 0, positionMs = store.positionMs)
+      if (store.queueJson.isEmpty()) last = Snapshot(speed = store.speed)
+      emitOnSnapshot(last.toMap())
+    }
+  }
+
+  override fun initialize() {
+    super.initialize()
+    // Playback may already be going, for example when the screen was closed and reopened.
+    if (PlayerService.running) withController(::publish)
+  }
+
+  override fun invalidate() {
+    main.post {
+      main.removeCallbacks(bufferTick)
+      controller?.release()
+      controller = null
+    }
+    super.invalidate()
+  }
+
+  override fun savedQueue(): String = store.queueJson
+  override fun snapshot(): WritableMap = last.toMap()
+  override fun progressOf(itemId: String): String = store.progressOf(itemId)
+
+  override fun setQueue(queueJson: String, index: Double, positionMs: Double, play: Boolean) {
+    store.queueJson = queueJson
+    withController {
+      it.setMediaItems(store.mediaItems(queueJson), index.toInt(), positionMs.toLong())
+      it.prepare()
+      it.playWhenReady = play
+    }
+  }
+
+  override fun play() = withQueue { it.play() }
+  override fun pause() = withQueue { it.pause() }
+  override fun next() = withQueue { it.seekToNext() }
+  override fun previous() = withQueue { it.seekToPrevious() }
+  override fun seekTo(positionMs: Double) = withQueue { it.seekTo(positionMs.toLong()) }
+  override fun skipTo(index: Double) = withQueue {
+    it.seekTo(index.toInt(), 0)
+    it.play()
+  }
+
+  override fun seekBy(deltaMs: Double) = withQueue {
+    val end = it.duration.takeIf { duration -> duration != C.TIME_UNSET } ?: Long.MAX_VALUE
+    it.seekTo((it.currentPosition + deltaMs.toLong()).coerceIn(0, end))
+  }
+
+  override fun stop() {
+    store.clearQueue()
+    if (PlayerService.running) {
+      withController { it.sendCustomCommand(PlayerService.STOP, Bundle.EMPTY) }
+    } else {
+      last = Snapshot(speed = store.speed)
+      emitOnSnapshot(last.toMap())
+    }
+  }
+
+  override fun setSpeed(speed: Double) = withQueue { it.setPlaybackSpeed(speed.toFloat()) }
+
+  override fun setRepeat(mode: Double) = withQueue {
+    it.repeatMode = when (mode.toInt()) {
+      1 -> Player.REPEAT_MODE_ALL
+      2 -> Player.REPEAT_MODE_ONE
+      else -> Player.REPEAT_MODE_OFF
+    }
+  }
+
+  override fun setSleepTimer(minutes: Double) = withQueue {
+    it.sendCustomCommand(PlayerService.SLEEP, Bundle().apply { putDouble(PlayerService.MINUTES, minutes) })
+  }
+
+  /** Runs once connected, after loading the saved queue if the service has just started. */
+  private fun withQueue(action: (MediaController) -> Unit) = withController {
+    if (it.mediaItemCount == 0) {
+      val items = store.mediaItems()
+      if (items.isEmpty()) return@withController
+      it.setMediaItems(items, store.index.coerceIn(items.indices), store.positionMs)
+      it.prepare()
+    } else if (it.playbackState == Player.STATE_IDLE) {
+      it.prepare()
+    }
+    action(it)
+  }
+
+  private fun withController(action: (MediaController) -> Unit) {
+    main.post {
+      controller?.let { return@post action(it) }
+      waiting.addLast(action)
+      if (connecting) return@post
+      connecting = true
+      val token = SessionToken(context, ComponentName(context, PlayerService::class.java))
+      val future = MediaController.Builder(context, token).setListener(sessionListener).buildAsync()
+      future.addListener(
+        {
+          connecting = false
+          val connected = runCatching { future.get() }.getOrNull()
+          controller = connected
+          connected?.addListener(listener)
+          while (waiting.isNotEmpty()) {
+            val next = waiting.removeFirst()
+            if (connected != null) next(connected)
+          }
+        },
+        ContextCompat.getMainExecutor(context),
+      )
+    }
+  }
+
+  private fun publish(player: Player) {
+    val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
+    last = Snapshot(
+      index = if (player.mediaItemCount == 0) -1 else player.currentMediaItemIndex,
+      playing = player.isPlaying,
+      buffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
+      positionMs = player.currentPosition,
+      bufferedMs = player.bufferedPosition,
+      durationMs = duration,
+      speed = player.playbackParameters.speed,
+      repeat = when (player.repeatMode) {
+        Player.REPEAT_MODE_ALL -> 1
+        Player.REPEAT_MODE_ONE -> 2
+        else -> 0
+      },
+      sleepAt = (player as? MediaController)?.sessionExtras?.getLong(PlayerService.SLEEP_AT) ?: 0,
+      error = player.playerError?.errorCodeName.orEmpty(),
+    )
+    emitOnSnapshot(last.toMap())
+  }
+
+  private data class Snapshot(
+    val index: Int = -1,
+    val playing: Boolean = false,
+    val buffering: Boolean = false,
+    val positionMs: Long = 0,
+    val bufferedMs: Long = 0,
+    val durationMs: Long = 0,
+    val speed: Float = 1f,
+    val repeat: Int = 0,
+    val sleepAt: Long = 0,
+    val error: String = "",
+    val at: Long = System.currentTimeMillis(),
+  ) {
+    fun toMap(): WritableMap = Arguments.createMap().apply {
+      putInt("index", index)
+      putBoolean("playing", playing)
+      putBoolean("buffering", buffering)
+      putDouble("positionMs", positionMs.toDouble())
+      putDouble("bufferedMs", bufferedMs.toDouble())
+      putDouble("durationMs", durationMs.toDouble())
+      putDouble("speed", Math.round(speed * 100) / 100.0)
+      putInt("repeat", repeat)
+      putDouble("sleepAt", sleepAt.toDouble())
+      putDouble("at", at.toDouble())
+      putString("error", error)
+    }
+  }
+
+  companion object {
+    const val NAME = NativePlayerSpec.NAME
+  }
+}

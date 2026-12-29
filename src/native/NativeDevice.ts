@@ -1,0 +1,29 @@
+import { TurboModuleRegistry, type TurboModule } from 'react-native';
+
+export interface Spec extends TurboModule {
+  notificationsEnabled(): boolean;
+  openNotificationSettings(): void;
+  copyText(text: string): void;
+  /** Resolves to what was said, or an empty string if nothing was. Rejects without a recogniser. */
+  listen(): Promise<string>;
+  /**
+   * The main colours of a cover and how many dots have each, as "#rrggbb:120 #rrggbb:45". "plain" if there is
+   * nothing on it to see, and an empty string if it can't be loaded.
+   */
+  coverColors(url: string): Promise<string>;
+  /** True for a drawing in ink on white paper that's mostly left white. */
+  isDrawing(url: string): Promise<boolean>;
+  /** Unpacks a book on the device or at an https address, and resolves to JSON: { dir, texts: { path: contents } }. */
+  unpackEpub(uri: string): Promise<string>;
+  /**
+   * The text of a file on the device or at an https address, in whatever encoding it was saved in. `most` is how many
+   * bytes of its beginning to read, or 0 for all of it.
+   */
+  readText(uri: string, most: number): Promise<string>;
+  /** Fetches a scanned page before it's asked for, whole or in few dots. `width` is that of the scan. */
+  readAhead(url: string, width: number, small: boolean): void;
+  /** What a page of a PDF says, as JSON: { pages, text }. `text` is null before Android 15. Pages count from 1. */
+  pdfText(uri: string, page: number): Promise<string>;
+}
+
+export default TurboModuleRegistry.getEnforcing<Spec>('SamsaraDevice');
