@@ -1,8 +1,7 @@
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, ScrollView, Share, StyleSheet, View, type ViewInstance } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Animated, ScrollView, Share, StyleSheet, View, type ViewInstance } from 'react-native';
 import { features } from '../config';
 import { describeError } from '../data/http';
 import {
@@ -16,8 +15,9 @@ import {
   useMoreBy,
   useOtherForm,
 } from '../data/library';
-import { isAudioType, playableFiles } from '../data/mappers';
+import { isAudioType, playableFiles, sideOf } from '../data/mappers';
 import { fetchBeginning } from '../data/openBook';
+import { showOf } from '../data/ours';
 import { useOpening } from '../data/opening';
 import { readAhead, streamable } from '../data/scans';
 import { formatLength, partTitle } from '../data/text';
@@ -30,21 +30,20 @@ import { playFile, useCurrentTrack } from '../state/player';
 import { usePrefs } from '../state/prefs';
 import { readOn } from '../state/start';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
-import { useLook } from '../theme/looks';
 import { Chip, FullMessage, Icon, IconButton, Loading, Notice, Skeleton, TextButton, Txt } from '../ui/base';
 import { Bars } from '../ui/Bars';
 import { BookCard, bookLabel } from '../ui/book';
 import { Cover } from '../ui/Cover';
 import { Details, factsBeside } from '../ui/Details';
 import { useDockSpace } from '../ui/dock';
-import { coverPlace, openBook, PAGE_BAR, pageCorners, useInFlight } from '../ui/flight';
-import { Glow } from '../ui/Glow';
-import { Hinged, openCover } from '../ui/Hinged';
-import { Appear, glideTo, isStill, Press } from '../ui/motion';
+import { openBook, PAGE_BAR } from '../ui/flight';
+import { Hero } from '../ui/Hero';
+import { openCover } from '../ui/Hinged';
+import { Appear, Press } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
 import { PlayButton } from '../ui/PlayButton';
 import { Screen, TopBar } from '../ui/screen';
-import { useReadFirst } from '../ui/voice';
+import { ShowBody } from './Show';
 
 /** Always refreshed, but whatever is stored shows first. */
 function useFreshDetail(itemId: string) {
@@ -94,8 +93,11 @@ export function ItemDetailScreen() {
     setUnavailable(itemId, nothing);
     return () => setUnavailable(itemId, false);
   }, [itemId, nothing]);
+  const show = showOf(itemId);
   let body;
-  if (book && (detail || loading)) {
+  if (show) {
+    body = <ShowBody show={show} scroll={scroll} onTitle={setTitleEnd} />;
+  } else if (book && (detail || loading)) {
     body = <Body book={book} detail={detail} scroll={scroll} onTitle={setTitleEnd} />;
   } else if (loading) {
     body = <Loading />;
@@ -124,7 +126,7 @@ export function ItemDetailScreen() {
             extrapolate: 'clamp',
           })}
           title={book?.title}
-          right={detail && features.sharing ? <ShareButton detail={detail} /> : null}
+          right={detail && features.sharing && !show?.gathered ? <ShareButton detail={detail} /> : null}
         />
       </Screen>
     </CoverTheme>
@@ -181,7 +183,11 @@ function Body({
     [book, detail, files],
   );
 
-  const hero = <Hero book={book} detail={detail} scroll={scroll} onTitle={onTitle} />;
+  const hero = (
+    <Hero book={book} facts={detail && factsBeside(detail)} scroll={scroll} onTitle={onTitle}>
+      <Creators book={book} detail={detail} />
+    </Hero>
+  );
   const opening = detail && !audio ? <HowItBegins detail={detail} /> : null;
   const rest = detail ? <About detail={detail} /> : <Waiting />;
   const more = detail ? <MoreBy detail={detail} /> : null;
@@ -250,146 +256,24 @@ function Body({
   );
 }
 
-/** The cover in its own light, with what there is to know beside it, and the title and author under it. */
-function Hero({
-  book,
-  detail,
-  scroll,
-  onTitle,
-}: {
-  book: Item;
-  detail: ItemDetail | null;
-  scroll: Animated.Value;
-  onTitle: (end: number) => void;
-}) {
-  const { width, wide } = useLayout();
-  const insets = useSafeAreaInsets();
-  const audio = isAudioType(book.mediaType);
-  const place = coverPlace(wide ? 420 : width, insets, audio);
-  const arriving = useInFlight(book.itemId);
-  const first = useReadFirst(book.itemId);
+/** Everyone who made it, each a way to more by them. */
+function Creators({ book, detail }: { book: Item; detail: ItemDetail | null }) {
   const names = detail?.creators ?? (book.creator ? [book.creator] : []);
-  const leaving = { inputRange: [0, place.height], extrapolate: 'clamp' } as const;
-  const long = book.title.length;
-  const size = long > 70 ? 25 : long > 34 ? 29 : 35;
-  return (
-    <View style={{ paddingTop: place.y }}>
-      {wide ? null : audio ? (
-        <Backdrop uri={book.coverArt} height={place.y + place.height + 250} />
-      ) : (
-        <Glow height={place.y + place.height + 170} />
-      )}
-      <View style={styles.top}>
-        <View style={arriving && styles.hidden}>
-          <Animated.View
-            style={[
-              styles.standing,
-              {
-                opacity: scroll.interpolate({ ...leaving, outputRange: [1, 0.2] }),
-                transform: [{ scale: scroll.interpolate({ ...leaving, outputRange: [1, 0.76] }) }],
-              },
-            ]}
-          >
-            <Hinged itemId={book.itemId} width={place.width} height={place.height} round={pageCorners(audio)}>
-              <Cover
-                uri={book.coverArt}
-                width={place.width}
-                height={place.height}
-                mediaType={book.mediaType}
-                title={book.title}
-                creator={book.creator}
-                round={pageCorners(audio)}
-                shadow
-              />
-            </Hinged>
-          </Animated.View>
-        </View>
-        {detail ? (
-          <View style={styles.facts}>
-            {factsBeside(detail).map(([value, name], i) => (
-              <Appear key={name} delay={80 + i * 60}>
-                <View accessible accessibilityLabel={`${name}: ${value}`}>
-                  <Txt
-                    adjustsFontSizeToFit
-                    kind="title"
-                    maxFontSizeMultiplier={1.3}
-                    minimumFontScale={0.6}
-                    numberOfLines={1}
-                  >
-                    {value}
-                  </Txt>
-                  <Txt kind="small" maxFontSizeMultiplier={1.5} tone="muted">
-                    {name}
-                  </Txt>
-                </View>
-              </Appear>
-            ))}
-          </View>
-        ) : null}
-      </View>
-      <View onLayout={e => onTitle(e.nativeEvent.layout.y + e.nativeEvent.layout.height)} style={styles.titleBox}>
-        <Appear delay={60}>
-          <Txt
-            ref={first}
-            accessibilityRole="header"
-            kind="display"
-            style={{ fontSize: size, lineHeight: Math.round(size * 1.24) }}
-            testID="item_title"
-          >
-            {book.title}
-          </Txt>
-        </Appear>
-      </View>
-      <Appear delay={110} style={styles.creators}>
-        {names.map(name => (
-          <Press
-            key={name}
-            accessibilityHint="Searches for more by them"
-            accessibilityRole="link"
-            hitSlop={2}
-            onPress={() => openSearch(name, 'author', audio ? 'listen' : 'read')}
-            style={styles.creator}
-            testID="creator"
-          >
-            <Txt kind="heading" tone="accent">
-              {name}
-            </Txt>
-          </Press>
-        ))}
-      </Appear>
-    </View>
-  );
-}
-
-/** A recording's cover, out of focus, fills the top of its page. */
-function Backdrop({ uri, height }: { uri: string; height: number }) {
-  const { background, dark } = useColors();
-  const plain = useLook(uri) === 'plain';
-  const shown = useRef(new Animated.Value(0)).current;
-  if (plain) return <Glow height={height} />;
-  return (
-    <View pointerEvents="none" style={[styles.backdrop, { height }]}>
-      <Glow height={height} />
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: shown }]}>
-        <Image
-          accessibilityIgnoresInvertColors
-          blurRadius={24}
-          onLoad={() => glideTo(shown, dark ? 0.5 : 0.4, isStill() ? 0 : 420)}
-          resizeMode="cover"
-          source={{ uri }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundImage: `linear-gradient(180deg, ${background}73 0%, ${background}99 45%, ${background}E0 76%, ${background} 100%)`,
-          },
-        ]}
-      />
-    </View>
-  );
+  return names.map(name => (
+    <Press
+      key={name}
+      accessibilityHint="Searches for more by them"
+      accessibilityRole="link"
+      hitSlop={2}
+      onPress={() => openSearch(name, 'author', sideOf(book.mediaType))}
+      style={styles.creator}
+      testID="creator"
+    >
+      <Txt kind="heading" tone="accent">
+        {name}
+      </Txt>
+    </Press>
+  ));
 }
 
 /** The first lines of the book, fading into the rest of it. */
@@ -659,21 +543,7 @@ const styles = StyleSheet.create({
   panes: { flex: 1, flexDirection: 'row' },
   beside: { paddingTop: PAGE_BAR + space.l },
   inPage: { paddingHorizontal: space.l, paddingTop: space.gutter, maxWidth: 460 },
-  top: { flexDirection: 'row', alignItems: 'flex-end', gap: 26, paddingHorizontal: space.l },
-  hidden: { opacity: 0 },
-  // It shrinks towards the title, not away from it.
-  standing: { transformOrigin: 'bottom left' },
-  facts: { flex: 1, gap: 15, paddingBottom: 2 },
-  titleBox: { marginTop: 26, paddingHorizontal: space.l, maxWidth: 640 },
-  creators: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: space.gutter,
-    paddingHorizontal: space.l,
-    maxWidth: 640,
-  },
   creator: { minHeight: 44, justifyContent: 'center' },
-  backdrop: { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden' },
   block: { marginTop: space.l, paddingHorizontal: space.l, maxWidth: 640 },
   notice: { marginTop: space.l, marginHorizontal: space.gutter },
   lines: { gap: 14, paddingTop: space.m },

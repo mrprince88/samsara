@@ -127,7 +127,7 @@ function QueueRow({ track, index, current }: { track: Track; index: number; curr
   return (
     <Press
       accessibilityLabel={[
-        `${current ? 'Now playing, part' : 'Part'} ${index + 1}`,
+        `${current ? 'Now playing, part' : 'Part'} ${track.number ?? index + 1}`,
         track.title,
         track.seconds > 0 ? sayClock(track.seconds) : '',
       ]
@@ -144,7 +144,7 @@ function QueueRow({ track, index, current }: { track: Track; index: number; curr
           <Bars color={colors.onPrimarySoft} />
         ) : (
           <Txt kind="label" tone="muted" maxFontSizeMultiplier={1.4}>
-            {index + 1}
+            {track.number ?? index + 1}
           </Txt>
         )}
       </View>
@@ -186,8 +186,8 @@ function NowPlaying() {
         {track.artist ? (
           <Press
             accessibilityRole="button"
-            accessibilityHint="Searches for more by them"
-            onPress={() => openSearch(track.artist, 'author', 'listen')}
+            accessibilityHint={track.episode ? 'Opens the show' : 'Searches for more by them'}
+            onPress={() => (track.episode ? openItem(track.itemId) : openSearch(track.artist, 'author', 'listen'))}
             style={styles.name}
             testID="player_artist"
           >
@@ -202,7 +202,7 @@ function NowPlaying() {
       <Extras />
       {count > 1 ? (
         <Txt accessibilityRole="header" kind="title" style={styles.queueTitle}>
-          {count} parts
+          {track.episode ? 'Episodes' : `${count} parts`}
         </Txt>
       ) : null}
     </View>
@@ -625,9 +625,10 @@ const styles = StyleSheet.create({
   },
   divider: { width: 2, flex: 1 },
   light: { position: 'absolute', left: '50%' },
-  artwork: { flexGrow: 0 },
+  // The cover's shadow is longer than the room under it, and a list that scrolls cuts off what's outside.
+  artwork: { flexGrow: 0, marginBottom: -26 },
   // The room under it is for its shadow, which the pager would cut off.
-  artworkPage: { alignItems: 'center', paddingTop: space.s, paddingBottom: 40 },
+  artworkPage: { alignItems: 'center', paddingTop: space.s, paddingBottom: 66 },
   names: { paddingHorizontal: space.l, marginTop: -space.s },
   name: { minHeight: 48, justifyContent: 'center' },
   trackTitle: { fontSize: 24, lineHeight: 30, fontWeight: '800' },

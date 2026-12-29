@@ -1,5 +1,6 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { HINDI } from '../data/query';
 import { headline } from '../data/text';
 import type { Browsed } from '../state/browse';
 import { space } from '../theme';
@@ -26,7 +27,8 @@ export function SubjectBar({
       {subjects.map(subject => (
         <Chip
           key={subject}
-          title={headline(subject)}
+          title={subject === HINDI ? 'हिंदी' : headline(subject)}
+          label={subject === HINDI ? 'Hindi books' : undefined}
           selected={chosen === subject}
           onPress={() => onChoose(chosen === subject ? null : subject)}
           testID="subject_chip"

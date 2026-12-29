@@ -2,9 +2,11 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { dayOf, episodesOf, stretchesOf } from '../data/episodes';
 import { getDetail, useFiles } from '../data/library';
 import { isAudioFile } from '../data/mappers';
-import { nameOfFile, formatClock, formatSize, sayClock } from '../data/text';
+import { showOf } from '../data/ours';
+import { nameOfFile, formatClock, formatSize, sayClock, unbroken } from '../data/text';
 import type { BookFile } from '../data/types';
 import type { Nav, Route } from '../nav/types';
 import { markOpened } from '../state/account';
@@ -25,9 +27,15 @@ export function FilesScreen() {
   const files = useFiles(itemId);
   const [format, setFormat] = useState<string | null>(null);
 
-  const counts = new Map<string, number>();
-  for (const file of files) counts.set(file.format, (counts.get(file.format) ?? 0) + 1);
-  const shown = format ? files.filter(f => f.format === format) : files;
+  const show = showOf(itemId);
+  // A show's episodes are all of one format, and found by their year.
+  const groups = show
+    ? stretchesOf(episodesOf(show)).map(({ name, from, to }) => [name, files.slice(from, to)] as const)
+    : [];
+  if (!show)
+    for (const name of new Set(files.map(file => file.format)))
+      groups.push([name, files.filter(f => f.format === name)]);
+  const shown = groups.find(([name]) => name === format)?.[1] ?? files;
 
   const open = (file: BookFile) => {
     const detail = getDetail(itemId);
@@ -58,7 +66,7 @@ export function FilesScreen() {
                 onPress={() => setFormat(null)}
                 testID="format_all"
               />
-              {[...counts].map(([name, count]) => (
+              {groups.map(([name, { length: count }]) => (
                 <Chip
                   key={name}
                   title={`${name} (${count})`}
@@ -86,9 +94,11 @@ function FileRow({ file, onOpen }: { file: BookFile; onOpen: (file: BookFile) =>
   const busy = download?.status === 'DOWNLOADING' && download.total > 0;
   const name = nameOfFile(file);
   const length = file.seconds > 0 ? formatClock(file.seconds) : '';
+  const date = 'date' in file ? dayOf(String(file.date)) : '';
   const facts = [
+    date,
     // Two scans of one book differ in nothing but this.
-    file.format || file.extension.toUpperCase(),
+    date ? '' : file.format || file.extension.toUpperCase(),
     busy ? `${formatSize(download.done)} of ${formatSize(download.total)}` : formatSize(file.size),
     length,
     download?.status === 'COMPLETED' ? 'Downloaded' : download?.status === 'PAUSED' ? 'Paused' : '',
@@ -105,7 +115,7 @@ function FileRow({ file, onOpen }: { file: BookFile; onOpen: (file: BookFile) =>
       <View style={styles.flex}>
         <Txt kind="item">{name}</Txt>
         <Txt kind="label" tone="muted">
-          {facts.join(' · ')}
+          {facts.map(unbroken).join(' · ')}
         </Txt>
       </View>
       <DownloadButton fileId={file.fileId} file={file} />

@@ -20,6 +20,7 @@ import { Lights } from '../ui/Lights';
 import { Press } from '../ui/motion';
 import { PlayButton } from '../ui/PlayButton';
 import { Screen, useClockShade } from '../ui/screen';
+import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
 import { HomeTop } from '../ui/Side';
 import { SubjectBar, SubjectEnd } from '../ui/Subjects';
@@ -52,6 +53,8 @@ export function ListenScreen() {
           <>
             <Front picks={front} />
             <Shelf side="listen" style={styles.shelf} />
+            <OwnShelf shelf="radio" style={styles.ownShelf} />
+            <OwnShelf shelf="hindi" style={styles.ownShelf} />
             <Txt accessibilityRole="header" kind="title" style={styles.title}>
               Put something on
             </Txt>
@@ -175,10 +178,12 @@ const ListenRow = memo(function ListenRow({ item, place }: { item: Item; place: 
 });
 
 const styles = StyleSheet.create({
-  title: { paddingHorizontal: space.l, marginTop: 34, marginBottom: space.m },
+  title: { paddingHorizontal: space.l, marginTop: 22, marginBottom: space.m },
   wheel: { marginTop: space.gutter, width: '100%', maxWidth: WHEEL_ROOM, alignSelf: 'center' },
   play: { position: 'absolute', right: space.l, bottom: 6 },
   shelf: { marginTop: 20 },
+  // Its cards end in room for a second line of title.
+  ownShelf: { marginTop: 8 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

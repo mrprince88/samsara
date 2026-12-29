@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } f
 import { useShallow } from 'zustand/react/shallow';
 import { getFile, getPlayable, useDetail, useIsLoved, useProgress } from '../data/library';
 import { isAudioType } from '../data/mappers';
+import { showOf } from '../data/ours';
 import { formatSize } from '../data/text';
 import type { Item, ItemDetail } from '../data/types';
 import { Downloads, Player } from '../native';
@@ -41,7 +42,13 @@ export function PageActions({ item, style }: { item: Item; style?: StyleProp<Vie
         <Burst on={loved} colors={[colors.primary, colors.accent, colors.text]} />
       </Round>
       {/* Its place is there from the start, so the others don't move when it's known what can be downloaded. */}
-      {detail && !detail.lent ? <Keep detail={detail} /> : <NothingToKeep known={detail !== null} />}
+      {showOf(item.itemId) ? (
+        <EpisodesToKeep itemId={item.itemId} />
+      ) : detail && !detail.lent ? (
+        <Keep detail={detail} />
+      ) : (
+        <NothingToKeep known={detail !== null} />
+      )}
     </View>
   );
 }
@@ -96,6 +103,20 @@ function NothingToKeep({ known }: { known: boolean }) {
       color={colors.muted}
       disabled
       testID="download_off"
+    />
+  );
+}
+
+/** All of a show would fill the phone, so its episodes are kept one by one, on a page of their own. */
+function EpisodesToKeep({ itemId }: { itemId: string }) {
+  const colors = useColors();
+  return (
+    <Round
+      icon="download"
+      label="Download episodes. Shows them all"
+      color={colors.text}
+      onPress={() => openFiles(itemId)}
+      testID="download"
     />
   );
 }

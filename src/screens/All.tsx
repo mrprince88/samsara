@@ -1,0 +1,138 @@
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { FlashList } from '@shopify/flash-list';
+import React, { useCallback, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { showOf, showsIn, type Collection } from '../data/ours';
+import { HINDI } from '../data/query';
+import type { Item } from '../data/types';
+import type { Route } from '../nav/types';
+import { useSubject } from '../state/browse';
+import { useOwnShelf } from '../state/week';
+import { space, useLayout } from '../theme';
+import { Chip, IconButton, Txt } from '../ui/base';
+import { BookCard } from '../ui/book';
+import { useDockSpace } from '../ui/dock';
+import { Glow } from '../ui/Glow';
+import { SHELF_NAME } from '../ui/OwnShelf';
+import { Screen, useClockShade } from '../ui/screen';
+import { SubjectEnd } from '../ui/Subjects';
+
+const GAP = 14;
+const MARGIN = space.l - GAP / 2;
+
+/** Everything on one of the shelves the app put together itself. */
+export function AllScreen() {
+  const { shelf } = useRoute<Route<'All'>>().params;
+  return shelf === 'hindiBooks' ? <HindiBooks /> : <Shows shelf={shelf} />;
+}
+
+function Shows({ shelf }: { shelf: Exclude<Collection, 'hindiBooks'> }) {
+  const items = useOwnShelf(shelf);
+  const kinds = [...new Set(showsIn(shelf).map(show => show.kind))];
+  const [kind, setKind] = useState<string | null>(null);
+  const shown = kind ? items.filter(item => showOf(item.itemId)?.kind === kind) : items;
+  return (
+    <Grid items={shown} shelf={shelf}>
+      <ScrollView
+        accessibilityRole="tablist"
+        contentContainerStyle={styles.kinds}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+      >
+        <Chip title="All" selected={kind === null} onPress={() => setKind(null)} testID="kind_all" />
+        {kinds.map(name => (
+          <Chip
+            key={name}
+            title={name}
+            selected={kind === name}
+            onPress={() => setKind(kind === name ? null : name)}
+            testID="kind"
+          />
+        ))}
+      </ScrollView>
+    </Grid>
+  );
+}
+
+/** The app's own list, and behind it whatever else the archive has. */
+function HindiBooks() {
+  const browsed = useSubject('read', HINDI);
+  return (
+    <Grid items={browsed.items ?? []} shelf="hindiBooks" end={<SubjectEnd browsed={browsed} />} onEnd={browsed.more} />
+  );
+}
+
+function Grid({
+  items,
+  shelf,
+  end,
+  onEnd,
+  children,
+}: {
+  items: Item[];
+  shelf: Collection;
+  end?: React.ReactElement;
+  onEnd?: () => void;
+  children?: React.ReactNode;
+}) {
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const { width, wide } = useLayout();
+  const bottom = useDockSpace();
+  const { shade, onScroll } = useClockShade();
+  const [room, setRoom] = useState(width);
+  const columns = wide ? 4 : 2;
+  const across = Math.floor((room - space.l * 2 - GAP * (columns - 1)) / columns);
+  const square = shelf !== 'hindiBooks';
+  const renderItem = useCallback(
+    ({ item }: { item: Item }) => (
+      <View style={styles.cell}>
+        <BookCard item={item} width={across} square={square} />
+      </View>
+    ),
+    [across, square],
+  );
+  return (
+    <Screen>
+      <View onLayout={e => setRoom(e.nativeEvent.layout.width)} style={styles.flex}>
+        <FlashList
+          key={columns}
+          contentContainerStyle={{ paddingHorizontal: MARGIN, paddingBottom: bottom }}
+          data={items}
+          keyExtractor={item => item.itemId}
+          ListFooterComponent={end}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <Glow height={420} />
+              <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
+                <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
+                <Txt accessibilityRole="header" kind="page" style={styles.flex}>
+                  {SHELF_NAME[shelf]}
+                </Txt>
+              </View>
+              {children}
+            </View>
+          }
+          numColumns={columns}
+          onEndReached={onEnd}
+          onEndReachedThreshold={1}
+          onScroll={onScroll}
+          renderItem={renderItem}
+          showsVerticalScrollIndicator={false}
+          testID="all_list"
+        />
+      </View>
+      {shade}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  // The grid is set in from the edges; what's above it isn't.
+  header: { marginHorizontal: -MARGIN, paddingBottom: space.m },
+  top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.m },
+  kinds: { gap: space.s, paddingHorizontal: space.l, paddingBottom: space.s },
+  cell: { paddingHorizontal: GAP / 2, paddingBottom: space.m },
+});

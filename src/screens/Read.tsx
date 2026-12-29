@@ -2,6 +2,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import { HINDI } from '../data/query';
 import { shelvesOf } from '../data/shelves';
 import type { Item } from '../data/types';
 import { setFrontBook } from '../state/book';
@@ -17,6 +18,7 @@ import { openBook } from '../ui/flight';
 import { Lights } from '../ui/Lights';
 import { Press } from '../ui/motion';
 import { Screen, useClockShade } from '../ui/screen';
+import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
 import { HomeTop } from '../ui/Side';
 import { SubjectBar, SubjectEnd } from '../ui/Subjects';
@@ -36,6 +38,7 @@ export function ReadScreen() {
   const lists = useHomeSections();
   const { shade, onScroll } = useClockShade();
   const { front, picks, subjects } = useMemo(() => shelvesOf(lists, 'read'), [lists]);
+  const chips = useMemo(() => [HINDI, ...subjects], [subjects]);
   const [subject, setSubject] = useState<string | null>(null);
   const browsed = useSubject('read', subject);
   const [room, setRoom] = useState(width);
@@ -67,10 +70,11 @@ export function ReadScreen() {
             <View style={styles.header}>
               <Front items={front} />
               <Shelf side="read" style={styles.shelf} />
+              <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>
                 Find your next one
               </Txt>
-              <SubjectBar subjects={subjects} chosen={subject} onChoose={setSubject} />
+              <SubjectBar subjects={chips} chosen={subject} onChoose={setSubject} />
             </View>
           }
           ListEmptyComponent={
@@ -195,6 +199,8 @@ const styles = StyleSheet.create({
   waitingTitle: { height: 16, borderRadius: 6, marginTop: 12 },
   waitingName: { height: 12, borderRadius: 6, marginTop: 8 },
   shelf: { marginTop: 22 },
-  browse: { paddingHorizontal: space.l, marginTop: 34, marginBottom: space.m },
+  // Its cards end in room for a second line of title.
+  ownShelf: { marginTop: 14 },
+  browse: { paddingHorizontal: space.l, marginTop: 22, marginBottom: space.m },
   wallTitle: { marginTop: 9 },
 });

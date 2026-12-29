@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AllScreen } from '../screens/All';
 import { FilesScreen } from '../screens/Files';
 import { ItemDetailScreen } from '../screens/ItemDetail';
 import { ListenScreen } from '../screens/Listen';
@@ -49,6 +50,7 @@ function tabStack(first: 'Read' | 'Listen' | 'Search') {
         {first === 'Listen' ? <Stack.Screen name="Listen" component={ListenScreen} /> : null}
         {first === 'Search' ? <Stack.Screen name="Search" component={SearchScreen} /> : null}
         {first === 'Search' ? null : <Stack.Screen name="Mine" component={MineScreen} />}
+        <Stack.Screen name="All" component={AllScreen} />
         <Stack.Screen name="ItemDetail" component={ItemDetailScreen} getId={byItem} />
         <Stack.Screen name="Files" component={FilesScreen} getId={byItem} />
         <Stack.Screen name="Summary" component={SummaryScreen} getId={byItem} />

@@ -1,6 +1,7 @@
 import React, { memo, useRef } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { isAudioType } from '../data/mappers';
+import { showOf } from '../data/ours';
 import type { Item } from '../data/types';
 import { radius, space, useLayout } from '../theme';
 import { Txt } from './base';
@@ -10,9 +11,14 @@ import { Press } from './motion';
 
 export const mediaName = (mediaType: string | null | undefined) => (isAudioType(mediaType) ? 'Audiobook' : 'Book');
 
+const SHOW = { radio: 'Radio show', hindi: 'Recordings in Hindi' };
+
 /** What a screen reader says for a book. */
-export const bookLabel = (item: Item) =>
-  [item.title, item.creator, mediaName(item.mediaType)].filter(Boolean).join(', ');
+export function bookLabel(item: Item): string {
+  const show = showOf(item.itemId);
+  const kind = show ? SHOW[show.collection] : mediaName(item.mediaType);
+  return [item.title, item.creator, kind].filter(Boolean).join(', ');
+}
 
 const BOOK = { width: 136, height: 198 };
 const AUDIO = 164;

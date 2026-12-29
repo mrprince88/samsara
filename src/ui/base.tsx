@@ -174,9 +174,12 @@ export function Chip({
   onPress,
   selected,
   large,
+  label,
   testID,
 }: {
   title: string;
+  /** What a screen reader says, where that isn't the title. */
+  label?: string;
   onPress?: () => void;
   /** Leave out for a chip that isn't a switch. */
   selected?: boolean;
@@ -186,6 +189,7 @@ export function Chip({
   const colors = useColors();
   return (
     <Press
+      accessibilityLabel={label}
       accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityState={selected === undefined ? undefined : { selected }}
       disabled={!onPress}
