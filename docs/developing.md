@@ -83,7 +83,7 @@ React Native 0.89 with the new architecture, TypeScript, and Kotlin for the part
 
 ### The books at the top
 
-`front/GlideView` takes the swipe and says where the books are: close behind the finger, and after that slowing down evenly to the next stop, without ever passing it. `front/FanView` draws them there in one go. The edge between the front book and the next one moves with the finger, so no book has to swing out of the way or jump to the front. The titles and the light follow the same number.
+`front/GlideView` takes the swipe and says where the books are: close behind the finger, and after that slowing down evenly to the next stop, without ever passing it. `front/FanView` draws them there in one go. The front book leaves on the rim of a wheel, as the recordings on the Listen page do, and the next one comes up from behind it. It fades on its way out and turns up again behind the others, so no book has to swing back or jump to the front. The titles and the light follow the same number.
 
 ### Reading
 

@@ -5,9 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Region
 import android.view.View
 import com.facebook.react.uimanager.PixelUtil.dpToPx
 import com.facebook.react.views.view.ReactViewGroup
@@ -15,13 +17,13 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.tan
+import kotlin.math.sin
 
 /**
  * A hand of books: the front one whole, the ones that went by behind it on its left and the ones to come on its right.
  *
- * On the way from one book to the next, the edge between the two goes along with the finger, from one side of the front
- * book to the other. So each book only ever moves one way, and none of them jumps to the front.
+ * The front one leaves as the recordings on the Listen page do: on the rim of a wheel, along with the finger. The next
+ * one was right behind it, and comes up as it goes. Once it's out of the way it fades, and turns up behind the others.
  */
 class FanView(context: Context) : ReactViewGroup(context) {
   /** How many books went by. */
@@ -29,8 +31,13 @@ class FanView(context: Context) : ReactViewGroup(context) {
     set(value) {
       if (field == value) return
       field = value
+      if (value >= front + 1) front = floor(value).toInt()
+      if (value <= front - 1) front = ceil(value).toInt()
       invalidate()
     }
+
+  /** The book that was in front when it last stood still, or went by since. */
+  private var front = 0
 
   /** How far out the first and the second book on either side are. */
   var near = 0f
@@ -42,95 +49,105 @@ class FanView(context: Context) : ReactViewGroup(context) {
   private val order = ArrayList<Int>()
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
   private val box = RectF()
-  private val path = Path()
+  private val place = Matrix()
+  private val edge = Path()
   private var blurred: Bitmap? = null
 
   override fun dispatchDraw(canvas: Canvas) {
+    if (childCount == 0) return
     // Before the first and after the last there's nothing to turn to, so the whole hand gives way.
-    val turn = turn.coerceIn(0f, (childCount - 1).coerceAtLeast(0).toFloat())
+    val turn = turn.coerceIn(0f, childCount - 1f)
+    val front = front.coerceIn(0, childCount - 1)
+    val gone = abs(turn - front)
+    val next = if (turn > front) front + 1 else front - 1
     canvas.save()
     if (turn != this.turn) canvas.translate((turn - this.turn) * getChildAt(0).width, 0f)
     order.clear()
-    for (i in 0 until childCount) if (abs(turn - i) < GONE) order.add(i)
+    for (i in 0 until childCount) if (abs(turn - i) < GONE && i != front && (gone == 0f || i != next)) order.add(i)
     order.sortByDescending { abs(turn - it) }
-    // What the two in the middle don't cast on each other falls on the page.
-    for (i in order) drawShadow(canvas, getChildAt(i), turn - i, 1 - cast(turn - i), whole = true)
-    for (i in order) drawBook(canvas, getChildAt(i), turn - i)
-    canvas.restore()
-  }
-
-  private fun drawBook(canvas: Canvas, book: View, past: Float) {
-    drawShadow(canvas, book, past, cast(past), whole = false)
-    val out = abs(past)
-    val middle = (book.left + book.right) / 2f
-    canvas.save()
-    cut(canvas, book, past)
-    val size = size(out)
-    canvas.translate(sideways(past), 0f)
-    canvas.rotate(tilt(past), middle, (book.top + book.bottom) / 2f)
-    canvas.scale(size, size, middle, (book.top + book.bottom) / 2f)
-    box.set(book.left.toFloat(), book.top.toFloat(), book.right.toFloat(), book.bottom.toFloat())
-    if (out > 2) canvas.saveLayerAlpha(box, (255 * (GONE - out)).toInt())
-    drawChild(canvas, book, drawingTime)
-    paint.color = faded(shade, along(out, 0f, 0.34f, 0.6f, 0.7f))
-    canvas.drawRoundRect(box, round, round, paint)
-    canvas.restore()
-    if (out > 2) canvas.restore()
-  }
-
-  /** Where the front book and the one that takes its place meet. */
-  private fun edge(book: View, past: Float) =
-    if (past > 0) book.right - book.width * past else book.left - book.width * past
-
-  /**
-   * Leaves out what's beyond that edge. The book on top has its corners there too: as round as ever when it's in front,
-   * and sharp when both are halfway and change places. The other one goes on a little under it, to fill them.
-   */
-  private fun cut(canvas: Canvas, book: View, past: Float) {
-    val out = abs(past)
-    if (out == 0f || out >= 1) return
-    val side = if (past > 0) 1 else -1
-    val edge = edge(book, past)
-    val corner = round * abs(1 - 2 * out)
-    val far = 2f * (width + height)
-    if (out > 0.5f) {
-      val under = edge + side * (corner + 1)
-      canvas.clipRect(if (side > 0) -far else under, -far, if (side > 0) under else far, far)
-      return
+    for (i in order) drawInHand(canvas, getChildAt(i), turn - i)
+    if (gone == 0f) {
+      drawInHand(canvas, getChildAt(front), 0f)
+    } else {
+      if (gone > BACK) drawInHand(canvas, getChildAt(front), turn - front, eased(gone, BACK, 1f))
+      drawInHand(canvas, getChildAt(next), turn - next)
+      if (gone < CLEAR) {
+        drawLeaving(canvas, getChildAt(front), turn - front, 1f)
+      } else {
+        // It's off the next one first, so that title is soon clear. What's beside it takes longer to fade.
+        edge.rewind()
+        edge.addRoundRect(box, round, round, Path.Direction.CW)
+        edge.transform(place)
+        canvas.save()
+        @Suppress("DEPRECATION") // What took its place needs Android 8.
+        canvas.clipPath(edge, Region.Op.DIFFERENCE)
+        drawLeaving(canvas, getChildAt(front), turn - front, 1 - eased(gone, 0.5f, 0.88f))
+        canvas.restore()
+        canvas.clipPath(edge)
+        drawLeaving(canvas, getChildAt(front), turn - front, 1 - eased(gone, CLEAR, 0.6f))
+      }
     }
-    // The top and the bottom of the book, where the edge crosses them.
-    val turned = Math.toRadians(tilt(past).toDouble())
-    val along = (edge - (book.left + book.right) / 2f - sideways(past)) * tan(turned).toFloat()
-    val tall = book.height * size(out) / 2 / cos(turned).toFloat()
-    val middle = (book.top + book.bottom) / 2f + along
-    path.rewind()
-    val inner = edge - side * corner
-    path.addRect(minOf(inner, inner - side * far), -far, maxOf(inner, inner - side * far), far, Path.Direction.CW)
-    val end = edge - side * 3 * corner
-    path.addRoundRect(minOf(edge, end), middle - tall, maxOf(edge, end), middle + tall, corner, corner, Path.Direction.CW)
-    canvas.clipPath(path)
+    canvas.restore()
   }
 
-  private fun drawShadow(canvas: Canvas, book: View, past: Float, strength: Float, whole: Boolean) {
-    val alpha = strength * (GONE - abs(past)).coerceIn(0f, 1f)
+  /** `shown` is how far it has come out from behind the front one, on its way back into the hand. */
+  private fun drawInHand(canvas: Canvas, book: View, past: Float, shown: Float = 1f) {
+    val out = abs(past)
+    val side = if (past > 0) -1 else 1
+    // Just behind the front one, which isn't quite in the middle yet.
+    val hidden = -near * (1 - out) + book.width * (size(1 - out) - size(out)) / 2
+    val across = along(out, 0f, near, far, far + 20f.dpToPx())
+    draw(
+      canvas,
+      book,
+      side * (hidden + (across - hidden) * shown),
+      0f,
+      size(out),
+      side * along(out, 0f, 3f, 6f, 8f),
+      along(out, 0f, 0.34f, 0.6f, 0.7f),
+      (GONE - out).coerceAtMost(1f),
+    )
+  }
+
+  private fun drawLeaving(canvas: Canvas, book: View, past: Float, alpha: Float) {
+    val out = abs(past)
+    val turned = Math.toRadians((ANGLE * past).toDouble())
+    // So far down that a book goes as far as the finger does.
+    val hub = book.width / sin(Math.toRadians(ANGLE.toDouble()))
+    draw(
+      canvas,
+      book,
+      (-hub * sin(turned)).toFloat(),
+      (hub * (1 - cos(turned))).toFloat(),
+      1 - 0.18f * out,
+      -ANGLE * past,
+      0f,
+      alpha,
+    )
+  }
+
+  private fun draw(canvas: Canvas, book: View, x: Float, y: Float, size: Float, tilt: Float, dark: Float, alpha: Float) {
     if (alpha <= 0 || book.width == 0) return
-    val size = size(abs(past))
-    val middle = (book.left + book.right) / 2f + sideways(past)
-    var left = middle - book.width * size / 2
-    var right = middle + book.width * size / 2
-    if (!whole && abs(past) <= 0.5f && past != 0f) {
-      if (past > 0) right = edge(book, past) else left = edge(book, past)
-    }
+    val middle = (book.left + book.right) / 2f
     val down = (book.top + book.bottom) / 2f
-    val spread = SPREAD.dpToPx()
-    // As wide as what's to be seen of the book, with the blur around it.
-    val across = spread * (right - left) / book.width
-    box.set(left - across, down - book.height * size / 2 - spread * size, right + across, down + book.height * size / 2 + spread * size)
-    box.offset(0f, DROP.dpToPx() * size)
+    place.setScale(size, size, middle, down)
+    place.postRotate(tilt, middle, down)
+    place.postTranslate(x, y)
     canvas.save()
-    canvas.rotate(tilt(past), (left + right) / 2, down)
+    canvas.concat(place)
+    val spread = SPREAD.dpToPx()
+    box.set(book.left - spread, book.top - spread, book.right + spread, book.bottom + spread)
+    box.offset(0f, DROP.dpToPx())
     paint.color = faded(shadow, alpha)
     canvas.drawBitmap(blur(book.width, book.height), null, box, paint)
+    box.set(book.left.toFloat(), book.top.toFloat(), book.right.toFloat(), book.bottom.toFloat())
+    if (alpha < 1) canvas.saveLayerAlpha(box, (255 * alpha).toInt())
+    drawChild(canvas, book, drawingTime)
+    if (dark > 0) {
+      paint.color = faded(shade, dark)
+      canvas.drawRoundRect(box, round, round, paint)
+    }
+    if (alpha < 1) canvas.restore()
     canvas.restore()
   }
 
@@ -149,21 +166,18 @@ class FanView(context: Context) : ReactViewGroup(context) {
     return picture
   }
 
-  /** How much of its shadow falls on the books behind it: none while two of them change places. */
-  private fun cast(past: Float): Float {
-    val apart = abs(2 * abs(past) - 1).coerceAtMost(1f)
-    return if (abs(past) >= 1) 1f else apart * apart * (3 - 2 * apart)
-  }
-
   private fun size(out: Float) = along(out, 1f, 0.88f, 0.76f, 0.66f)
-  private fun tilt(past: Float) = along(abs(past), 0f, 3f, 6f, 8f) * if (past > 0) -1 else 1
-  private fun sideways(past: Float) =
-    along(abs(past), 0f, near, far, far + 20f.dpToPx()) * if (past > 0) -1 else 1
 
   /** What holds this far out, from what holds in front and in the first, the second and the third place. */
   private fun along(out: Float, vararg places: Float): Float {
     val from = floor(out).toInt().coerceIn(0, places.size - 2)
     return places[from] + (places[from + 1] - places[from]) * (out - from).coerceIn(0f, 1f)
+  }
+
+  /** From 0 to 1 between these two, without a jerk at either end. */
+  private fun eased(at: Float, from: Float, to: Float): Float {
+    val part = ((at - from) / (to - from)).coerceIn(0f, 1f)
+    return part * part * (3 - 2 * part)
   }
 
   private fun faded(color: Int, by: Float) =
@@ -172,6 +186,17 @@ class FanView(context: Context) : ReactViewGroup(context) {
   private companion object {
     /** From here on a book isn't seen any more. */
     const val GONE = 3f
+
+    /** From one book to the next on the wheel, as on the Listen page. */
+    const val ANGLE = 28f
+
+    /** When the one that left turns up behind the others. */
+    const val BACK = 0.7f
+
+    /** When the next one starts to come through the one that leaves. */
+    const val CLEAR = 0.44f
+
+    /** The shadow. */
     const val DROP = 18f
     const val BLUR = 37f
     const val SPREAD = 66f
