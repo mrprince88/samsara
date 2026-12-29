@@ -79,7 +79,11 @@ React Native 0.89 with the new architecture, TypeScript, and Kotlin for the part
 - `src/screens`, `src/ui`: what you see
 - `src/state`: player, downloads, account, preferences
 - `src/data`: archive.org, the database, the home pages' lists, reading EPUBs and plain text
-- `src/native`: the interfaces to the Kotlin in `android/app/src/main/java`, which holds the player service, the downloader and the page view
+- `src/native`: the interfaces to the Kotlin in `android/app/src/main/java`, which holds the player service, the downloader, the page view and the moving books at the top of the home pages
+
+### The books at the top
+
+`front/GlideView` takes the swipe and says where the books are: close behind the finger, and after that slowing down evenly to the next stop, without ever passing it. `front/FanView` draws them there in one go. The edge between the front book and the next one moves with the finger, so no book has to swing out of the way or jump to the front. The titles and the light follow the same number.
 
 ### Reading
 
