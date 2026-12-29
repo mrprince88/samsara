@@ -1,0 +1,363 @@
+import { htmlToText } from './text';
+import { authorInTitle, tidyDescription, tidyNames, tidyPublisher, tidySubjects, tidyTitle, yearOf } from './tidy';
+import type { BookFile, ItemDetail, ItemRecord, Side } from './types';
+
+/**
+ * In order of preference, for a phone that plays over a mobile connection. MP3 comes first: every phone plays it, and
+ * it can begin anywhere in a file from what has arrived so far. AAC sounds as good for its size, but some files only
+ * say at their very end how to read them. Ogg is rarely better than the MP3 it stands beside, and an hour of FLAC or
+ * WAV is hundreds of megabytes that nobody can hear in a voice.
+ */
+export const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'm4b', 'aac', 'opus', 'ogg', 'oga', 'flac', 'wav'];
+
+/** Books that come as a web page or plain text. */
+export const TEXT_EXTENSIONS = ['htm', 'html', 'txt'];
+
+export const isAudioFile = (file: Pick<BookFile, 'extension'>) => AUDIO_EXTENSIONS.includes(file.extension);
+
+export const isAudioType = (mediaType: string | null | undefined): mediaType is 'audio' => mediaType === 'audio';
+
+export const sideOf = (mediaType: string | null | undefined): Side => (isAudioType(mediaType) ? 'listen' : 'read');
+
+/** archive.org returns a bare string for one value and an array for several. */
+export function asList(value: unknown): string[] {
+  return (Array.isArray(value) ? value : [value])
+    .filter(part => part !== null && part !== undefined && typeof part !== 'object')
+    .map(part => String(part).trim())
+    .filter(Boolean);
+}
+
+export const coverUrl = (itemId: string) => `https://archive.org/services/img/${itemId}`;
+
+const EXTENSION = /\.([a-z0-9]{1,8})$/i;
+
+export function extensionOf(name: string): string {
+  return EXTENSION.exec(name)?.[1].toLowerCase() ?? '';
+}
+
+export function withoutExtension(name: string): string {
+  return name.replace(EXTENSION, '');
+}
+
+/** "754.2", "12:34" and "1:02:03" all occur in the wild. */
+export function parseDuration(length: string | null | undefined): number {
+  const text = length?.trim() ?? '';
+  if (!/^\d+(?::\d+){0,2}(?:\.\d+)?$/.test(text)) return 0;
+  return Math.floor(text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0));
+}
+
+/** The catalogue has "13:06:44" and "45:30", but also "16:31.09", which is sixteen and a half hours. */
+export function parseRuntime(runtime: unknown): number | null {
+  const [text = ''] = asList(runtime);
+  return parseDuration(text.trim().replace(/^(\d+:[0-5]\d)\.([0-5]\d)$/, '$1:$2')) || null;
+}
+
+/** Who made a book and what it's called, as a reader would put it. */
+export function nameBook(
+  title: string,
+  creators: string[],
+  language?: string | null,
+): { title: string; creators: string[] } {
+  const names = tidyNames(creators);
+  const tidied = tidyTitle(title, names, language);
+  const inside = names.length === 0 ? authorInTitle(tidied) : null;
+  if (!inside) return { title: tidied, creators: names };
+  return { title: tidyTitle(inside.title, [inside.name], language), creators: [inside.name] };
+}
+
+/* ---- What isn't for every shelf ---- */
+
+const STORIES = 'stor(?:y|ies)|tales?|fiction|novels?|comics?|magazines?|confessions?|fantas(?:y|ies)';
+const PICTURES = 'pics?|pictures?|photos?|videos?|films?|movies?|clips?';
+const WOMEN = 'girls?|teens?|moms?|wives|wife|housewi(?:fe|ves)|aunt(?:y|ies)|bhabh?is?|milfs?';
+const KAHANI = 'kahaa?n(?:i|iy+a+n?|iyon?|ia+n?)|katha(?:ye|yen)?';
+const HER = 'bhabh?i|aunt[iy]|saa?li|beh[ae]?n|bah[ae]n|didi|maa|mami|chaa?chi|biwi|beti|padosan';
+
+/**
+ * Titles that say outright what they're for. "Sex" by itself isn't one: it's also in Havelock Ellis, in botany and in
+ * parish registers. It's the word beside it that tells. These are matched against small letters and single spaces.
+ */
+const EXPLICIT = [
+  'porno?|pornstars?|erotica|hentai|my secret life|milfs?|bdsm|femdom|sexcapades|blow ?jobs?|hand ?jobs?|gang ?bangs?|cum ?shots?|creampies?|threesomes?',
+  `(?<!(?:same|opposite|fair|fairer|gentle|weaker) )sex (?:${STORIES}|${PICTURES}|chat|tapes?|positions?|orgy|orgies|${KAHANI})`,
+  '(?:hot|hard ?core|group|anal|kinky|hindi|urdu|desi|bhabh?i|aunty) sex(?! (?:education|and|in|differences|ratio|roles?))',
+  `sexy (?:${STORIES}|${PICTURES}|${WOMEN}|${KAHANI}|models?|hindi|urdu|desi)`,
+  `erotic (?:${STORIES}|${PICTURES}|adventures?|encounters?|romances?|massage)`,
+  `(?:nude|naked) (?:pics?|photos?|videos?|girls|teens?|models?|aunt(?:y|ies)|bhabh?is?|celebs|celebrities)`,
+  `(?:horny|slutty|busty) (?:${WOMEN})|hot (?:aunt(?:y|ies)|bhabh?is?|milfs?|housewives)`,
+  `(?:incest|cuckold|bondage) (?:sex|${STORIES}|${PICTURES})`,
+  `(?<!young )adults? (?:only|jokes|xxx|stor(?:y|ies)|comics?|magazines?|${PICTURES})`,
+  // By itself it's thirty.
+  `(?:hot|sexy?|adult|desi|hindi|free|triple) xxx|xxx (?:sex|hot|adult|hindi|desi|parody|comics?|${PICTURES})`,
+  'fuck(?:ed|ing|s)? (?:my|me|her|his|by)',
+  '(?:playboy|penthouse|hustler) (?:magazine|letters|forum|variations|(?:19|20)\\d\\d)',
+  '18 ?\\+',
+  // Hindi and Urdu, however they're spelled.
+  'ant[ae]?r[ae]?[vw]aa?sa?naa?\\w*|chudaa*[iy]i?|chudaee|chud[vw]a\\w*|chudakkad\\w*|(?:madar|bh?[ae]h?[ae]?n|bahan)chod\\w*',
+  'kamukta|savita bhabh?i|bhosd\\w*|gaand|phudd?i|mastram(?! ka?poo?r)',
+  `(?:gandi|garam|kamuk|nangi|hawas ki|sex ki) (?:hindi |urdu )?(?:${KAHANI})`,
+  `(?:${HER}) ki (?:chut|choot|gand)|(?:chut|choot) (?:chaa?t|maa?r|phaa?d)\\w*|lund (?:chus|choos)\\w*`,
+].map(words => new RegExp(`(?:^| )(?:${words})(?= |$)`));
+
+/** Books about it, which are only that. */
+const ABOUT = / (?:history|psychology|philosophy|sociology|addict\w*|myth|brain|recovery|industry|culture|debate) /;
+
+/** Anyone can add to the archive, and few say so when it isn't for everyone. */
+export function isExplicit(title: string): boolean {
+  const words = title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}+]+/gu, ' ')
+    .trim();
+  return !ABOUT.test(` ${words} `) && EXPLICIT.some(kind => kind.test(words));
+}
+
+/* ---- Search results ---- */
+
+const MOST_CREATORS = 5;
+
+const above = (value: unknown): number | null => (Number(asList(value)[0]) > 0 ? Number(asList(value)[0]) : null);
+
+export function mapSearchDoc(doc: Record<string, unknown>): ItemRecord | null {
+  const [itemId] = asList(doc.identifier);
+  if (!itemId) return null;
+  const written = asList(doc.title).join(', ') || itemId;
+  const [language = null] = asList(doc.language);
+  const [mediaType = null] = asList(doc.mediatype);
+  const { title, creators } = nameBook(written, asList(doc.creator), language);
+  const [year] = asList(doc.year);
+  return {
+    itemId,
+    title,
+    creator: creators.slice(0, MOST_CREATORS).join(', ') || null,
+    mediaType,
+    coverArt: coverUrl(itemId),
+    seconds: parseRuntime(doc.runtime),
+    // A recording's is the year it was uploaded.
+    year: /^\d{4}$/.test(year) && !isAudioType(mediaType) ? year : null,
+    pages: above(doc.imagecount),
+    language,
+    downloads: above(doc.downloads) ?? 0,
+    rating: above(doc.avg_rating),
+    adult: asList(doc.collection).includes('no-preview') || isExplicit(written),
+  };
+}
+
+/* ---- One item and its files ---- */
+
+export interface MetadataResponse {
+  server?: string;
+  workable_servers?: string[];
+  dir?: string;
+  metadata?: Record<string, unknown>;
+  files?: Record<string, unknown>[];
+}
+
+const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+
+/** Books the archive has pictures of every page of, by name. The untouched and raw sets aren't meant for reading. */
+export function scannedBooks(names: readonly string[]): string[] {
+  const sets = names.map(name => /^(.+)_(?:jp2|tif|jpg)\.(?:zip|tar)$/i.exec(name)?.[1] ?? '');
+  return [...new Set(sets.filter(set => set && !/_(?:orig|raw)$/i.test(set)))];
+}
+
+/** A file, and whether somebody made it or the archive did, out of another. */
+interface Entry {
+  file: BookFile;
+  original: boolean;
+}
+
+/** Text that comes with a book without being the book, or that a computer read off its pages. */
+const BESIDE = /(?:^|\/)(?:old\/|(?:read[-_ ]?me(?![a-z])[^/]*|licen[cs]e|copying)\.\w+$)|_djvu\.txt$/i;
+
+function isUseful(name: string, original: boolean, audio: boolean): boolean {
+  const extension = extensionOf(name);
+  if (TEXT_EXTENSIONS.includes(extension)) return !audio && original && !BESIDE.test(name);
+  return AUDIO_EXTENSIONS.includes(extension) || extension === 'pdf' || extension === 'epub';
+}
+
+type Book = Pick<ItemDetail, 'itemId' | 'title' | 'creator' | 'coverArt' | 'home' | 'lent' | 'mediaType'>;
+type RawFile = Record<string, unknown>;
+
+const first = (file: RawFile | undefined, field: string): string | undefined => asList(file?.[field])[0];
+
+/** Exactly as it is, since a few begin or end with a space and aren't found without it. */
+const nameOf = (file: RawFile | undefined): string => (typeof file?.name === 'string' ? file.name : '');
+
+/** `source` is the file it was made from, if it was. */
+function mapFile(book: Book, raw: RawFile, source: RawFile | undefined): BookFile {
+  const { itemId, home } = book;
+  const name = nameOf(raw);
+  const by = asList(raw.creator);
+  return {
+    fileId: `${itemId}/${name}`,
+    itemId,
+    itemTitle: book.title,
+    name,
+    title: first(raw, 'title') ?? first(source, 'title') ?? withoutExtension(nameOf(source) || name),
+    extension: extensionOf(name),
+    format: first(raw, 'format') ?? '',
+    creator: tidyNames(by.length > 0 ? by : asList(raw.artist).slice(0, 1)).join(', ') || book.creator,
+    size: Number(first(raw, 'size')) || 0,
+    seconds: parseDuration(first(raw, 'length')) || parseDuration(first(source, 'length')),
+    url: home
+      ? `https://${home.server}${encodePath(`${home.dir}/${name}`)}`
+      : `https://archive.org/download/${itemId}/${encodePath(name)}`,
+    coverArt: book.coverArt,
+  };
+}
+
+function mapFiles(book: Book, files: readonly RawFile[]): Entry[] {
+  const byName = new Map(files.map(file => [nameOf(file), file]));
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  const entries = files.flatMap(raw => {
+    const original = first(raw, 'source') === 'original';
+    // The archive refuses to send these. A lent book has nothing else, and is read on its own pages.
+    const withheld = first(raw, 'private') === 'true' && !book.lent;
+    if (withheld || !isUseful(nameOf(raw), original, isAudioType(book.mediaType))) return [];
+    const source = typeof raw.original === 'string' ? byName.get(raw.original) : undefined;
+    const file = mapFile(book, raw, source);
+    const key = `${kindOf(file)}/${file.title}`;
+    if (isAudioFile(file) && seen.has(key)) shared.add(file.title);
+    seen.add(key);
+    return [{ file, original, ownName: withoutExtension(nameOf(source) || file.name) }];
+  });
+  // Where every part has the title of the whole book, they go by the names of their files.
+  return entries.map(({ file, original, ownName }) => ({
+    original,
+    file: shared.has(file.title) ? { ...file, title: ownName } : file,
+  }));
+}
+
+const isAtTop = (file: BookFile) => !file.name.includes('/');
+
+/** Numbers in names count as numbers: "Chapter 10" comes after "Chapter 2". */
+const inOrder = (files: readonly BookFile[]): BookFile[] =>
+  files
+    .map(file => ({ file, key: file.name.toLowerCase().replace(/\d+/g, digits => digits.padStart(8, '0')) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .map(({ file }) => file);
+
+const largest = (files: readonly BookFile[]): BookFile | undefined => [...files].sort((a, b) => b.size - a.size)[0];
+
+/** The one with the most in it, before any that are tucked away in a folder. */
+const fullest = (files: readonly BookFile[]) => largest(files.filter(isAtTop)) ?? largest(files);
+
+/** A phone has to unpack it all before it shows the first page. */
+const TOO_LARGE = 60_000_000;
+
+/** Which of a book's web pages it starts at. */
+function firstWebPage(files: readonly BookFile[]): BookFile | undefined {
+  const most = largest(files)?.size ?? 0;
+  const isWhole = (file: BookFile) => file.size * 5 >= most;
+  const gutenberg = files.find(file => /(?:^|\/)(\d+)-h\/\1-h\.html?$/i.test(file.name));
+  // A small one is only the table of contents, and the chapters have pages of their own.
+  return gutenberg && isWhole(gutenberg) ? gutenberg : inOrder(files.filter(isWhole))[0];
+}
+
+/** What opens when someone presses Read. */
+function bookToOpen(entries: readonly Entry[], sets: readonly string[]): BookFile | undefined {
+  const files = entries.map(entry => entry.file);
+  const of = (...extensions: string[]) => files.filter(file => extensions.includes(file.extension));
+  const published = entries.filter(
+    ({ file, original }) => original && file.extension === 'epub' && file.size < TOO_LARGE,
+  );
+  const pdfs = of('pdf');
+  const texts = of('txt');
+  return (
+    // An e-book made from a scan is full of misread words, but a publisher's is the best there is.
+    fullest(published.map(entry => entry.file)) ??
+    pdfs.find(file => sets.includes(withoutExtension(file.name))) ??
+    pdfs.find(isAtTop) ??
+    pdfs[0] ??
+    fullest(of('epub')) ??
+    firstWebPage(of('htm', 'html')) ??
+    // Of Project Gutenberg's, these two kept their accents.
+    texts.find(file => /(?:^|\/)\d+-[08]\.txt$/i.test(file.name)) ??
+    largest(texts)
+  );
+}
+
+export function mapDetail(
+  response: MetadataResponse,
+  rating: number | null,
+): { detail: ItemDetail; files: BookFile[] } | null {
+  const { metadata, server, workable_servers: working = [], dir, files: raw = [] } = response;
+  const itemId = asList(metadata?.identifier)[0];
+  if (!metadata || !itemId) return null;
+  const one = (field: string): string | undefined => asList(metadata[field])[0];
+  const mediaType = one('mediatype') ?? null;
+  const audio = isAudioType(mediaType);
+  const language = one('language') ?? null;
+  const named = nameBook(asList(metadata.title).join(', ') || itemId, asList(metadata.creator), language);
+  const creators = named.creators.slice(0, MOST_CREATORS);
+  const names = raw.map(nameOf);
+  const cover = names.find(name => /^cover_[^/]*\.(?:jpe?g|png)$/i.test(name));
+  const publisher = one('publisher');
+  const book = {
+    itemId,
+    title: named.title,
+    creator: creators.join(', ') || null,
+    mediaType,
+    coverArt: cover ? `https://archive.org/download/${itemId}/${encodePath(cover)}` : coverUrl(itemId),
+    lent: one('access-restricted-item') === 'true',
+    home: server && dir ? { server, dir, twin: working.find(other => other !== server) } : null,
+  };
+  const entries = mapFiles(book, raw);
+  const files = entries.map(entry => entry.file);
+  const parts = playableFiles(files);
+  const sets = scannedBooks(names);
+  const main = audio ? parts[0] : bookToOpen(entries, sets);
+  const scans = sets.find(set => main && set === withoutExtension(main.name)) ?? sets[0] ?? null;
+  const detail: ItemDetail = {
+    ...book,
+    creators,
+    language,
+    description: tidyDescription(htmlToText(asList(metadata.description).join('\n\n')), named.title),
+    collection: asList(metadata.collection),
+    mainFile: main?.fileId ?? (scans ? `${itemId}/${scans}` : null),
+    subjects: tidySubjects(asList(metadata.subject), creators),
+    rating,
+    scans,
+    // A date that comes with a publisher is when it was published.
+    year: audio ? null : yearOf(one('date') ?? one('year'), publisher !== undefined),
+    publisher: tidyPublisher(publisher),
+    pages: above(metadata.imagecount) ?? undefined,
+    seconds: parts.reduce((sum, file) => sum + file.seconds, 0),
+    parts: parts.length,
+    work: one('openlibrary_work') ?? null,
+  };
+  return { detail, files };
+}
+
+/* ---- Playing ---- */
+
+const kindOf = (file: BookFile) => `${file.extension}/${file.format}`;
+const weightOf = (files: readonly BookFile[]) => files.reduce((sum, file) => sum + file.size, 0);
+const rankOf = ([file]: readonly BookFile[]) => AUDIO_EXTENSIONS.indexOf(file.extension);
+
+/**
+ * An item often carries every chapter in several formats; play one of them, once each. The one that has the most
+ * chapters wins, as the others leave some out. Between equals it's the order of `AUDIO_EXTENSIONS`, and then whichever
+ * is smallest: a voice loses nothing at 64 kbps, which starts sooner and takes half the data of 128.
+ */
+export function playableFiles(files: readonly BookFile[]): BookFile[] {
+  const kinds = new Map<string, Map<string, BookFile>>();
+  for (const file of files.filter(isAudioFile)) {
+    const parts = kinds.get(kindOf(file)) ?? new Map<string, BookFile>();
+    if (!parts.has(file.title)) parts.set(file.title, file);
+    kinds.set(kindOf(file), parts);
+  }
+  const [chosen, ...others] = [...kinds.values()]
+    .map(parts => [...parts.values()])
+    .sort((a, b) => b.length - a.length || rankOf(a) - rankOf(b) || weightOf(a) - weightOf(b));
+  if (!chosen) return [];
+  // Someone who uploads a book over several weeks may have changed the quality halfway.
+  const titles = new Set(chosen.map(file => file.title));
+  for (const file of others.flat()) {
+    if (file.extension !== chosen[0].extension || titles.has(file.title)) continue;
+    titles.add(file.title);
+    chosen.push(file);
+  }
+  return inOrder(chosen);
+}
