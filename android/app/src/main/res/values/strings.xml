@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Samsara</string>
+    <string name="player_stop">Stop</string>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_pause">Pause</string>
+    <string name="downloads_done">Ready to open</string>
+</resources>

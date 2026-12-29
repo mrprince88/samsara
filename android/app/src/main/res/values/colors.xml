@@ -1,0 +1,9 @@
+<resources>
+    <!-- Dark whatever the device is set to, like the app, so opening it never flashes white. -->
+    <color name="window">#101010</color>
+    <color name="icon">#161616</color>
+    <color name="paper">#F5F1E8</color>
+    <color name="amber">#E9A13B</color>
+    <color name="ember">#EE6B3B</color>
+    <color name="ribbon">#D2452F</color>
+</resources>
