@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { getPlayable } from '../data/library';
 import { playableFiles } from '../data/mappers';
+import { showOf } from '../data/ours';
 import { partTitle } from '../data/text';
 import type { BookFile } from '../data/types';
 import { Player, type PlayerSnapshot } from '../native';
@@ -20,6 +21,12 @@ export interface Track {
   /** The archive's own copy, for when `uri` is a download that has since been deleted. */
   url: string;
   seconds: number;
+  /** A picture the system can show, where the app draws the cover. */
+  art?: string;
+  /** One of a show's, which is marked when it has been heard. */
+  episode?: boolean;
+  /** Where it stands in the whole show. */
+  number?: number;
 }
 
 interface Queue {
@@ -69,20 +76,28 @@ export function usePosition(everyMs: number): number {
   return position;
 }
 
-const toTrack = (file: BookFile): Track => ({
+const toTrack = (file: BookFile, place: number): Track => ({
   id: file.fileId,
   itemId: file.itemId,
-  title: partTitle(file.title, file.itemTitle),
+  title: file.art ? file.title : partTitle(file.title, file.itemTitle),
   artist: file.creator ?? '',
   album: file.itemTitle,
   cover: file.coverArt,
   uri: localUri(file.fileId) ?? file.url,
   url: file.url,
   seconds: file.seconds,
+  ...(file.art && { art: file.art, episode: true, number: place + 1 }),
 });
 
-function playFiles(files: BookFile[], index: number, positionMs: number) {
-  const queue: Queue = { title: files[0].itemTitle, tracks: files.map(toTrack) };
+/** Of a show, only so many episodes line up: that's days of listening, and the whole of one can be a thousand. */
+const BEFORE = 5;
+const AFTER = 95;
+
+function playFiles(all: readonly BookFile[], at: number, positionMs: number) {
+  const from = all[at].art ? Math.max(0, at - BEFORE) : 0;
+  const files = all[at].art ? all.slice(from, at + AFTER) : all;
+  const index = at - from;
+  const queue: Queue = { title: files[0].itemTitle, tracks: files.map((file, i) => toTrack(file, from + i)) };
   usePlayer.setState({
     queue,
     index,
@@ -99,8 +114,63 @@ function savedPlace(itemId: string) {
   return fileId ? { fileId, positionMs: Number(positionMs) || 0 } : null;
 }
 
+/** Of an episode that was heard to its end. */
+export const TO_THE_END = -1;
+/** Nobody waits for the last of the music. */
+const CLOSING = 30;
+
+/** How far into each episode of a show someone has got: milliseconds, or `TO_THE_END`. */
+export function heardIn(itemId: string): Map<string, number> {
+  const lines = Player.heardIn(itemId).split('\n').filter(Boolean);
+  const heard = new Map(
+    lines.map(line => {
+      const [fileId, at] = line.split('\t');
+      return [fileId, Number(at)];
+    }),
+  );
+  // If the phone stopped the app in the middle of one, only this knows about it.
+  const place = savedPlace(itemId);
+  if (place && place.positionMs > 0 && !heard.has(place.fileId)) heard.set(place.fileId, place.positionMs);
+  return heard;
+}
+
+/** The same, looked up again whenever something starts, stops or makes way. */
+export function useHeardIn(itemId: string): Map<string, number> {
+  'use no memo';
+  // The compiler can't tell that what's written down changes with these.
+  usePlayer(s => s.playing);
+  usePlayer(s => s.index);
+  return heardIn(itemId);
+}
+
+/** Where a show goes on: in the episode that was begun last, or else in the first one after it that hasn't been heard. */
+function goingOn(itemId: string): { files: BookFile[]; index: number; positionMs: number } | null {
+  const place = savedPlace(itemId);
+  if (!place) return null;
+  const files = getPlayable(itemId);
+  const heard = heardIn(itemId);
+  const at = files.findIndex(file => file.fileId === place.fileId);
+  for (let index = at; index >= 0 && index < files.length; index++) {
+    const { fileId, seconds } = files[index];
+    const positionMs = index === at ? place.positionMs : heard.get(fileId) ?? 0;
+    if (heard.get(fileId) !== TO_THE_END && positionMs < (seconds - CLOSING) * 1000)
+      return { files, index, positionMs };
+  }
+  return null;
+}
+
+/** Which of a show's episodes would play next. The first, if none has. */
+export const nextEpisode = (itemId: string): number => goingOn(itemId)?.index ?? 0;
+
 /** How much of a recording has been heard, from 0 to 1, and how many seconds are left. Null if it wasn't started. */
 export function heardOf(itemId: string): { part: number; left: number } | null {
+  if (showOf(itemId)) {
+    // Nobody is halfway through a show with a thousand episodes, only through one of them.
+    const next = goingOn(itemId);
+    if (!next) return null;
+    const { seconds } = next.files[next.index];
+    return { part: next.positionMs / 1000 / seconds, left: Math.max(0, seconds - next.positionMs / 1000) };
+  }
   const place = savedPlace(itemId);
   if (!place) return null;
   const files = getPlayable(itemId);
@@ -122,14 +192,30 @@ export function playItem(itemId: string): boolean {
   }
   const files = getPlayable(itemId);
   if (files.length === 0) return false;
+  if (showOf(itemId)) {
+    const next = goingOn(itemId);
+    playFiles(files, next?.index ?? 0, next?.positionMs ?? 0);
+    return true;
+  }
   const place = savedPlace(itemId);
   const index = place ? files.findIndex(f => f.fileId === place.fileId) : -1;
   playFiles(files, Math.max(0, index), index >= 0 ? place!.positionMs : 0);
   return true;
 }
 
+/** Plays one episode of a show, from where it was left, and then those after it. */
+export function playEpisode(files: readonly BookFile[], index: number) {
+  const { itemId, fileId } = files[index];
+  playFiles(files, index, Math.max(0, heardIn(itemId).get(fileId) ?? 0));
+}
+
 /** Plays one file, followed by the rest of its book in the same format. */
 export function playFile(file: BookFile, siblings: readonly BookFile[]) {
+  if (file.art)
+    return playEpisode(
+      siblings,
+      siblings.findIndex(other => other.fileId === file.fileId),
+    );
   const files = playableFiles(siblings.filter(f => f.extension === file.extension && f.format === file.format));
   const index = files.findIndex(f => f.title === file.title);
   if (index >= 0) playFiles(files, index, 0);

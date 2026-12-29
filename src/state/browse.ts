@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { chosenOn } from '../data/chosen';
 import { findOnSubject, oncePerTitle } from '../data/library';
+import { HINDI } from '../data/query';
 import type { Item, Side } from '../data/types';
 import { usePrefs } from './prefs';
+import { useOwnShelf } from './week';
 
 /** Kept while the app is open, so going back to a subject is instant. */
 const seen = new Map<string, Item[]>();
+const NONE: Item[] = [];
 
 export interface Browsed {
   /** Null until there are any. */
@@ -25,21 +28,22 @@ export function useSubject(side: Side, subject: string | null): Browsed {
   const [wanted, setWanted] = useState('');
   const [failure, setFailure] = useState('');
   const [, setArrived] = useState('');
-  const chosen = subject ? chosenOn(subject, side) : [];
+  const inHindi = useOwnShelf('hindiBooks');
+  const chosen = !subject ? NONE : side === 'read' && subject === HINDI ? inHindi : chosenOn(subject, side);
   const asks = subject !== null && !seen.has(key) && failure !== key && (chosen.length === 0 || wanted === key);
   useEffect(() => {
     if (!asks) return;
     const controller = new AbortController();
     findOnSubject(subject, side, hideAdult, controller.signal)
       .then(items => {
-        seen.set(key, oncePerTitle([...chosenOn(subject, side), ...items], ''));
+        seen.set(key, oncePerTitle([...chosen, ...items], ''));
         setArrived(key);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailure(key);
       });
     return () => controller.abort();
-  }, [asks, key, hideAdult, side, subject]);
+  }, [asks, chosen, key, hideAdult, side, subject]);
   return {
     items: seen.get(key) ?? (chosen.length > 0 ? chosen : null),
     loading: asks,

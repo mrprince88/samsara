@@ -1,0 +1,134 @@
+import { createElement } from 'react';
+import { Image } from 'react-native';
+import { act, create } from 'react-test-renderer';
+import { getValue } from '../src/data/db';
+import { ownHindiBooks, showsIn, type Collection } from '../src/data/ours';
+import { subjectQuery, WEEKLY } from '../src/data/query';
+import type { Item } from '../src/data/types';
+import { setPrefs } from '../src/state/prefs';
+import { refreshWeek, turnShelves, useOwnShelf } from '../src/state/week';
+
+const DAY = 24 * 60 * 60 * 1000;
+const start = Date.now();
+
+/** What's on a shelf now. */
+function on(shelf: Collection): Item[] {
+  let items: Item[] = [];
+  const Page = () => {
+    items = useOwnShelf(shelf);
+    return null;
+  };
+  let page: ReturnType<typeof create>;
+  act(() => {
+    page = create(createElement(Page));
+  });
+  act(() => page.unmount());
+  return items;
+}
+beforeEach(() => jest.spyOn(Image, 'prefetch').mockResolvedValue(true));
+
+const idsOn = (shelf: Collection) => on(shelf).map(item => item.itemId);
+const own = (shelf: 'radio' | 'hindi') => showsIn(shelf).map(show => show.id);
+
+const doc = (identifier: string, title: string, mediatype: string) => ({
+  identifier,
+  title,
+  mediatype,
+  language: 'hin',
+});
+/** What the archive says of each shelf. An error is a connection that fails. */
+function archive(answers: Record<Collection, object[] | Error>) {
+  const asked: string[] = [];
+  jest.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+    const url = decodeURIComponent(String(input));
+    asked.push(url);
+    const answer =
+      answers[url.includes('mediatype:texts') ? 'hindiBooks' : url.includes('mediatype:audio') ? 'hindi' : 'radio'];
+    if (answer instanceof Error) throw answer;
+    return { ok: true, status: 200, text: async () => JSON.stringify({ response: { docs: answer } }) } as Response;
+  });
+  return asked;
+}
+
+const radio = [{ identifier: 'OTRR_Dragnet_Singles' }, { identifier: 'OTRR_Gunsmoke_Singles' }];
+const books = [
+  doc('yayatihindi', 'ययाति - उपन्यास - हिंदी', 'texts'),
+  doc('premchandgabanhindi', 'गबन - उपन्यास - हिंदी', 'texts'),
+  doc('GodanByPremchand', 'Godan By Premchand', 'texts'),
+  doc('kamuk', 'कामुक कहानियां', 'texts'),
+];
+
+test('without having asked, the shelves are whole', () => {
+  expect(idsOn('radio')).toEqual(own('radio'));
+  expect(idsOn('hindi').sort()).toEqual(own('hindi').sort());
+  expect(on('hindiBooks')).toEqual(ownHindiBooks());
+});
+
+test('an answer goes on the shelves when nobody is looking, and what the app has stays behind it', async () => {
+  const asked = archive({ radio, hindi: [doc('vikrant', 'Detective Vikrant', 'audio')], hindiBooks: books });
+  await refreshWeek(start);
+  expect(asked).toHaveLength(3);
+  expect(asked.every(url => url.includes('sort[]=week desc'))).toBe(true);
+  expect(idsOn('radio')).toEqual(own('radio'));
+
+  turnShelves();
+  expect(idsOn('radio').slice(0, 2)).toEqual(['OTRR_Dragnet_Singles', 'OTRR_Gunsmoke_Singles']);
+  expect(idsOn('radio').sort()).toEqual(own('radio').sort());
+  // The new recording comes second, after one of the app's own pages.
+  expect(idsOn('hindi')[1]).toBe('vikrant');
+  expect(idsOn('hindi')).toHaveLength(own('hindi').length + 1);
+
+  const shelf = on('hindiBooks');
+  expect(shelf.slice(0, 3).map(item => item.title)).toEqual(['ययाति', 'गबन', 'गोदान']);
+  // The app has a copy of it too, under a name with a dot more.
+  expect(shelf.map(item => item.itemId)).not.toContain('premchand-gaban');
+  expect(shelf.length).toBeGreaterThan(90);
+});
+
+test('it is asked once a day', async () => {
+  const asked = archive({ radio, hindi: [], hindiBooks: books });
+  await refreshWeek(start + DAY - 1000);
+  expect(asked).toHaveLength(0);
+  await refreshWeek(start + DAY);
+  expect(asked).toHaveLength(3);
+  // The one that got no answer is asked for again, and keeps what it had.
+  await refreshWeek(start + DAY + 1000);
+  expect(asked).toHaveLength(4);
+  expect(getValue<Record<string, { ids: string[] }>>('week', {}).hindi.ids).toEqual(['vikrant']);
+});
+
+test('without a connection everything stays, and it is asked for again next time', async () => {
+  const none = new TypeError('Network request failed');
+  const before = getValue('week', {});
+  const asked = archive({ radio: none, hindi: none, hindiBooks: none });
+  await refreshWeek(start + 3 * DAY);
+  expect(getValue('week', {})).toEqual(before);
+  asked.length = 0;
+  await refreshWeek(start + 3 * DAY + 1000);
+  expect(asked.length).toBeGreaterThanOrEqual(3);
+});
+
+test('each day another of the app’s Hindi pages goes first', async () => {
+  archive({ radio, hindi: [doc('vikrant', 'Detective Vikrant', 'audio')], hindiBooks: books });
+  await refreshWeek(start + 5 * DAY);
+  turnShelves();
+  const [monday] = idsOn('hindi');
+  await refreshWeek(start + 6 * DAY);
+  turnShelves();
+  expect(idsOn('hindi')[0]).not.toBe(monday);
+});
+
+test('titles for adults are there, unless someone has chosen to hide them', () => {
+  expect(idsOn('hindiBooks')).toContain('kamuk');
+  setPrefs({ hideAdult: true });
+  expect(idsOn('hindiBooks')).not.toContain('kamuk');
+  setPrefs({ hideAdult: false });
+});
+
+test('children’s books are never asked for', () => {
+  for (const query of [WEEKLY.hindi, WEEKLY.hindiBooks, subjectQuery('hindi', 'texts')]) {
+    expect(query).toMatch(/NOT title:\(children OR/);
+    expect(query).toContain('बालसाहित्य');
+    expect(query.split('(').length).toBe(query.split(')').length);
+  }
+});

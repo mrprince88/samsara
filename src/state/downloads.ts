@@ -81,8 +81,11 @@ function askToNotify() {
 }
 
 /** The redirecting address, which outlives the one naming a particular server. */
+const LASTING = 'https://archive.org/download/';
 const downloadUrl = (file: BookFile) =>
-  `https://archive.org/download/${file.itemId}/${file.name.split('/').map(encodeURIComponent).join('/')}`;
+  file.url.startsWith(LASTING)
+    ? file.url
+    : `${LASTING}${file.itemId}/${file.name.split('/').map(encodeURIComponent).join('/')}`;
 
 export function startDownload(file: BookFile) {
   askToNotify();
@@ -94,7 +97,8 @@ export function startDownload(file: BookFile) {
       itemId: file.itemId,
       itemTitle: file.itemTitle,
       creator: file.creator,
-      fileName: file.name.split('/').pop(),
+      // Two recordings of a Hindi writer can have the same name, and tell them apart by where they come from.
+      fileName: file.art ? file.name.replace(/\//g, ' - ') : file.name.split('/').pop(),
       cover: file.coverArt,
     }),
   );

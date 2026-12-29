@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { describeError } from '../data/http';
 import { chosenOn } from '../data/chosen';
 import { byBook, findBooks, rememberSearch, type Edition } from '../data/library';
+import { hindiBooksNamed, showsNamed } from '../data/ours';
 import { headline } from '../data/text';
 import { LOOKUP_FIELDS, type LookupField, type Side } from '../data/types';
 import { say } from '../ui/voice';
@@ -77,8 +78,13 @@ export async function runSearch(text: string, by: LookIn = useSearch.getState().
     if (signal.aborted) return;
     // What was chosen for a subject goes before what's only been downloaded most.
     const chosen = by === 'subject' ? chosenOn(headline(term), on) : [];
-    const books = byBook([...chosen, ...items.filter(item => !chosen.some(book => book.itemId === item.itemId))]);
-    useSearch.setState(s => ({ found: { ...s.found, [on]: { books, total } } }));
+    // The app's own go first. The archive has them under other names, or under none.
+    const own = by === 'subject' ? [] : on === 'listen' ? showsNamed(term) : hindiBooksNamed(term, by);
+    const first = new Set([...own, ...chosen].map(book => book.itemId));
+    const books = byBook([...own, ...chosen, ...items.filter(item => !first.has(item.itemId))]);
+    const found = new Set(items.map(item => item.itemId));
+    const added = own.filter(item => !found.has(item.itemId)).length;
+    useSearch.setState(s => ({ found: { ...s.found, [on]: { books, total: total + added } } }));
   };
   // The other side may fail quietly: turning to it looks again.
   const second = look(other(side)).catch(() => {});

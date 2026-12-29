@@ -1,15 +1,18 @@
 import { useEffect } from 'react';
-import { Image } from 'react-native';
+import { AppState, Image } from 'react-native';
 import { create } from 'zustand';
 import { APP_VERSION_CODE } from '../config';
 import { getValue, setValue, useLive } from '../data/db';
 import { genreBooks } from '../data/chosen';
+import { hindiBooks } from '../data/ours';
 import { buildSections, itemIdsOf, makeShuffle } from '../data/homepage';
 import { addBooks, fetchPopular, itemsById } from '../data/library';
 import { POPULAR } from '../data/query';
 import { shelvesOf } from '../data/shelves';
 import type { SectionPlan, HomeList, HomeSection } from '../data/types';
+import { isDrawn } from '../theme/jackets';
 import { lookAt } from '../theme/looks';
+import { refreshWeek, turnShelves } from './week';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Long enough for the first covers to have the connection to themselves. */
@@ -79,6 +82,7 @@ async function getNextReady(list: SectionPlan[]) {
     wanted += covers.length;
     const takeTurns = async () => {
       for (let cover = covers.shift(); cover; cover = covers.shift()) {
+        if (isDrawn(cover)) continue;
         await Image.prefetch(cover).catch(() => missed++);
         await lookAt(cover);
       }
@@ -107,12 +111,14 @@ async function fetchList(): Promise<SectionPlan[]> {
   return [...shelves, ...own.filter(section => section.type === 'subjects')];
 }
 
+const isDue = (now: number) => Math.abs(now - getValue('homepageChecked', 0)) >= DAY;
+
 /**
  * New books are asked for once a day, and join the page someone is looking at below everything that's there. From the next
  * start on they go first, with the app's own after them. If the connection fails, the next start tries again.
  */
 export async function refreshLists(now = Date.now()) {
-  const isTime = Math.abs(now - getValue('homepageChecked', 0)) >= DAY;
+  const isTime = isDue(now);
   const fresh = isTime ? await fetchList().catch(() => null) : null;
   if (fresh) useShown.setState(({ shown }) => ({ shown: [...shown, fresh] }));
   const next = fresh ? [fresh, own] : getValue('homepage', lists);
@@ -124,8 +130,18 @@ export async function refreshLists(now = Date.now()) {
 /** For the wheel to find them by length, and a book's page to find them by author. Once for each version of the app. */
 async function keepGenres() {
   if (getValue<number>('genresKept', 0) === APP_VERSION_CODE) return;
-  await addBooks(genreBooks());
+  await addBooks([...genreBooks(), ...hindiBooks()]);
   setValue('genresKept', APP_VERSION_CODE);
+}
+
+/** A phone can keep the app open for days, and then nothing starts. Coming back to it counts as well. */
+function keepWatch() {
+  AppState.addEventListener('change', state => {
+    if (state === 'background') turnShelves();
+    if (state !== 'active') return;
+    if (isDue(Date.now())) refreshLists().catch(() => {});
+    refreshWeek().catch(() => {});
+  });
 }
 
 let asked = false;
@@ -144,6 +160,8 @@ export function useHomeUpkeep() {
         const wait = getValue('homepageChecked', 0) === 0 ? 0 : SETTLED;
         setTimeout(() => refreshLists().catch(() => {}), wait);
         setTimeout(() => keepGenres().catch(() => {}), SETTLED);
+        setTimeout(() => refreshWeek().catch(() => {}), SETTLED);
+        keepWatch();
       },
       { timeout: 1500 },
     );
