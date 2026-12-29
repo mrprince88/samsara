@@ -1,0 +1,409 @@
+import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
+import { aboutWork, metadata, openedMost, search, searchPage } from './archive';
+import { all, first, placeholders, useLive, write, writeBatch } from './db';
+import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf } from './mappers';
+import { creatorQuery, searchQuery, subjectQuery } from './query';
+import { plainTitle } from './text';
+import type { BookFile, Item, ItemDetail, ItemRecord, LookupField, MediaType, PastSearch, Side } from './types';
+
+const KIND: Record<Side, MediaType> = { read: 'texts', listen: 'audio' };
+
+/* ---- What the phone knows of the archive's books ---- */
+
+/** Every cover's address is made from the id, so it isn't stored. */
+const COVER = `'${coverUrl('')}' || itemId`;
+const ITEM = `itemId, title, creator, mediaType, ${COVER} AS coverArt, seconds, year, pages`;
+
+/** A name without what differs from one record to the next: "J. R. R. Tolkien" and "J.R.R. Tolkien" are the same. */
+const nameKey = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]|[^\p{L}\p{M}\p{N}]/gu, '')
+    .toLowerCase();
+
+/** Everyone who made a book, each between two bars, to be looked for by `nameKey`. */
+function peopleOf(creator: string | null): string {
+  if (!creator) return '';
+  const keys = new Set([creator, ...creator.split(', ')].map(nameKey));
+  return `|${[...keys].join('|')}|`;
+}
+
+/** What two editions have in common. A title without a letter in it has nothing in common with any other. */
+const titleKey = ({ title, itemId }: Pick<Item, 'title' | 'itemId'>) => plainTitle(title) || itemId;
+
+const COLUMNS =
+  'itemId, title, creator, mediaType, seconds, year, pages, downloads, rating, adult, language, plain, people';
+/** The list that comes with the app says less than a search does, and mustn't undo what one found. */
+const MAY_BE_MISSING = ['seconds', 'year', 'pages', 'language'];
+const STORE = `INSERT INTO books (${COLUMNS}) VALUES (${placeholders(COLUMNS.split(', ').length)})
+  ON CONFLICT (itemId) DO UPDATE SET ${COLUMNS.split(', ')
+    .slice(1)
+    .map(name =>
+      MAY_BE_MISSING.includes(name) ? `${name} = COALESCE(excluded.${name}, ${name})` : `${name} = excluded.${name}`,
+    )
+    .join(', ')}`;
+
+const storing = (item: ItemRecord): SQLBatchTuple => [
+  STORE,
+  [
+    item.itemId,
+    item.title,
+    item.creator,
+    item.mediaType,
+    item.seconds ?? null,
+    item.year ?? null,
+    item.pages ?? null,
+    item.downloads,
+    item.rating,
+    item.adult ? 1 : 0,
+    item.language,
+    titleKey(item),
+    peopleOf(item.creator),
+  ],
+];
+
+const store = (items: readonly ItemRecord[]) => writeBatch(['books'], items.map(storing));
+
+/** The best-loved books a search finds, and how many there are altogether. */
+export async function findBooks(
+  keyword: string,
+  filters: readonly LookupField[],
+  side: Side,
+  hideAdult: boolean,
+  signal?: AbortSignal,
+): Promise<{ items: Item[]; total: number }> {
+  const query = searchQuery(keyword, filters, [KIND[side]]);
+  if (!query) return { items: [], total: 0 };
+  const { items, total } = await searchPage(query, signal);
+  // Whoever is waiting for these gets them first.
+  setTimeout(() => store(items).catch(() => {}), 0);
+  return { items: hideAdult ? items.filter(item => !item.adult) : items, total };
+}
+
+/** What else the archive has on a subject, for whoever has seen what was chosen for it. */
+export async function findOnSubject(
+  subject: string,
+  side: Side,
+  hideAdult: boolean,
+  signal?: AbortSignal,
+): Promise<Item[]> {
+  const query = subjectQuery(subject, KIND[side]);
+  if (!query) return [];
+  const { items } = await searchPage(query, signal);
+  setTimeout(() => store(items).catch(() => {}), 0);
+  return hideAdult ? items.filter(item => !item.adult) : items;
+}
+
+/** Books that came with the app, as archive.org lists them. */
+export const addBooks = async (docs: readonly Record<string, unknown>[]): Promise<void> =>
+  store(docs.map(mapSearchDoc).filter(item => item !== null));
+
+/** The archive's favourites of the week: their ids, the most opened first. Explicit ones have no place on a front page. */
+export async function fetchPopular(query: string): Promise<string[]> {
+  const items = (await openedMost(query)).filter(item => !item.adult);
+  await store(items);
+  return items.map(item => item.itemId);
+}
+
+/** The ones among these that the phone knows, and that are fit for a home page. */
+export function itemsById(ids: readonly string[]): Map<string, Item> {
+  const wanted = [...new Set(ids)];
+  const sql = `SELECT ${ITEM} FROM books WHERE adult = 0 AND itemId IN (${placeholders(wanted.length)})`;
+  return new Map(all<Item>(sql, wanted).map(item => [item.itemId, item]));
+}
+
+/* ---- By length ---- */
+
+/** The most fetched first, and of every title only the most fetched. SQLite takes the other columns from the same row. */
+const bestOfEach = (where: string) =>
+  `SELECT ${ITEM} FROM books WHERE ${where} GROUP BY plain, mediaType ORDER BY MAX(downloads) DESC`;
+
+/** The best-loved recordings that take between so many and so many seconds. */
+export const useListensOfLength = (from: number, to: number, limit: number): Item[] =>
+  useLive(
+    ['books'],
+    () =>
+      all<Item>(`${bestOfEach("mediaType = 'audio' AND adult = 0 AND seconds >= ? AND seconds < ?")} LIMIT ?`, [
+        from,
+        to,
+        limit,
+      ]),
+    [from, to, limit],
+  );
+
+/* ---- Editions ---- */
+
+/** Popular books are there twenty times over. One of each kind is enough to choose from, and none of the one that's open. */
+export function oncePerTitle(items: readonly Item[], except: string): Item[] {
+  const open = plainTitle(except);
+  const seen = new Set<string>();
+  return items.filter(item => {
+    const title = titleKey(item);
+    const key = `${item.mediaType}/${title}`;
+    return (!open || title !== open) && !seen.has(key) && seen.add(key);
+  });
+}
+
+/** Every edition or recording of one book, the best-loved first. */
+export interface Edition {
+  item: Item;
+  others: Item[];
+}
+
+/** The family name of whoever comes first: "austen" for "Jane Austen, Anna Quindlen". */
+const surnameOf = (creator: string | null | undefined) => {
+  const [name] = (creator ?? '').split(', ');
+  const words = name.replace(/ (?:jr|sr|ii|iii|iv)\.?$/i, '').split(/[\s-]+/);
+  return nameKey(words[words.length - 1]);
+};
+
+/** One entry for each book, however many times it was found. */
+export function byBook(items: readonly Item[]): Edition[] {
+  const books = new Map<string, Edition>();
+  for (const item of items) {
+    const key = plainTitle(item.title) ? `${titleKey(item)}/${surnameOf(item.creator)}` : item.itemId;
+    const book = books.get(key);
+    if (book) book.others.push(item);
+    else books.set(key, { item, others: [] });
+  }
+  return [...books.values()];
+}
+
+/** Other books by the same person that are already on the phone. */
+export function useMoreBy(creator: string | null, exceptId: string, hideAdult: boolean): Item[] {
+  return useLive(
+    ['books'],
+    () => {
+      const name = nameKey(creator ?? '');
+      if (!name) return [];
+      const known = first<Pick<Item, 'title'>>('SELECT title FROM books WHERE itemId = ?', [exceptId]);
+      const open = titleKey({ itemId: exceptId, title: known?.title ?? getDetail(exceptId)?.title ?? '' });
+      return all<Item>(
+        bestOfEach(
+          `itemId IN (SELECT itemId FROM books WHERE instr(people, ?) > 0)
+            AND itemId <> ? AND plain <> ? ${hideAdult ? 'AND adult = 0' : ''}`,
+        ),
+        [`|${name}|`, exceptId, open],
+      );
+    },
+    [creator, exceptId, hideAdult],
+  );
+}
+
+export const fetchMoreBy = async (creator: string, signal?: AbortSignal): Promise<void> => {
+  const query = creatorQuery(creator);
+  if (query) await store(await search(query, signal));
+};
+
+/** The same book on the other side: the recording of what you're about to read, or the text of what you're hearing. */
+export function useOtherForm(detail: ItemDetail | null): Item | null {
+  return useLive(
+    ['books'],
+    () => {
+      const title = plainTitle(detail?.title ?? '');
+      if (!detail || !title) return null;
+      const other = sideOf(detail.mediaType) === 'read' ? 'listen' : 'read';
+      const sql = `SELECT ${ITEM} FROM books WHERE plain = ? AND mediaType = ? AND adult = 0 ORDER BY downloads DESC`;
+      const surname = surnameOf(detail.creators[0]);
+      return all<Item>(sql, [title, KIND[other]]).find(item => surnameOf(item.creator) === surname) ?? null;
+    },
+    [detail],
+  );
+}
+
+/* ---- One book and its files ---- */
+
+const isThin = (description: string) => description.length < 140 || description.startsWith('Contents\n');
+
+/** What Open Library says goes above what little the archive does. */
+function withAbout(detail: ItemDetail, about: string | null): ItemDetail {
+  if (!about || !isThin(detail.description)) return detail;
+  return { ...detail, description: [about, detail.description].filter(Boolean).join('\n\n') };
+}
+
+const aboutOf = (work: string) => first<{ about: string }>('SELECT about FROM works WHERE work = ?', [work])?.about;
+
+export function getDetail(itemId: string): ItemDetail | null {
+  const kept = first<{ json: string; about: string | null }>(
+    'SELECT json, about FROM details LEFT JOIN works USING (work) WHERE itemId = ?',
+    [itemId],
+  );
+  return kept && withAbout(JSON.parse(kept.json) as ItemDetail, kept.about);
+}
+
+const FILE = `SELECT fileId, itemId, details.title AS itemTitle, name, files.title AS title, extension, format, creator,
+  size, seconds, url, coverArt FROM files JOIN details USING (itemId)`;
+
+export const getFile = (fileId: string): BookFile | null => first<BookFile>(`${FILE} WHERE fileId = ?`, [fileId]);
+
+export const getFiles = (itemId: string): BookFile[] =>
+  all<BookFile>(`${FILE} WHERE itemId = ? ORDER BY place`, [itemId]);
+
+export const useDetail = (itemId: string): ItemDetail | null =>
+  useLive(['details', 'works'], () => getDetail(itemId), [itemId]);
+
+export const useFiles = (itemId: string): BookFile[] => useLive(['details', 'files'], () => getFiles(itemId), [itemId]);
+
+export const getPlayable = (itemId: string): BookFile[] => playableFiles(getFiles(itemId));
+
+/** The archive doesn't have it, or doesn't any more. */
+export class MissingItemError extends Error {}
+
+const keepingFile = (file: BookFile, place: number): SQLBatchTuple => [
+  `INSERT OR REPLACE INTO files (fileId, itemId, place, name, title, extension, format, creator, size, seconds, url)
+    VALUES (${placeholders(11)})`,
+  [
+    file.fileId,
+    file.itemId,
+    place,
+    file.name,
+    file.title,
+    file.extension,
+    file.format,
+    file.creator,
+    file.size,
+    file.seconds,
+    file.url,
+  ],
+];
+
+export async function refreshDetail(itemId: string, signal?: AbortSignal): Promise<ItemDetail> {
+  const response = await metadata(itemId, signal);
+  const known = first<Pick<ItemRecord, 'rating'>>('SELECT rating FROM books WHERE itemId = ?', [itemId]);
+  const mapped = mapDetail(response, known?.rating ?? null);
+  if (!mapped) throw new MissingItemError(`The archive has no ${itemId}`);
+  const { detail, files } = mapped;
+  await writeBatch(
+    ['details', 'files'],
+    [
+      [
+        'INSERT OR REPLACE INTO details (itemId, title, coverArt, work, json) VALUES (?,?,?,?,?)',
+        [detail.itemId, detail.title, detail.coverArt, detail.work ?? null, JSON.stringify(detail)],
+      ],
+      ...files.map(keepingFile),
+      // Last, so that a book that's being read or played is never without its files.
+      [
+        'DELETE FROM files WHERE itemId = ? AND fileId NOT IN (SELECT value FROM json_each(?))',
+        [detail.itemId, JSON.stringify(files.map(file => file.fileId))],
+      ],
+    ],
+  );
+  if (!detail.work || !isThin(detail.description)) return detail;
+  const about = aboutOf(detail.work);
+  if (!about) lookUpWork(detail.work, signal).catch(() => {});
+  return withAbout(detail, about ?? null);
+}
+
+/** Any less than this is no better than nothing. */
+const WORTH_KEEPING = 60;
+
+async function lookUpWork(work: string, signal?: AbortSignal) {
+  const about = await aboutWork(work, signal);
+  if (about.length >= WORTH_KEEPING) write('works', 'INSERT OR REPLACE INTO works VALUES (?,?)', [work, about]);
+}
+
+/* ---- What you love, and what you opened ---- */
+
+type Saved = 'loved' | 'opened';
+export type KeptItem = Item & { createdAt: number };
+
+const KEPT = 'itemId, title, creator, mediaType, coverArt';
+const NEWEST = 'ORDER BY createdAt DESC, rowid DESC';
+
+const newest = (table: Saved, limit = -1) => all<Item>(`SELECT ${KEPT} FROM ${table} ${NEWEST} LIMIT ?`, [limit]);
+const remove = (table: Saved, itemId: string) => write(table, `DELETE FROM ${table} WHERE itemId = ?`, [itemId]);
+const ofSide = (items: readonly Item[], side: Side) => items.filter(item => sideOf(item.mediaType) === side);
+
+export const useLoved = (side: Side): Item[] => useLive(['loved'], () => ofSide(newest('loved'), side), [side]);
+
+export const useOpened = (limit: number): Item[] => useLive(['opened'], () => newest('opened', limit), [limit]);
+
+/** What was opened last, on one side. */
+export const useStarted = (side: Side): Item[] => useLive(['opened'], () => ofSide(newest('opened', 60), side), [side]);
+
+export const useIsLoved = (itemId: string): boolean =>
+  useLive(['loved'], () => first('SELECT 1 FROM loved WHERE itemId = ?', [itemId]) !== null, [itemId]);
+
+export const keptItems = (table: Saved): KeptItem[] =>
+  all<KeptItem>(`SELECT ${KEPT}, createdAt FROM ${table} ${NEWEST}`);
+
+export const restoreKept = (table: Saved, item: KeptItem): void =>
+  write(table, `INSERT OR REPLACE INTO ${table} (${KEPT}, createdAt) VALUES (?,?,?,?,?,?)`, [
+    item.itemId,
+    item.title,
+    item.creator,
+    item.mediaType,
+    item.coverArt,
+    item.createdAt,
+  ]);
+
+export const addLoved = (item: Item): void => restoreKept('loved', { ...item, createdAt: Date.now() });
+export const removeLoved = (itemId: string): void => remove('loved', itemId);
+export const clearLoved = (): void => write('loved', 'DELETE FROM loved');
+
+export const addOpened = (item: Item): void => restoreKept('opened', { ...item, createdAt: Date.now() });
+export const removeOpened = (itemId: string): void => remove('opened', itemId);
+export const clearOpened = (): void => write('opened', 'DELETE FROM opened');
+
+/* ---- Past searches ---- */
+
+const MOST_SEARCHES = 30;
+const wordsOf = (term: string) => term.trim().toLowerCase();
+
+export function rememberSearch({ term, filters, kinds }: PastSearch): void {
+  // Replacing a row gives it a new number, so the numbers tell which was last.
+  write('past_searches', 'INSERT OR REPLACE INTO past_searches (words, term, filters, kinds) VALUES (?,?,?,?)', [
+    wordsOf(term),
+    term,
+    JSON.stringify(filters),
+    JSON.stringify(kinds),
+  ]);
+  write(
+    'past_searches',
+    'DELETE FROM past_searches WHERE rowid NOT IN (SELECT rowid FROM past_searches ORDER BY rowid DESC LIMIT ?)',
+    [MOST_SEARCHES],
+  );
+}
+
+export const forgetSearch = (term: string): void =>
+  write('past_searches', 'DELETE FROM past_searches WHERE words = ?', [wordsOf(term)]);
+
+export const clearPastSearches = (): void => write('past_searches', 'DELETE FROM past_searches');
+
+export const pastSearches = (): PastSearch[] =>
+  all<Record<keyof PastSearch, string>>('SELECT term, filters, kinds FROM past_searches ORDER BY rowid DESC').map(
+    ({ term, filters, kinds }) => ({ term, filters: JSON.parse(filters), kinds: JSON.parse(kinds) }),
+  );
+
+export const usePastSearches = (): PastSearch[] => useLive(['past_searches'], pastSearches, []);
+
+/* ---- Places ---- */
+
+/** Pages count from 1. Null for a book not opened before. */
+export const keptPage = (fileId: string): number | null =>
+  first<{ page: number }>('SELECT page FROM places WHERE fileId = ?', [fileId])?.page ?? null;
+
+export const pageOf = (fileId: string): number => keptPage(fileId) ?? 1;
+
+/** `pages` is 0 until something knows how many there are. */
+export const keepPage = (fileId: string, page: number, pages = 0): void =>
+  write(
+    'places',
+    `INSERT INTO places (fileId, page, pages) VALUES (?,?,?) ON CONFLICT (fileId) DO UPDATE SET page = excluded.page,
+      pages = CASE WHEN excluded.pages > 0 THEN excluded.pages ELSE pages END`,
+    [fileId, page, pages],
+  );
+
+/** How far along each book is, from 0 to 1. One that's there as several files is as far as the furthest of them. */
+function progress(): Map<string, number> {
+  const read = new Map<string, number>();
+  for (const { fileId, page, pages } of all<{ fileId: string; page: number; pages: number }>(
+    'SELECT fileId, page, pages FROM places WHERE pages > 0',
+  )) {
+    const itemId = fileId.split('/')[0];
+    read.set(itemId, Math.max(read.get(itemId) ?? 0, Math.min(1, page / pages)));
+  }
+  return read;
+}
+
+export const useProgress = (): Map<string, number> => useLive(['places'], progress, []);

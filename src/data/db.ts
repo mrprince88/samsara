@@ -1,0 +1,153 @@
+import { useMemo, useSyncExternalStore } from 'react';
+import { open, type DB, type Scalar, type SQLBatchTuple } from '@op-engineering/op-sqlite';
+
+/** 'books' holds what a list shows of each book, and 'cover_look' what covers look like. */
+export type Table = 'books' | 'cover_look' | (string & {});
+
+/**
+ * Each entry takes the file from one layout to the next, and `user_version` counts how many it has had. An entry
+ * that has been released is never changed: a new layout is a new entry.
+ */
+const LAYOUTS = [
+  [
+    // Nearly everything is asked for by its id, so the rows are kept in that order and found in one step.
+    `CREATE TABLE books (itemId TEXT PRIMARY KEY, title TEXT NOT NULL, creator TEXT, mediaType TEXT, seconds INTEGER,
+      year TEXT, pages INTEGER, downloads INTEGER NOT NULL, rating REAL, adult INTEGER NOT NULL, language TEXT,
+      plain TEXT NOT NULL, people TEXT NOT NULL) WITHOUT ROWID`,
+    'CREATE INDEX books_plain ON books (plain, mediaType)',
+    // Names are looked for in the middle of the text, which means reading all of them, but only them.
+    'CREATE INDEX books_people ON books (people)',
+    'CREATE INDEX books_length ON books (mediaType, seconds)',
+    'CREATE TABLE details (itemId TEXT PRIMARY KEY, title TEXT NOT NULL, coverArt TEXT NOT NULL, work TEXT, json TEXT NOT NULL)',
+    'CREATE TABLE works (work TEXT PRIMARY KEY, about TEXT NOT NULL)',
+    `CREATE TABLE files (fileId TEXT PRIMARY KEY, itemId TEXT NOT NULL, place INTEGER NOT NULL, name TEXT NOT NULL,
+      title TEXT NOT NULL, extension TEXT NOT NULL, format TEXT NOT NULL, creator TEXT, size INTEGER NOT NULL,
+      seconds INTEGER NOT NULL, url TEXT NOT NULL) WITHOUT ROWID`,
+    'CREATE INDEX files_item ON files (itemId, place)',
+    ...['loved', 'opened'].map(
+      name => `CREATE TABLE ${name} (itemId TEXT PRIMARY KEY, title TEXT NOT NULL, creator TEXT, mediaType TEXT,
+        coverArt TEXT NOT NULL, createdAt INTEGER NOT NULL)`,
+    ),
+    'CREATE TABLE places (fileId TEXT PRIMARY KEY, page INTEGER NOT NULL, pages INTEGER NOT NULL) WITHOUT ROWID',
+    'CREATE TABLE past_searches (words TEXT PRIMARY KEY, term TEXT NOT NULL, filters TEXT NOT NULL, kinds TEXT NOT NULL)',
+    'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    'CREATE TABLE cover_look (picture TEXT PRIMARY KEY, look TEXT NOT NULL) WITHOUT ROWID',
+  ],
+];
+
+function bringUpToDate(db: DB) {
+  const version = Number(db.executeSync('PRAGMA user_version').rows[0].user_version);
+  if (version >= LAYOUTS.length) return;
+  db.executeSync('BEGIN');
+  try {
+    for (const statement of LAYOUTS.slice(version).flat()) db.executeSync(statement);
+    db.executeSync(`PRAGMA user_version = ${LAYOUTS.length}`);
+    db.executeSync('COMMIT');
+  } catch (error) {
+    db.executeSync('ROLLBACK');
+    throw error;
+  }
+}
+
+let opened: DB | null = null;
+
+function database(): DB {
+  if (opened) return opened;
+  const db = open({ name: 'library.db' });
+  db.executeSync('PRAGMA journal_mode = WAL');
+  db.executeSync('PRAGMA synchronous = NORMAL');
+  bringUpToDate(db);
+  opened = db;
+  return db;
+}
+
+/* ---- Reading and writing ---- */
+
+export const placeholders = (count: number) => Array(count).fill('?').join(',');
+
+export function all<T>(sql: string, params: Scalar[] = []): T[] {
+  return database().executeSync(sql, params).rows as T[];
+}
+
+export function first<T>(sql: string, params: Scalar[] = []): T | null {
+  return all<T>(sql, params)[0] ?? null;
+}
+
+export function write(table: Table, sql: string, params: Scalar[] = []) {
+  database().executeSync(sql, params);
+  announce([table]);
+}
+
+/** Bulk writes run off the JS thread and announce themselves once, at the end. */
+export async function writeBatch(tables: readonly Table[], commands: SQLBatchTuple[]) {
+  if (commands.length === 0) return;
+  await database().executeBatch(commands);
+  announce(tables);
+}
+
+export function getValue<T>(key: string, fallback: T): T {
+  const kept = first<{ value: string }>('SELECT value FROM kv WHERE key = ?', [key]);
+  if (!kept) return fallback;
+  try {
+    return JSON.parse(kept.value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function setValue(key: string, value: unknown) {
+  write('kv', 'INSERT OR REPLACE INTO kv VALUES (?,?)', [key, JSON.stringify(value ?? null)]);
+}
+
+/* ---- Results that stay up to date ---- */
+
+/** How often each table has been written since the app started. */
+const writes = new Map<Table, number>();
+const watchers = new Set<{ tables: readonly Table[]; tell: () => void }>();
+
+function announce(tables: readonly Table[]) {
+  for (const table of tables) writes.set(table, (writes.get(table) ?? 0) + 1);
+  for (const { tables: watched, tell } of [...watchers]) if (watched.some(table => tables.includes(table))) tell();
+}
+
+/** Whether two results say the same. A list that nothing happened to needn't be drawn again. */
+function alike(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  if (a instanceof Map && b instanceof Map) {
+    return a.size === b.size && [...a].every(([key, value]) => b.has(key) && alike(value, b.get(key)));
+  }
+  const [one, other] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(one);
+  return keys.length === Object.keys(other).length && keys.every(key => alike(one[key], other[key]));
+}
+
+function liveResult<T>(tables: readonly Table[], read: () => T) {
+  const countWrites = () => tables.reduce((sum, table) => sum + (writes.get(table) ?? 0), 0);
+  let last: { result: T; at: number } | null = null;
+  return {
+    subscribe: (tell: () => void) => {
+      const watcher = { tables, tell };
+      watchers.add(watcher);
+      return () => {
+        watchers.delete(watcher);
+      };
+    },
+    current: (): T => {
+      const at = countWrites();
+      if (last?.at === at) return last.result;
+      const result = read();
+      last = { result: last && alike(last.result, result) ? last.result : result, at };
+      return last.result;
+    },
+  };
+}
+
+/** Runs a synchronous read and repeats it whenever one of its tables changes. */
+export function useLive<T>(tables: readonly Table[], read: () => T, deps: readonly unknown[]): T {
+  'use no memo';
+  // What `read` depends on is for the caller to say.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const live = useMemo(() => liveResult(tables, read), deps);
+  return useSyncExternalStore(live.subscribe, live.current);
+}
