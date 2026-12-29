@@ -1,0 +1,109 @@
+# Working on Samsara
+
+How to build the app, what it connects to, and how it's put together. If you only want to use it, the [front page](../README.md) is all you need.
+
+## Build it
+
+You need Node 22.13 or later, JDK 17, and Android SDK platform 37 with NDK 28.2.13676358.
+
+```bash
+npm install
+```
+
+```bash
+npm start
+```
+
+```bash
+npm run android
+```
+
+For a release APK that runs on current phones:
+
+```bash
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+A release is signed with the key named in `~/samsara-signing/signing.properties`, or in the file `SAMSARA_SIGNING` points at:
+
+```properties
+storeFile=release.p12
+storePassword=…
+keyAlias=…
+```
+
+Without that file it's signed with React Native's shared debug key, which is fine for trying it out. Android only updates an app with one signed by the same key, so keep a copy of yours somewhere safe, and out of the repository.
+
+Before you send a change:
+
+```bash
+npm test && npm run typecheck && npm run lint
+```
+
+## What it talks to
+
+| What                                                              | Where it comes from                               |
+| ----------------------------------------------------------------- | ------------------------------------------------- |
+| Books, search, covers                                             | archive.org                                       |
+| The rest of a subject, once you've scrolled past the chosen books | archive.org                                       |
+| What a book with no description is about                          | openlibrary.org, asked by the book's number there |
+| What people open most this week, for the home pages               | archive.org, once a day                           |
+| Accounts and sync                                                 | Your own Firebase project; off until you add one  |
+| Book summaries                                                    | OpenAI, with your own key; off until you add one  |
+
+The books of each subject are chosen by hand, as "title; author", in `scripts/home/genres.json`. `node scripts/home/genres.mjs` finds the scan and the LibriVox recording of each that most people open, and writes them to `src/data/genres.json`, which comes with the app. That's why a subject opens at once, and without a connection.
+
+The home pages draw on two lists:
+
+- **The app's own,** in `src/data/home.json`, so there's plenty to choose from at the first start and without a connection. To change it, edit `scripts/home/sections.json` and run `node scripts/home/build.mjs`, which looks up the titles at archive.org.
+- **archive.org's own,** which is what people there open most this week, in its order: its books, those of Project Gutenberg, and LibriVox's recordings. It's asked for once a day and kept on the phone: `POPULAR` in `src/data/query.ts` says which books count. Its books join the end of the page while you're on it, and go first from the next start on. If the archive can't be reached, the pages stay as they are. Anyone can add books to the archive, so what's popular there isn't always free of copyright.
+
+To turn on accounts, fill in `src/config.local.json`. Don't commit your keys.
+
+```json
+{
+  "firebase": { "apiKey": "…", "projectId": "…" },
+  "openAiKey": null
+}
+```
+
+The Firebase project needs email and anonymous sign-in switched on, and Firestore rules that let people reach only what's under their own `readers/{uid}`, and read `notices` and `summaries`.
+
+The app shows books in English and Hindi only. `withoutOtherLanguages` in `src/data/query.ts` is added to every question to the archive, and `looksForeign` drops what isn't marked but has a title in another script. To add a language, add it to `OURS` there.
+
+## How it's built
+
+React Native 0.89 with the new architecture, TypeScript, and Kotlin for the parts that have to be native.
+
+- `App.tsx`, `src/nav`: screens and links between them
+- `src/screens`, `src/ui`: what you see
+- `src/state`: player, downloads, account, preferences
+- `src/data`: archive.org, the database, the home pages' lists, reading EPUBs and plain text
+- `src/native`: the interfaces to the Kotlin in `android/app/src/main/java`, which holds the player service, the downloader and the page view
+
+### Reading
+
+- **EPUB:** the file is unpacked as it arrives, parsed in `src/data/epub.ts`, and drawn as the app's own text. It's kept, so it opens at once the next time.
+- **Which way an EPUB scrolls** is the reader's choice. Vertical is one long list. Horizontal turns pages: `src/ui/PageTurner.tsx` lays a chapter out where nobody sees it, `src/data/leaves.ts` divides it between lines, and only the page in front and its two neighbours are drawn. With a screen reader on it's always vertical.
+- **Scanned books:** the archive stores every page as a picture. `src/data/scans.ts` gets the list, and the Kotlin in `pdf/` fetches the pages around the one you're on: a small version first, as the archive takes many seconds over a large one, then the page at the size of the screen, and sharper parts of it when you zoom in. The archive keeps every book on two servers, and each is asked for half the pages. Up to 250 MB of pages are kept.
+- **Downloaded PDFs** use the same page view.
+- **Time left** is reckoned at about 230 words a minute, in `src/data/place.ts`.
+- **Papers** are in `src/theme/papers.ts`. Light line drawings turn into light ink on a dark page; photographs, paintings and dense engravings stay as they are.
+- **Lent-out books** open on archive.org, because only its own page can check that you've borrowed them.
+
+A book's page shows how it begins. For about a hundred well-known books the words are in `src/data/openings.json`, taken from Project Gutenberg's texts. For others they're looked for in the book itself, and shown only if the first chapter can be told apart from what comes before it.
+
+### Looks
+
+- `src/theme/colors.ts` turns a cover into the light behind a page, its panels and its buttons. The cover gives the hue and strength; how light or dark each part is stays fixed, so text stays readable on any cover. Dark yellow looks like mud, so it becomes chestnut. Green only counts if at least a quarter of the cover is green, and even then it's muted to nearly grey.
+- `src/theme/index.tsx` holds the type sizes. Use one of its kinds, and don't set sizes in a screen: that's how pages drift apart. Headings are in Bricolage Grotesque, all other text is in Figtree, and books open in Literata, which was made for reading on screens. All three come with the app, because phones that let people choose a typeface put it in place of Android's own. They're cut down to the weights and letters in use, and letters they don't have come from Android, so every script it supports works.
+- `src/ui/motion.tsx` has the animations, and `src/ui/flight.tsx` the cover that flies from a shelf to its own page. All of it runs on the native side, and holds still when the device is set to remove animations.
+- `src/ui/dock.ts` says how much of the page the floating bars cover. Lists leave that much room at their end.
+
+### Rules worth keeping
+
+- Text has a contrast of at least 4.5:1, and the edges of controls at least 3:1. `__tests__/contrast.test.ts` checks both themes with thousands of pairs of cover colours, and `__tests__/reading.test.ts` checks every paper.
+- Everything you can press responds across at least 48 × 48, if need be with `hitSlop`.
+- With a screen reader on, the bars stand above and below the page instead of floating over it, so that things are read in the order they're seen.
+- Colour never carries a meaning alone: a tick, a mark or words go with it.
+- Anything with a fixed height multiplies its text's share by `fontScale` from `useLayout()`. Check new screens with the device's text size at 200%.

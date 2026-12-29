@@ -1,0 +1,39 @@
+<p align="center"><img src="docs/icon.svg" width="96" alt=""></p>
+<h1 align="center">Samsara</h1>
+<p align="center">A world of free books and audiobooks, in one calm app for Android.</p>
+<p align="center"><a href="../../releases/latest"><b>Download the app</b></a></p>
+
+![The Read page, a book's page, an open book, the Listen page and the player](docs/screens.png)
+
+Samsara opens up the English and Hindi books of the [Internet Archive](https://archive.org), a free library of books and recordings, with Project Gutenberg's books and LibriVox's audiobooks among them. Pick something, and start reading or listening straight away. There are no ads, no tracking, and nothing to sign up for.
+
+## What you can do
+
+- **Read** novels, comics and old illustrated books. Choose the size, the typeface and the colour of the paper, scroll down or turn pages sideways, and see how long is left in the chapter.
+- **Listen** to audiobooks while you do something else. Set the speed or a sleep timer, and every book remembers where you stopped.
+- **Find something new.** See what people are reading this week, browse handpicked books of 24 kinds, search by title, author or subject, or pick an audiobook by how much time you have.
+- **Keep your books close.** What you've started, loved or downloaded is waiting on the first page.
+- **Go offline.** Download a book or a whole audiobook and take it with you.
+
+The app takes its colours from the cover in front of you, so it looks a little different with every book.
+
+## Get it on your phone
+
+You need a 64-bit phone with Android 7 or later, which most are. If yours can't run it, Android says so when you open the file.
+
+1. On your phone, open the [latest release](../../releases/latest) and download the file ending in `.apk`.
+2. Open it. If Android asks, allow your browser to install apps.
+
+Samsara is new, so expect a rough edge or two. If something goes wrong, [tell us about it](../../issues).
+
+## Good to know
+
+- The books come from the Internet Archive, and Samsara isn't run by it or connected to it. Anyone can add books there, so please mind the copyright rules of your country.
+- Some newer books can only be borrowed. Those open on archive.org, where you need a free account.
+- Old books that were scanned can also be read as text. A computer read them, so there are mistakes in it.
+
+## For developers
+
+Samsara is made with React Native and Kotlin. [Working on Samsara](docs/developing.md) says how to build it, what it connects to and how it's put together.
+
+[MIT licence](LICENSE). The typefaces are Bricolage Grotesque, Figtree and Literata, under the [SIL Open Font License](android/app/src/main/assets/fonts/OFL.txt).
