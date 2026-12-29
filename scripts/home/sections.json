@@ -158,7 +158,7 @@
       "italiancookbooka00gentiala", "cu31924001758576"
   ] },
   { "id": "hindi-classics", "type": "books", "label": "Hindi classics", "shuffle": true, "ids": [
-      "premchand-godan", "dosakhiyan_2512_librivox", "shri-ramcharitmanas-gita-press-hindi", "premchand-gaban",
+      "GodanByPremchand", "dosakhiyan_2512_librivox", "shri-ramcharitmanas-gita-press-hindi", "premchand-gaban",
       "panchatantra_2604_librivox", "in.ernet.dli.2015.347136", "premchand-nirmala", "StoriesByPremchand",
       "jaishankar-prasad-kavya-sangrah", "in.ernet.dli.2015.442421", "Bijak.Kabir.Saheb.with.Hindi.Tika",
       "premchandrangbhoomihindi", "in.ernet.dli.2015.539128", "premchand-manasarovar-1",
