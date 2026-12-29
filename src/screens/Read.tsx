@@ -127,7 +127,7 @@ function Front({ items }: { items: Item[] }) {
       {items.length > 0 ? (
         <Deck items={items} x={x} onFront={show} />
       ) : (
-        <Skeleton style={{ width: step, height: step * 1.46, marginLeft: space.l, marginBottom: 118 }} />
+        <Skeleton style={{ width: step, height: step * 1.46, alignSelf: 'center', marginTop: 6, marginBottom: 122 }} />
       )}
     </View>
   );

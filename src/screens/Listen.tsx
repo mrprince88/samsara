@@ -134,7 +134,7 @@ function Front({ picks }: { picks: Item[] }) {
         {items.length > 0 ? (
           <Wheel items={items} x={x} onFront={setAt} />
         ) : (
-          <Skeleton style={{ width: step, height: step, alignSelf: 'center', marginTop: 8, marginBottom: 112 }} />
+          <Skeleton style={{ width: step, height: step, alignSelf: 'center', marginTop: 8, marginBottom: 110 }} />
         )}
         {item ? (
           <View style={styles.play}>

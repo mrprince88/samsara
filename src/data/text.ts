@@ -140,6 +140,16 @@ export const nameOfFile = ({ title, itemTitle, itemId }: { title: string; itemTi
 export const partTitle = (title: string, bookTitle: string) =>
   fileTitle(title, bookTitle).replace(/^\d{1,3}\s*[-–.:]\s*(?=\p{L})/u, '');
 
+/** As much as goes on two lines. */
+const TWO_LINES = 40;
+
+/** A long title without what comes after its name: a subtitle, a volume, an edition. */
+export function shortTitle(title: string): string {
+  if (title.length <= TWO_LINES) return title;
+  const [name] = title.split(/\s*(?:[:;([]|,(?= )|\s[-–—]\s)/u, 1);
+  return name.length >= 8 ? name : title;
+}
+
 /** What two editions of one book have in common: "The Time Machine: a novel" is "timemachine". */
 export const plainTitle = (title: string) =>
   title

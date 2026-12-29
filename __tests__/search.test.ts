@@ -1,5 +1,5 @@
 import { byBook, clearPastSearches, forgetSearch, pastSearches, rememberSearch } from '../src/data/library';
-import { plainTitle } from '../src/data/text';
+import { plainTitle, shortTitle } from '../src/data/text';
 import { LOOKUP_FIELDS, type Item } from '../src/data/types';
 import { clearSearch, runSearch, turnSearch, useSearch } from '../src/state/search';
 
@@ -108,4 +108,19 @@ test('titles are told apart by what matters', () => {
   expect(plainTitle('Emma (Version 3)')).toBe('emma');
   expect(plainTitle('Persuasion')).not.toBe(plainTitle('Emma'));
   expect(byBook([item('a', 'Emma'), item('b', 'Emma', 'Someone Else')])).toHaveLength(2);
+});
+
+test('a long title is cut down to its name where there is little room', () => {
+  expect(shortTitle('The Boy Mechanic: Volume 1: 700 Things for Boys to Do')).toBe('The Boy Mechanic');
+  expect(shortTitle('The Wonder Clock; Or, Four & Twenty Marvellous Tales, Being One')).toBe('The Wonder Clock');
+  expect(shortTitle('A History of Architecture in All Countries, Volumes 1 and 2')).toBe(
+    'A History of Architecture in All Countries',
+  );
+  expect(shortTitle('The Native Races [of the Pacific States], Volume 4')).toBe('The Native Races');
+  // One that fits stays whole, and so does one whose name would say too little.
+  expect(shortTitle('The Leavenworth Case: A Detective Story')).toBe('The Leavenworth Case: A Detective Story');
+  expect(shortTitle('Calculus: Early Transcendentals, Ninth Edition')).toBe('Calculus');
+  expect(shortTitle('She: A History of Adventure in the Heart of Africa')).toBe(
+    'She: A History of Adventure in the Heart of Africa',
+  );
 });

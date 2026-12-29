@@ -3,11 +3,11 @@ import { Animated, Pressable, StyleSheet, View, type ScrollViewInstance, type Vi
 import { formatLength } from '../data/text';
 import type { Item } from '../data/types';
 import { radius, space, useColors, useLayout } from '../theme';
-import { Txt } from './base';
 import { bookLabel } from './book';
 import { Cover } from './Cover';
 import { usePane } from './dock';
 import { openBook } from './flight';
+import { FrontWords } from './FrontWords';
 import { useFront } from './Lights';
 
 export const wheelStep = (width: number) => Math.round(Math.min(width * 0.515, 260));
@@ -28,7 +28,7 @@ export function Wheel({
   x: Animated.Value;
   onFront: (index: number) => void;
 }) {
-  const { width, fontScale } = useLayout();
+  const { width } = useLayout();
   const colors = useColors();
   const side = wheelStep(width);
   const hub = side * 2.35;
@@ -135,34 +135,15 @@ export function Wheel({
           ))}
         </Animated.ScrollView>
       </View>
-      <View
-        importantForAccessibility="no-hide-descendants"
-        pointerEvents="none"
-        style={{ height: 74 * Math.max(1, fontScale) }}
-      >
-        {items.map((item, i) => (
-          <Animated.View
-            key={item.itemId}
-            style={[
-              styles.names,
-              {
-                opacity: x.interpolate({
-                  inputRange: [(i - 0.5) * side, i * side, (i + 0.5) * side],
-                  outputRange: [0, 1, 0],
-                  extrapolate: 'clamp',
-                }),
-              },
-            ]}
-          >
-            <Txt kind="display" adjustsFontSizeToFit minimumFontScale={0.62} numberOfLines={1} style={styles.title}>
-              {item.title}
-            </Txt>
-            <Txt kind="label" tone="muted" numberOfLines={1}>
-              {[item.creator, item.seconds ? formatLength(item.seconds) : null].filter(Boolean).join('  ·  ')}
-            </Txt>
-          </Animated.View>
-        ))}
-      </View>
+      <FrontWords
+        items={items}
+        lines={2}
+        note={item => [item.creator, item.seconds ? formatLength(item.seconds) : null].filter(Boolean).join('  ·  ')}
+        step={side}
+        style={styles.words}
+        title={styles.title}
+        x={x}
+      />
     </View>
   );
 }
@@ -173,6 +154,6 @@ const styles = StyleSheet.create({
   rim: { position: 'absolute', borderWidth: 1.5 },
   spoke: { position: 'absolute', top: 8 },
   // The play button stands to the right of the words.
-  names: { position: 'absolute', left: space.l, right: 108, top: 0, gap: 4 },
-  title: { fontSize: 28, lineHeight: 35 },
+  words: { marginLeft: space.l, marginRight: 108 },
+  title: { fontSize: 23, lineHeight: 28 },
 });
