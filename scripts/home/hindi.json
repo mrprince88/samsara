@@ -1,0 +1,71 @@
+[
+  { "id": "hindi-premchand", "title": "Premchand", "cover": "5 moon", "note": "Stories and novels", "hindi": "प्रेमचंद", "kind": "Writers", "line": "Stories and novels, read aloud",
+    "about": "The best-loved storyteller in Hindi, who wrote about farmers, clerks and children with the same care. He lived from 1880 to 1936.",
+    "groups": [
+      { "name": "Stories", "from": ["mansarovar-premchand", "munshi-premchand_202404"], "skip": ["Roothi Rani"], "items": [
+        ["BadeGharKiBeti", "बड़े घर की बेटी", "Bade Ghar Ki Beti"], ["PCShikariRajkumarMG", "शिकारी राजकुमार", "Shikari Rajkumar"],
+        ["BoodhiKaki", "बूढ़ी काकी", "Boodhi Kaki"], ["MantraByPremchand", "मंत्र", "Mantra"], ["PutraPremByPremchand", "पुत्र-प्रेम", "Putra Prem"],
+        ["MandirAurMasjid", "मंदिर और मस्जिद", "Mandir Aur Masjid"], ["PremchandStreeAurPurush", "स्त्री और पुरुष", "Stri Aur Purush"],
+        ["AnaathLadkiByMunshiPremchand", "अनाथ लड़की", "Anaath Ladki"], ["SawaSerGehun", "सवा सेर गेहूँ", "Sawa Ser Gehun"],
+        ["PrernaByPremchand", "प्रेरणा", "Prerna"], ["Sabhyata", "सभ्यता", "Sabhyata"], ["Nirvasan", "निर्वासन", "Nirvasan"],
+        ["ShadiKiVajahByPremchand", "शादी की वजह", "Shadi Ki Vajah"], ["DoosriShadiByPremchand", "दूसरी शादी", "Doosri Shadi"],
+        ["Bohni", "बोहनी", "Bohni"], ["ApniKarniByPremchand", "अपनी करनी", "Apni Karni"], ["AndherByMunshiPremchand", "अंधेर", "Andher"],
+        ["IsteefaByPremchand", "इस्तीफ़ा", "Isteefa"], ["DurgaKaMandir", "दुर्गा का मंदिर", "Durga Ka Mandir"], ["PatniSePati", "पत्नी से पति", "Patni Se Pati"],
+        ["AkhiriTohfaByPremchand", "आख़िरी तोहफ़ा", "Akhiri Tohfa"], ["AtmaramByPremchand", "आत्माराम", "Atmaram"], ["KaushalByPremchand", "कौशल", "Kaushal"],
+        ["Samasya", "समस्या", "Samasya"], ["NekiByPremchand", "नेकी", "Neki"], ["BankaZamindar", "बाँका ज़मींदार", "Banka Zamindar"],
+        ["AtmaSangeet", "आत्म-संगीत", "Atma Sangeet"], ["UddhaarByPremchand", "उद्धार", "Uddhaar"], ["ParvatYatraByPremchand", "पर्वत-यात्रा", "Parvat Yatra"],
+        ["Shankhnad", "शंखनाद", "Shankhnad"], ["VairagyaByPremchand", "वैराग्य", "Vairagya"], ["QatilByPremchand", "क़ातिल", "Qatil"],
+        ["VijayByPremchand", "विजय", "Vijay"], ["NasihatonKaDaftar", "नसीहतों का दफ़्तर", "Nasihaton Ka Daftar"],
+        ["PremchandAgni.SamadhiMG", "अग्नि-समाधि", "Agni Samadhi"], ["PremchandKhun.Safed", "ख़ून सफ़ेद", "Khoon Safed"], ["PremchandSaut", "सौत", "Saut"],
+        ["prem-ki-holi-premchand", "प्रेम की होली", "Prem Ki Holi"]
+      ] },
+      { "name": "Novels", "items": [], "from": ["dosakhiyan_2512_librivox"], "called": ["दो सखियाँ", "Do Sakhiyan"], "also": [["munshi-premchand_202404", "Roothi Rani", "रूठी रानी", "Roothi Rani, the whole novel"]] },
+      { "name": "From Tolstoy", "from": ["tolstoy-by-premchand"], "items": [] }
+    ],
+    "names": { "Bachha": "बच्चा" },
+    "latin": { "एक आदमी को कितनी भूमि चाहिए": "Ek Aadmi Ko Kitni Bhoomi Chahiye", "एक चिंगारी घर को जला देती है": "Ek Chingari Ghar Ko Jala Deti Hai", "ध्रुव निवासी रीछ का शिकार": "Dhruv Nivasi Reechh Ka Shikar", "मनुष्य का जीवन आधार क्या है": "Manushya Ka Jeevan Aadhaar Kya Hai", "राजा दृगपाल और चंद्रदेव": "Raja Drigpal Aur Chandradev" } },
+  { "id": "hindi-manto", "title": "Saadat Hasan Manto", "cover": "8 arch", "note": "15 hours of stories", "hindi": "मंटो", "kind": "Writers", "line": "Short stories that spare nobody",
+    "about": "Manto wrote about the people others looked away from, and about the Partition as he had seen it. He lived from 1912 to 1955.",
+    "groups": [
+      { "name": "Stories", "from": ["manto_202310"], "items": [["toba-tek-singh-manto", "टोबा टेक सिंह", "Toba Tek Singh"], ["KahaniKhudaKiKasamManto", "ख़ुदा की क़सम", "Khuda Ki Kasam"]] }
+    ] },
+  { "id": "Kamayani", "title": "Kamayani", "cover": "7 waves", "note": "An epic, on the radio", "hindi": "कामायनी", "kind": "Plays and poems", "line": "Jaishankar Prasad's epic, as a radio play",
+    "about": "After the great flood, Manu begins again. Prasad's long poem about thought, faith and desire, played by a full cast.",
+    "groups": [{ "name": "Episodes", "from": ["Kamayani"], "items": [], "called": ["कामायनी", "Episode"] }] },
+  { "id": "hindi-kahaniyan", "title": "Great Hindi stories", "cover": "0 sun", "note": "From seven writers", "hindi": "कहानियाँ", "kind": "Stories", "line": "One or two from each great writer",
+    "about": "Guleri, Prasad, Mahadevi Verma, Renu, Mannu Bhandari and Tagore, a story at a time.",
+    "groups": [
+      { "name": "Stories", "items": [
+        ["ChandradharSharmaGuleriJiKiKahaniUsneKahaTha", "उसने कहा था", "Usne Kaha Tha, by Guleri"], ["PuraskarByPrasad", "पुरस्कार", "Puraskar, by Jaishankar Prasad"],
+        ["Mamta_858", "ममता", "Mamta, by Jaishankar Prasad"], ["KalaPrasad", "कला", "Kala, by Jaishankar Prasad"], ["Gheesa", "घीसा", "Gheesa, by Mahadevi Verma"],
+        ["MahadeviVermaKahaniGillu", "गिल्लू", "Gillu, by Mahadevi Verma"], ["MahadeviVermaKiKahaniBinda", "बिंदा", "Binda, by Mahadevi Verma"],
+        ["PanchlightByPhnishwarNathRenu", "पंचलाइट", "Panchlight, by Renu"], ["AkeliSiByMannuBhandari", "अकेली", "Akeli, by Mannu Bhandari"],
+        ["KABULIWALA_201501", "काबुलीवाला", "Kabuliwala, by Tagore"], ["TagoreBhikharinAC", "भिखारिन", "Bhikharin, by Tagore"],
+        ["mainastikkyuhunbhagatsingh", "मैं नास्तिक क्यों हूँ", "Why I Am an Atheist, by Bhagat Singh"]
+      ] }
+    ] },
+  { "id": "hindi-krishan-chander", "title": "Krishan Chander", "cover": "2 hills", "note": "Short stories", "hindi": "कृश्न चंदर", "kind": "Writers", "line": "Short stories, and a donkey's life",
+    "about": "Warm, funny and angry by turns. Among them is the life story of a donkey who can read. He lived from 1914 to 1977.",
+    "groups": [{ "name": "Stories", "from": ["krishan_chander"], "items": [] }],
+    "names": { "Aadhe Ghante Ka Khuda": "आधे घंटे का ख़ुदा", "Ajnabi Aankhein": "अजनबी आँखें", "Aurton Ka Itr": "औरतों का इत्र", "Geet Aur Patthar": "गीत और पत्थर", "Kachra Baba": "कचरा बाबा", "Kunwaari": "कुँवारी", "Lakhpati Banne Ka Nuskha": "लखपति बनने का नुस्ख़ा", "Mirza Kuppi": "मिर्ज़ा कुप्पी", "Paalna": "पालना", "Phansi ke Saaye Mein": "फाँसी के साये में", "Phool Ki Tanhaai": "फूल की तन्हाई", "Poonch Ki Cleopatra": "पुंछ की क्लियोपेट्रा", "Rubber Ki Aurat": "रबर की औरत", "Sau Rupay": "सौ रुपये", "Shahzada": "शहज़ादा", "Toote Hue Taare": "टूटे हुए तारे", "Uljhi Ladki Kaale Baal": "उलझी लड़की काले बाल" } },
+  { "id": "harishankar-parsai", "title": "Harishankar Parsai", "cover": "6 steps", "note": "Satire", "hindi": "परसाई", "kind": "Writers", "line": "Satire, ten minutes at a time",
+    "about": "Officials, saints and neighbours, none of them safe from him. He lived from 1924 to 1995.",
+    "groups": [{ "name": "Pieces", "from": ["harishankar-parsai"], "items": [] }],
+    "names": { "Chooha Aur Main": "चूहा और मैं", "Dharmkshetre Kurukshetre": "धर्मक्षेत्रे कुरुक्षेत्रे", "Itihaas Ka Sabse Bada Jua": "इतिहास का सबसे बड़ा जुआ", "Prem Ki Biradri": "प्रेम की बिरादरी", "Sudama Ke Chawal": "सुदामा के चावल" } },
+  { "id": "hindi-natak", "title": "Radio plays", "cover": "4 bars", "note": "Half an hour each", "hindi": "रेडियो नाटक", "kind": "Plays and poems", "line": "Half an hour each, with a full cast",
+    "about": "Muktibodh's great poem, Bankim Chandra's novel and a story of an old courtyard, as plays for the radio.",
+    "groups": [{ "name": "Plays", "from": ["anandmath_202408"], "called": ["आनंदमठ", "Anandmath"], "items": [["andhere-mein-radio-play", "अंधेरे में", "Andhere Mein"], ["udaas-chabutra", "उदास चबूतरा", "Udaas Chabutara"]] }] },
+  { "id": "hindi-vivekananda", "title": "Swami Vivekananda", "cover": "9 rings", "note": "Talks and writings", "hindi": "विवेकानंद", "kind": "Wisdom", "line": "Talks and writings, a few minutes each",
+    "about": "What he had to say to the young, about character, and about the discipline of the mind.",
+    "groups": [
+      { "name": "To the young", "from": ["YuvakoKePratiSwamiVivekananda_201903"], "called": ["युवकों के प्रति", "Yuvakon Ke Prati"], "items": [] },
+      { "name": "Character", "from": ["VyaktitvaKaVikas"], "called": ["व्यक्तित्व का विकास", "Vyaktitva Ka Vikas"], "items": [] },
+      { "name": "Raja Yoga", "items": [["rajyog-hindi-audiobook-part-1-swami-vivekananda", "राजयोग", "Raj Yog, introduction"]] }
+    ] },
+  { "id": "akashvani_ramcharitmanas_gaayan", "title": "Ramcharitmanas", "cover": "1 sun", "note": "Sung, 69 hours of it", "hindi": "रामचरितमानस", "kind": "Wisdom", "line": "Sung on All India Radio",
+    "about": "The whole of Tulsidas's poem about Rama, sung in parts of ten minutes, as many people have heard it every morning.",
+    "groups": [{ "name": "", "from": ["akashvani_ramcharitmanas_gaayan"], "items": [], "byTitle": true }] },
+  { "id": "YatharthGeetaHindiAudio", "title": "Yatharth Geeta", "cover": "3 arch", "note": "The Gita, explained", "hindi": "यथार्थ गीता", "kind": "Wisdom", "line": "The Bhagavad Gita, explained chapter by chapter",
+    "about": "Swami Adgadanand explains the Gita, a chapter at a time.",
+    "groups": [{ "name": "Chapters", "from": ["YatharthGeetaHindiAudio"], "items": [], "titles": ["प्राक्कथन", "अध्याय १", "अध्याय २", "अध्याय ३", "अध्याय ४", "अध्याय ५", "अध्याय ६", "अध्याय ७", "अध्याय ८", "अध्याय ९", "अध्याय १०", "अध्याय ११", "अध्याय १२", "अध्याय १३", "अध्याय १४", "अध्याय १५", "अध्याय १६", "अध्याय १७", "अध्याय १८", "उपशम"] }] }
+]
