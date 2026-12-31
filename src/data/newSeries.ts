@@ -5,6 +5,7 @@ import { isKnownManga } from './knownManga';
 import { itemsById, refreshDetail, storeItems } from './library';
 import { comics, isOwnComic } from './ours';
 import { newSeriesQuery } from './query';
+import { sideBySide } from './sideBySide';
 import type { Item, ItemRecord } from './types';
 
 /**
@@ -54,15 +55,14 @@ export async function fetchNewSeries(): Promise<string[]> {
   return found.map(({ itemId }) => itemId).filter(id => seen[id]?.issues >= FEWEST);
 }
 
-async function openEach(items: readonly ItemRecord[]) {
-  for (const { itemId, language } of items) {
+const openEach = (items: readonly ItemRecord[]) =>
+  sideBySide(items, 4, async ({ itemId, language }) => {
     // One that gets no answer is opened next time.
     const detail = await refreshDetail(itemId).catch(() => null);
-    if (!detail) continue;
+    if (!detail) return;
     const found = { issues: detail.issues ?? 0, part: detail.part, hindi: /^hi/i.test(language ?? '') };
     setValue(KEPT, { ...opened(), [itemId]: found });
-  }
-}
+  });
 
 /** Those among these ids that aren't the app's own, as they stand on the shelf. */
 export function newSeriesAmong(ids: readonly string[]): Item[] {

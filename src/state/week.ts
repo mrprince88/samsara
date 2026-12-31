@@ -5,6 +5,7 @@ import { getValue, setValue } from '../data/db';
 import { episodesOf } from '../data/episodes';
 import { fetchPopular, itemsById, oncePerTitle } from '../data/library';
 import { fetchNewSeries, newSeriesAmong } from '../data/newSeries';
+import { sideBySide } from '../data/sideBySide';
 import { ownComics, ownHindiBooks, ownManga, showsIn, type Collection } from '../data/ours';
 import { WEEKLY } from '../data/query';
 import { turned } from '../data/homepage';
@@ -117,11 +118,11 @@ async function fetchCovers(shelf: Collection, week: Week) {
   const { hideAdult } = usePrefs.getState();
   const { turn } = useTurn.getState();
   const items = [turn, turn + 1].flatMap(each => itemsOn(shelf, week, hideAdult, each).slice(0, IN_SIGHT));
-  for (const { coverArt } of items) {
-    if (isDrawn(coverArt)) continue;
+  await sideBySide(items, 3, async ({ coverArt }) => {
+    if (isDrawn(coverArt)) return;
     await Image.prefetch(coverArt).catch(() => {});
     await lookAt(coverArt);
-  }
+  });
 }
 
 /** The turn whose covers were seen to since the app started. */
