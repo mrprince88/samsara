@@ -16,6 +16,7 @@ import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import androidx.palette.graphics.Palette
 import com.facebook.datasource.DataSources
@@ -25,6 +26,8 @@ import com.facebook.imagepipeline.request.ImageRequestBuilder
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReadableArray
+import com.facebook.react.bridge.UiThreadUtil
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -178,6 +181,14 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     val isBare = colourless / all >= 0.93f && (white / all >= 0.8f || flat >= 0.85f)
     val isText = h > w * 1.2f && colourless / all >= 0.97f && white / all >= 0.6f
     return isWave || isBare || isText
+  }
+
+  override fun openInBrowser(url: String, color: String, dark: Boolean): Boolean =
+    openInBrowser(context.currentActivity ?: context, url.toUri(), color.toColorInt(), dark)
+
+  override fun quietPage(view: Double, hosts: ReadableArray, promise: Promise) {
+    val quiet = (0 until hosts.size()).mapNotNull(hosts::getString).toSet()
+    UiThreadUtil.runOnUiThread { keepQuiet(context, view.toInt(), quiet) { promise.resolve(it) } }
   }
 
   override fun readAhead(url: String, width: Double, small: Boolean) =

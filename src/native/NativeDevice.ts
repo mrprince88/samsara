@@ -24,6 +24,16 @@ export interface Spec extends TurboModule {
   readAsset(path: string): string;
   /** Fetches a scanned page before it's asked for, whole or in few dots. `width` is that of the scan. */
   readAhead(url: string, width: number, small: boolean): void;
+  /**
+   * Opens a website over the app, in the browser chosen on the phone and with that browser's own settings. `color` is
+   * for its bar. False if there's no browser.
+   */
+  openInBrowser(url: string, color: string, dark: boolean): boolean;
+  /**
+   * Keeps the page in a web view from asking these hosts for anything, or from none if the list is empty. Resolves to
+   * false where the phone can't do that, before Android 8.
+   */
+  quietPage(view: number, hosts: ReadonlyArray<string>): Promise<boolean>;
   /** What a page of a PDF says, as JSON: { pages, text }. `text` is null before Android 15. Pages count from 1. */
   pdfText(uri: string, page: number): Promise<string>;
 }

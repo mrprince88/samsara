@@ -1,0 +1,107 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { findNodeHandle, StyleSheet, View, type ViewInstance } from 'react-native';
+import { WebView } from 'react-native-webview';
+import { AD_HOSTS, messageOf, readPage, startPage } from '../data/page';
+import { Device } from '../native';
+
+/** What became of an article's page. */
+export type Outcome =
+  | { type: 'text'; html: string; author: string }
+  /** The text is what everyone gets. */
+  | { type: 'settled' }
+  /** Its website has to show it. */
+  | { type: 'website' }
+  | { type: 'failed' };
+
+/** Longer than this nobody waits, and the website can still be opened. */
+const PATIENCE = 20_000;
+
+/**
+ * Opens the page of an article out of sight and asks it for its text. It has to have the size of a screen, as what a
+ * website shows depends on it.
+ */
+export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outcome: Outcome) => void }) {
+  const box = useRef<ViewInstance>(null);
+  const web = useRef<WebView>(null);
+  const tell = useRef(onOutcome);
+  const met = useRef(false);
+  const asked = useRef(false);
+  const answered = useRef(false);
+  // The page only starts to load once it's known whom not to ask for anything.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    tell.current = onOutcome;
+  });
+  useEffect(() => {
+    let current = true;
+    const view = findNodeHandle(box.current);
+    const start = () => current && setReady(true);
+    if (!view) start();
+    else Device.quietPage(view, AD_HOSTS).then(start, start);
+    const timer = setTimeout(() => {
+      if (!answered.current) tell.current({ type: 'website' });
+    }, PATIENCE);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, []);
+  const answer = (outcome: Outcome) => {
+    answered.current = true;
+    tell.current(outcome);
+  };
+  return (
+    <View
+      ref={box}
+      accessibilityElementsHidden
+      collapsable={false}
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={styles.unseen}
+    >
+      <WebView
+        ref={web}
+        allowsFullscreenVideo={false}
+        domStorageEnabled
+        injectedJavaScript={startPage}
+        mediaPlaybackRequiresUserAction
+        onError={() => answer({ type: 'failed' })}
+        // What's given to a page as it starts can still end up in the empty one before it. The page takes this only once.
+        onLoadProgress={() => {
+          if (!met.current) web.current?.injectJavaScript(startPage);
+        }}
+        onMessage={({ nativeEvent }) => {
+          const message = messageOf(nativeEvent.data);
+          switch (message?.type) {
+            case 'ready':
+              met.current = true;
+              // A page that sends its visitors on to another says this twice.
+              if (!asked.current) web.current?.injectJavaScript(readPage);
+              break;
+            case 'text':
+              asked.current = true;
+              answer({ type: 'text', html: message.html, author: message.author });
+              break;
+            case 'settled':
+              answer({ type: 'settled' });
+              break;
+            case 'notice':
+            case 'nothing':
+              answer({ type: 'website' });
+          }
+        }}
+        onRenderProcessGone={() => answer({ type: 'website' })}
+        setSupportMultipleWindows={false}
+        source={ready ? { uri: link } : undefined}
+        style={styles.web}
+        testID="page_reader"
+        thirdPartyCookiesEnabled={false}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  unseen: { ...StyleSheet.absoluteFill, opacity: 0 },
+  web: { flex: 1 },
+});
