@@ -92,9 +92,22 @@ export async function justAdded(query: string): Promise<ItemRecord[]> {
 
 /** Which of these items people open most this week. */
 export async function orderOfWeek(ids: readonly string[]): Promise<string[]> {
-  const { docs } = await answer(theseQuery(ids), ['identifier'], undefined, 'week desc', ids.length);
-  return docs.map(doc => String(doc.identifier));
+  const groups = Array.from({ length: Math.ceil(ids.length / AT_ONCE) }, (_, i) =>
+    ids.slice(i * AT_ONCE, (i + 1) * AT_ONCE),
+  );
+  const fields = ['identifier', 'week', 'downloads'];
+  const answers = await Promise.all(
+    groups.map(group => answer(theseQuery(group), fields, undefined, 'week desc', group.length)),
+  );
+  const times = (doc: Record<string, unknown>, field: string) => Number(doc[field]) || 0;
+  return answers
+    .flatMap(({ docs }) => docs)
+    .sort((a, b) => times(b, 'week') - times(a, 'week') || times(b, 'downloads') - times(a, 'downloads'))
+    .map(doc => String(doc.identifier));
 }
+
+/** The archive refuses a question with more names in it than some fifty. */
+const AT_ONCE = 30;
 
 export const search = async (query: string, signal?: AbortSignal): Promise<ItemRecord[]> =>
   (await searchPage(query, signal)).items;
