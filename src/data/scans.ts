@@ -66,6 +66,8 @@ export function shareOut(scans: Scans, home: ItemDetail['home']): Scans {
   return { ...scans, pages };
 }
 
+/** The page list of a long book takes a tenth of a megabyte or more, so only those of the last few are kept. */
+const AT_HAND = 6;
 const known = new Map<string, Promise<Scans>>();
 
 /** The archive keeps every book twice, on servers that differ in one digit, and answers with either. */
@@ -134,6 +136,7 @@ export function loadScans(detail: ItemDetail): Promise<Scans> {
           return shareOut(scans, detail.home);
         });
   known.set(where, asked);
+  if (known.size > AT_HAND) known.delete(known.keys().next().value!);
   // A failure is forgotten, so trying again asks again.
   asked.catch(() => known.delete(where));
   return asked;
