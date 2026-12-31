@@ -48,6 +48,8 @@ npm test && npm run typecheck && npm run lint
 | The rest of a subject, once you've scrolled past the chosen books | archive.org                                       |
 | What a book with no description is about                          | openlibrary.org, asked by the book's number there |
 | What people open most, for the home pages                         | archive.org, every two days                       |
+| The list of articles                                              | `articlesApi` in `src/config.ts`, once a day      |
+| The text and pictures of an article                               | Its publisher's website                           |
 | Accounts and sync                                                 | Your own Firebase project; off until you add one  |
 | Book summaries                                                    | OpenAI, with your own key; off until you add one  |
 
@@ -102,6 +104,14 @@ React Native 0.89 with the new architecture, TypeScript, and Kotlin for the part
 - **Lent-out books** open on archive.org, because only its own page can check that you've borrowed them.
 
 A book's page shows how it begins. For about a hundred well-known books the words are in `src/data/openings.json`, taken from Project Gutenberg's texts. For others they're looked for in the book itself, and shown only if the first chapter can be told apart from what comes before it.
+
+### Articles
+
+- **The list** has a title, a line or two, a link and a picture for each article, and no text. `src/state/articles.ts` gets it once a day, and at four in the morning chooses eight that haven't been shown before, on as many subjects as it can. To use another list, set `articlesApi` in `src/config.local.json`.
+- **The text** comes from the publisher's own page. `src/ui/PageReader.tsx` opens it out of sight, `scripts/page/page.js` runs inside it and hands over what it shows, and the app draws that as its own text. The page isn't asked for ads or trackers (`AD_HOSTS` in `src/data/page.ts`). After a change to the script, `npm run page` writes it to `src/data/pageScripts.json`.
+- **The reader only shows what the website shows everyone.** When a page asks its reader to subscribe or sign in, or cuts its text short, the article opens in the browser instead. The page is watched for nine more seconds after its text has arrived, as such notices can come late, and only then is the text kept on the phone. `AD_HOSTS` must never have a service in it that websites use for signing in or subscribing.
+- **Websites** open over the app in the browser chosen on the phone, with that browser's own settings (`device/Browser.kt`).
+- **Pictures** are asked for in the size they're shown in, as some publishers' originals are 30 MB. An article without one has the drawing of its subject, which `scripts/subjects.py` makes.
 
 ### Looks
 

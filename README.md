@@ -15,6 +15,7 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 - **Keep your books close.** What you've started, loved or downloaded is waiting on the first page.
 - **Tune in to old radio.** 45 shows from the 1930s to the 1960s, from Gunsmoke to X Minus One, with nearly 10,000 episodes sorted by year.
 - **Read and listen in Hindi.** Premchand, Manto, Tagore and many more, and you can search in Hindi or English letters.
+- **Read an article a day, or eight.** Every morning there are eight to choose from, on subjects from philosophy to politics, by Aeon, The New Yorker, Nautilus and others. They open as clean pages, and those that only their website shows open in your browser.
 - **Go offline.** Download a book or a whole audiobook and take it with you.
 
 The app takes its colours from the cover in front of you, so it looks a little different with every book.
@@ -32,10 +33,11 @@ Samsara is new, so expect a rough edge or two. If something goes wrong, [tell us
 
 - The books come from the Internet Archive, and Samsara isn't run by it or connected to it. Anyone can add books there, so please mind the copyright rules of your country.
 - Some newer books can only be borrowed. Those open on archive.org, where you need a free account.
+- The articles belong to their publishers, and the app gets each one from its publisher's own website. If the website asks its readers to subscribe or sign in, the article opens there, in your browser.
 - Old books that were scanned can also be read as text. A computer read them, so there are mistakes in it.
 
 ## For developers
 
 Samsara is made with React Native and Kotlin. [Working on Samsara](docs/developing.md) says how to build it, what it connects to and how it's put together.
 
-[MIT licence](LICENSE). The typefaces are Bricolage Grotesque, Figtree and Literata, under the [SIL Open Font License](android/app/src/main/assets/fonts/OFL.txt).
+[MIT licence](LICENSE). The typefaces are Bricolage Grotesque, Figtree and Literata, under the [SIL Open Font License](android/app/src/main/assets/fonts/OFL.txt). Articles are read with Mozilla's [Readability](https://github.com/mozilla/readability), under the Apache License 2.0.
