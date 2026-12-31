@@ -7,6 +7,7 @@ import { linking } from './src/nav/linking';
 import { TabsScreen } from './src/nav/Tabs';
 import type { RootParams } from './src/nav/types';
 import { sync } from './src/state/account';
+import { useArticlesUpkeep } from './src/state/articles';
 import { useAppBook } from './src/state/book';
 import { checkNotices } from './src/state/notices';
 import { ThemeProvider, useColors, useIsDark } from './src/theme';
@@ -20,6 +21,7 @@ const Stack = createNativeStackNavigator<RootParams>();
 
 export default function App() {
   const book = useAppBook();
+  useArticlesUpkeep();
   useEffect(() => {
     const later = requestIdleCallback(() => {
       sync()

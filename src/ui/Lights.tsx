@@ -48,7 +48,15 @@ const lit = (x: Animated.Value, index: number, count: number, step: number) => {
 };
 
 /** Every book's light, one over the other. Moving along turns one down as it turns the next one up. */
-export function Lights({ items, x, step }: { items: readonly Item[]; x: Animated.Value; step: number }) {
+export function Lights({
+  items,
+  x,
+  step,
+}: {
+  items: readonly Pick<Item, 'itemId' | 'coverArt'>[];
+  x: Animated.Value;
+  step: number;
+}) {
   if (items.length === 0) return <Glow height={TOP_LIGHT} />;
   return (
     <View pointerEvents="none" style={styles.lights}>

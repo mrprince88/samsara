@@ -1,16 +1,20 @@
 import type { NavigationProp, NavigatorScreenParams, RouteProp } from '@react-navigation/native';
 import type { Collection } from '../data/ours';
-import type { Item, LookupField, Side } from '../data/types';
+import type { Item, LookupField, SearchSide, Side } from '../data/types';
+import type { Subject } from '../theme/subjects';
 
 export type TabStackParams = {
   Read: undefined;
   Listen: undefined;
+  Articles: undefined;
+  Subject: { subject: Subject };
+  Article: { id: string };
   /** Everything of yours on one side. */
   Mine: { side: Side };
   /** Everything on one of the shelves the app put together itself. */
   All: { shelf: Collection };
   /** Words to look for, and where: anywhere, unless `by` says. `away`: asked from another tab, where back leads. */
-  Search: { for?: string; by?: LookupField; side?: Side; at?: number; away?: boolean } | undefined;
+  Search: { for?: string; by?: LookupField; side?: SearchSide; at?: number; away?: boolean } | undefined;
   ItemDetail: { itemId: string; known?: Item };
   Files: { itemId: string };
   Summary: { itemId: string };
@@ -19,6 +23,7 @@ export type TabStackParams = {
 export type TabParams = {
   ReadTab: NavigatorScreenParams<TabStackParams> | undefined;
   ListenTab: NavigatorScreenParams<TabStackParams> | undefined;
+  ArticlesTab: NavigatorScreenParams<TabStackParams> | undefined;
   SearchTab: NavigatorScreenParams<TabStackParams> | undefined;
 };
 

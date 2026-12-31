@@ -9,7 +9,7 @@ import {
   type TextInputInstance,
   type ViewStyle,
 } from 'react-native';
-import type { Side } from '../data/types';
+import type { SearchSide } from '../data/types';
 import { Device } from '../native';
 import { showMessage } from '../state/messages';
 import { clearSearch, runSearch, setKeyword, useSearch } from '../state/search';
@@ -19,13 +19,26 @@ import { TAB_BAR } from './dock';
 import { glideTo, useStill } from './motion';
 import { useScreenReader } from './voice';
 
-const IDEAS: Record<Side, readonly string[]> = {
+const IDEAS: Record<SearchSide, readonly string[]> = {
   read: ['Title or author', '“Dostoevsky”', '“ghost stories”', '“Tolstoy”', '“old maps”', '“Persuasion”'],
   listen: ['Title or author', '“Sherlock Holmes”', '“fairy tales”', '“Poe”', '“Greek myths”', '“Dracula”'],
+  articles: ['A word or a name', '“Jane Austen”', '“memory”', '“the sea”', '“Aeon”', '“language”'],
+};
+const NAMES: Record<SearchSide, string> = {
+  read: 'Search books',
+  listen: 'Search audiobooks',
+  articles: 'Search articles',
 };
 
 /** The field, to type in or to speak to. */
-export function SearchField({ style }: { style?: StyleProp<ViewStyle> }) {
+export function SearchField({
+  tight,
+  style,
+}: {
+  /** There's little room, so the words get all of it. */
+  tight?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   const colors = useColors();
   const keyword = useSearch(s => s.keyword);
   const side = useSearch(s => s.side);
@@ -45,13 +58,13 @@ export function SearchField({ style }: { style?: StyleProp<ViewStyle> }) {
 
   return (
     <View style={[styles.field, { backgroundColor: colors.raised, borderColor: colors.border }, style]}>
-      <Icon name="search" size={22} color={colors.text} />
+      {tight ? null : <Icon name="search" size={22} color={colors.text} />}
       <View style={styles.flex}>
         {keyword ? null : <Ideas key={side} ideas={IDEAS[side]} />}
         <TextInput
           ref={input}
-          accessibilityHint="Titles, authors, subjects"
-          accessibilityLabel={side === 'read' ? 'Search books' : 'Search audiobooks'}
+          accessibilityHint={side === 'articles' ? 'Titles, subjects, publishers' : 'Titles, authors, subjects'}
+          accessibilityLabel={NAMES[side]}
           autoCapitalize="none"
           autoCorrect={false}
           cursorColor={colors.primary}

@@ -5,12 +5,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AllScreen } from '../screens/All';
+import { ArticlesScreen } from '../screens/Articles';
 import { FilesScreen } from '../screens/Files';
 import { ItemDetailScreen } from '../screens/ItemDetail';
 import { ListenScreen } from '../screens/Listen';
 import { MineScreen } from '../screens/Mine';
 import { ReadScreen } from '../screens/Read';
 import { SearchScreen } from '../screens/Search';
+import { SubjectScreen } from '../screens/Subject';
 import { SummaryScreen } from '../screens/Summary';
 import { useArrivals } from '../state/arrivals';
 import { useOpenBook } from '../state/book';
@@ -21,20 +23,23 @@ import { DOCK_GAP, DRAWER, RAIL, TAB_BAR, useDockHeight, useKeyboardLift } from 
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
 import { MiniPlayer } from '../ui/MiniPlayer';
+import { ArticleActions, useBarsAway } from '../ui/ArticleActions';
 import { Appear, Burst, glideTo, isStill, springTo, Touch } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
+import { usePaper } from '../ui/reading';
 import { SearchField } from '../ui/SearchField';
 import { useScreenReader } from '../ui/voice';
-import type { Item } from '../data/types';
+import type { Item, SearchSide } from '../data/types';
 import type { TabParams, TabStackParams } from './types';
 
 const Stack = createNativeStackNavigator<TabStackParams>();
 const Tab = createBottomTabNavigator<TabParams>();
 
 const byItem = ({ params }: { params: { itemId: string } }) => params.itemId;
+const byId = ({ params }: { params: { id: string } }) => params.id;
 
 /** Every tab can open a book on top of its own first screen. */
-function tabStack(first: 'Read' | 'Listen' | 'Search') {
+function tabStack(first: 'Read' | 'Listen' | 'Articles' | 'Search') {
   return function TabStack() {
     return (
       <Stack.Navigator
@@ -48,9 +53,13 @@ function tabStack(first: 'Read' | 'Listen' | 'Search') {
       >
         {first === 'Read' ? <Stack.Screen name="Read" component={ReadScreen} /> : null}
         {first === 'Listen' ? <Stack.Screen name="Listen" component={ListenScreen} /> : null}
+        {first === 'Articles' ? <Stack.Screen name="Articles" component={ArticlesScreen} /> : null}
         {first === 'Search' ? <Stack.Screen name="Search" component={SearchScreen} /> : null}
-        {first === 'Search' ? null : <Stack.Screen name="Mine" component={MineScreen} />}
+        {first === 'Search' || first === 'Articles' ? null : <Stack.Screen name="Mine" component={MineScreen} />}
         <Stack.Screen name="All" component={AllScreen} />
+        <Stack.Screen name="Subject" component={SubjectScreen} />
+        {/* It brings a browser along, so it's only loaded for whoever opens an article. */}
+        <Stack.Screen name="Article" getComponent={() => require('../screens/Article').ArticleScreen} getId={byId} />
         <Stack.Screen name="ItemDetail" component={ItemDetailScreen} getId={byItem} />
         <Stack.Screen name="Files" component={FilesScreen} getId={byItem} />
         <Stack.Screen name="Summary" component={SummaryScreen} getId={byItem} />
@@ -61,11 +70,13 @@ function tabStack(first: 'Read' | 'Listen' | 'Search') {
 
 const ReadTab = tabStack('Read');
 const ListenTab = tabStack('Listen');
+const ArticlesTab = tabStack('Articles');
 const SearchTab = tabStack('Search');
 
 const TABS: Record<keyof TabParams, { title: string; icon: IconName }> = {
   ReadTab: { title: 'Read', icon: 'book' },
   ListenTab: { title: 'Listen', icon: 'audio' },
+  ArticlesTab: { title: 'Articles', icon: 'article' },
   SearchTab: { title: 'Search', icon: 'search' },
 };
 
@@ -95,6 +106,7 @@ export function TabsScreen() {
         >
           <Tab.Screen name="ReadTab" component={ReadTab} />
           <Tab.Screen name="ListenTab" component={ListenTab} />
+          <Tab.Screen name="ArticlesTab" component={ArticlesTab} />
           <Tab.Screen name="SearchTab" component={SearchTab} />
         </Tab.Navigator>
       </View>
@@ -109,6 +121,9 @@ export function TabsScreen() {
 
 const EDGE = 5;
 
+/** What a tab holds, and what a search that starts from it looks for. */
+const HOLDS: Partial<Record<string, SearchSide>> = { ReadTab: 'read', ListenTab: 'listen', ArticlesTab: 'articles' };
+
 function TabBar({ state, navigation }: BottomTabBarProps) {
   const { width, wide, expanded } = useLayout();
   const insets = useSafeAreaInsets();
@@ -117,64 +132,37 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   const aside = useScreenReader();
   const arrivals = useArrivals();
 
-  // The two sides share a switch, and search stands beside it.
+  // The three places share a bar, and search stands beside it.
   const whole = Math.min(width - space.gutter * 2, 440);
-  const across = whole - TAB_BAR - DOCK_GAP;
-  const each = (across - EDGE * 2) / 2;
-  const searching = state.index === 2;
+  const here = state.routes[state.index];
+  const searching = here.name === 'SearchTab';
   // On the search page itself, the bar gives most of its room to the field.
-  const typing = searching && !wide && (getFocusedRouteNameFromRoute(state.routes[2]) ?? 'Search') === 'Search';
-  // On a book's page it holds what can be done with the book.
-  const book = wide ? null : bookOf(state.routes[state.index]);
+  const typing = searching && !wide && (getFocusedRouteNameFromRoute(here) ?? 'Search') === 'Search';
+  // On the page of a book or an article it holds what can be done with it.
+  const top = wide ? undefined : topOf(here);
+  const book = bookOn(top);
+  const article = top?.name === 'Article' ? (top.params as TabStackParams['Article']).id : null;
   const lift = useKeyboardLift(typing);
+  const [away, gone] = useBarsAway();
+  const paper = usePaper();
 
-  const tabs = state.routes.map((route, i) => {
-    const { title, icon } = TABS[route.name as keyof TabParams];
-    const selected = state.index === i;
-    const color = selected ? colors.onPrimary : colors.text;
+  const press = (route: (typeof state.routes)[number], selected: boolean) => {
+    // Pressing the tab you're on takes its stack back to the start.
+    const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
     const search = route.name === 'SearchTab';
-    return (
-      <Touch
-        key={route.key}
-        accessibilityLabel={title}
-        accessibilityRole="tab"
-        accessibilityState={{ selected }}
-        onPress={() => {
-          // Pressing the tab you're on takes its stack back to the start.
-          const event = navigation.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!selected && !event.defaultPrevented) navigation.navigate(route.name, search ? undefined : route.params);
-          if (search && !selected && state.index < 2) turnSearch(state.index === 0 ? 'read' : 'listen');
-        }}
-        style={[
-          expanded ? styles.drawerTab : wide ? styles.railTab : search ? styles.search : styles.tab,
-          !wide && search && { borderColor: colors.border },
-          ((wide && selected) || (!wide && search)) && {
-            backgroundColor: selected ? colors.primary : colors.surface,
-          },
-        ]}
-        testID={`tab_${title}`}
-      >
-        <TabIcon
-          icon={icon}
-          color={color}
-          selected={selected}
-          hops={search ? 0 : arrivals[route.name === 'ReadTab' ? 'read' : 'listen']}
-        />
-        {!wide && search ? null : (
-          <Txt
-            kind={wide && !expanded ? 'small' : 'item'}
-            maxFontSizeMultiplier={expanded ? undefined : 1.3}
-            style={[{ color }, selected && styles.selected]}
-          >
-            {title}
-          </Txt>
-        )}
-      </Touch>
-    );
+    if (!selected && !event.defaultPrevented) navigation.navigate(route.name, search ? undefined : route.params);
+    const side = HOLDS[here.name];
+    if (search && side) turnSearch(side);
+  };
+  const tabs = state.routes.map((route, i): OneTab => {
+    const side = HOLDS[route.name];
+    return {
+      key: route.key,
+      ...TABS[route.name as keyof TabParams],
+      selected: state.index === i,
+      hops: side ? arrivals[side] : 0,
+      onPress: () => press(route, state.index === i),
+    };
   });
 
   if (wide) {
@@ -191,16 +179,47 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
           },
         ]}
       >
-        {tabs}
+        {tabs.map(tab => {
+          const color = tab.selected ? colors.onPrimary : colors.text;
+          return (
+            <Touch
+              key={tab.key}
+              {...spoken(tab)}
+              onPress={tab.onPress}
+              style={[
+                expanded ? styles.drawerTab : styles.railTab,
+                tab.selected && { backgroundColor: colors.primary },
+              ]}
+            >
+              <TabIcon icon={tab.icon} color={color} selected={tab.selected} hops={tab.hops} />
+              <Txt
+                kind={expanded ? 'item' : 'small'}
+                maxFontSizeMultiplier={expanded ? undefined : 1.3}
+                style={[{ color }, tab.selected && styles.selected]}
+              >
+                {tab.title}
+              </Txt>
+            </Touch>
+          );
+        })}
       </View>
     );
   }
+  const search = tabs[tabs.length - 1];
+  // The bars step aside for whoever reads an article, and lie on its paper.
+  const down = article ? away.interpolate({ inputRange: [0, 1], outputRange: [0, 40] }) : 0;
+  const under = article ? paper.color : colors.background;
   return (
     <Animated.View
-      pointerEvents="box-none"
+      importantForAccessibility={article && gone ? 'no-hide-descendants' : 'auto'}
+      pointerEvents={article && gone ? 'none' : 'box-none'}
       style={[
         aside ? [styles.below, { backgroundColor: colors.background }] : styles.dock,
-        { paddingBottom: Math.max(insets.bottom, DOCK_GAP), transform: [{ translateY: lift }] },
+        {
+          paddingBottom: Math.max(insets.bottom, DOCK_GAP),
+          opacity: article && !aside ? away.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1,
+          transform: [{ translateY: Animated.add(lift, down) }],
+        },
       ]}
     >
       {/* The page fades out under the bars instead of being cut off by them. */}
@@ -211,7 +230,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
             styles.shade,
             {
               height: height + 28,
-              backgroundImage: `linear-gradient(180deg, ${colors.background}00 0%, ${colors.background}E6 45%, ${colors.background} 100%)`,
+              backgroundImage: `linear-gradient(180deg, ${under}00 0%, ${under}E6 45%, ${under} 100%)`,
             },
           ]}
         />
@@ -223,15 +242,32 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
             <PageActions item={book} style={styles.flex} />
           </Appear>
         ) : null}
-        {typing || book ? null : (
+        {article ? (
+          <Appear key={article} style={[styles.bar, { width: whole }]}>
+            <ArticleActions id={article} style={styles.flex} />
+          </Appear>
+        ) : null}
+        {typing || book || article ? null : (
           <View accessibilityRole="tablist" style={styles.bar}>
-            <View
-              style={[styles.sides, { width: across, backgroundColor: colors.surface, borderColor: colors.border }]}
+            <Places tabs={tabs.slice(0, -1)} width={whole - TAB_BAR - DOCK_GAP} />
+            <Touch
+              {...spoken(search)}
+              onPress={search.onPress}
+              style={[
+                styles.search,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: search.selected ? colors.primary : colors.surface,
+                },
+              ]}
             >
-              <SideMark index={state.index} width={each} />
-              {tabs.slice(0, 2)}
-            </View>
-            {tabs[2]}
+              <TabIcon
+                icon={search.icon}
+                color={search.selected ? colors.onPrimary : colors.text}
+                selected={search.selected}
+                hops={0}
+              />
+            </Touch>
           </View>
         )}
         {typing ? <SearchBar whole={whole} /> : null}
@@ -240,55 +276,166 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   );
 }
 
+interface OneTab {
+  key: string;
+  title: string;
+  icon: IconName;
+  selected: boolean;
+  /** Goes up each time something is put behind it. */
+  hops: number;
+  onPress: () => void;
+}
+
+const spoken = ({ title, selected }: OneTab) =>
+  ({
+    accessibilityLabel: title,
+    accessibilityRole: 'tab',
+    accessibilityState: { selected },
+    testID: `tab_${title}`,
+  } as const);
+
+/** How much wider the open tab is than the others, and what an icon and the gap beside it take. */
+const GROWN = 2.4;
+const ICON = 24;
+const NARROWEST = 48;
+
 /**
- * What marks the side you're on. It comes and goes with the switch, so it always starts where it belongs: a value kept
- * outside would stay halfway if a book's page took the switch away in the middle of a move.
+ * Read, Listen and Articles. The one that's open has room for its name, and the others are only their icons, so that
+ * nothing is squeezed on a narrow phone.
  */
-function SideMark({ index, width }: { index: number; width: number }) {
+function Places({ tabs, width }: { tabs: readonly OneTab[]; width: number }) {
   const colors = useColors();
-  const searching = index === 2;
-  const at = useRef(new Animated.Value(searching ? 0 : index)).current;
-  const lit = useRef(new Animated.Value(searching ? 0 : 1)).current;
-  useEffect(() => {
-    glideTo(lit, searching ? 0 : 1, 200);
-    if (!searching) springTo(at, index, 7, 14);
-  }, [at, lit, searching, index]);
+  const [names, setNames] = useState<Record<string, number>>({});
+  const open = tabs.findIndex(tab => tab.selected);
+  const inner = width - EDGE * 2;
+  const closed = open < 0 ? inner / tabs.length : Math.max(NARROWEST, inner / (tabs.length - 1 + GROWN));
+  const opened = inner - closed * (tabs.length - 1);
+  // The mark is as wide as an open tab, also while there's none.
+  const mark = open < 0 ? inner - Math.max(NARROWEST, inner / (tabs.length - 1 + GROWN)) * (tabs.length - 1) : opened;
+  const startOf = (i: number) => i * closed + (open >= 0 && i > open ? opened - closed : 0);
+  return (
+    <View style={[styles.sides, { width, backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <PlaceMark at={open < 0 ? null : startOf(open)} width={mark} />
+      {tabs.map((tab, i) => {
+        const across = i === open ? opened : closed;
+        const name = names[tab.title] ?? tab.title.length * 8;
+        const holds = i === open ? ICON + space.s + name : ICON;
+        return (
+          <Touch
+            key={tab.key}
+            {...spoken(tab)}
+            onPress={tab.onPress}
+            style={[styles.place, { left: EDGE + startOf(i), width: across }]}
+          >
+            <Gliding to={startOf(i) + (across - holds) / 2} from={startOf(i)}>
+              <TabIcon
+                icon={tab.icon}
+                color={tab.selected ? colors.onPrimary : colors.text}
+                selected={tab.selected}
+                hops={tab.hops}
+              />
+              <PlaceName
+                shown={tab.selected}
+                title={tab.title}
+                onWidth={across_ =>
+                  setNames(known => (known[tab.title] === across_ ? known : { ...known, [tab.title]: across_ }))
+                }
+              />
+            </Gliding>
+          </Touch>
+        );
+      })}
+    </View>
+  );
+}
+
+const GLIDE = 340;
+
+/** Moves to its new place in the bar from wherever it was. `from` is where what it's in starts. */
+function Gliding({ to, from, children }: { to: number; from: number; children: React.ReactNode }) {
+  const x = useRef(new Animated.Value(to)).current;
+  useEffect(() => glideTo(x, to, GLIDE), [to, x]);
+  return (
+    <Animated.View pointerEvents="none" style={[styles.gliding, { left: -from, transform: [{ translateX: x }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** A tab's name fades in beside its icon. It's always there to be measured. */
+function PlaceName({ shown, title, onWidth }: { shown: boolean; title: string; onWidth: (width: number) => void }) {
+  const { onPrimary } = useColors();
+  const lit = useRef(new Animated.Value(shown ? 1 : 0)).current;
+  useEffect(() => glideTo(lit, shown ? 1 : 0, shown ? GLIDE : 120), [lit, shown]);
   return (
     <Animated.View
-      style={[
-        styles.mark,
-        {
-          width,
-          opacity: lit,
-          backgroundColor: colors.primary,
-          transform: [{ translateX: Animated.multiply(at, width) }],
-        },
-      ]}
+      importantForAccessibility="no-hide-descendants"
+      onLayout={e => onWidth(Math.ceil(e.nativeEvent.layout.width))}
+      style={[styles.placeName, { opacity: lit }]}
+    >
+      <Txt kind="item" maxFontSizeMultiplier={1.2} numberOfLines={1} style={[styles.selected, { color: onPrimary }]}>
+        {title}
+      </Txt>
+    </Animated.View>
+  );
+}
+
+/**
+ * What marks the open tab. It comes and goes with the bar, so it always starts where it belongs: a value kept outside
+ * would stay halfway if a book's page took the bar away in the middle of a move.
+ */
+function PlaceMark({ at, width }: { at: number | null; width: number }) {
+  const colors = useColors();
+  const x = useRef(new Animated.Value(at ?? 0)).current;
+  const lit = useRef(new Animated.Value(at === null ? 0 : 1)).current;
+  useEffect(() => {
+    glideTo(lit, at === null ? 0 : 1, 200);
+    if (at !== null) glideTo(x, at, GLIDE);
+  }, [at, lit, x]);
+  return (
+    <Animated.View
+      style={[styles.mark, { width, opacity: lit, backgroundColor: colors.primary, transform: [{ translateX: x }] }]}
     />
   );
 }
 
-/** The book whose page is on top of a tab. */
-function bookOf(tab: { state?: unknown }): Item | null {
-  const stack = tab.state as { index?: number; routes: { name: string; params?: object }[] } | undefined;
-  const top = stack?.routes[stack.index ?? stack.routes.length - 1];
+interface TopPage {
+  name: string;
+  params?: object;
+}
+
+/** The page on top of a tab. */
+function topOf(tab: { state?: unknown }): TopPage | undefined {
+  const stack = tab.state as { index?: number; routes: TopPage[] } | undefined;
+  return stack?.routes[stack.index ?? stack.routes.length - 1];
+}
+
+/** The book whose page it is. */
+function bookOn(top: TopPage | undefined): Item | null {
   if (top?.name !== 'ItemDetail') return null;
   const { itemId, known } = top.params as TabStackParams['ItemDetail'];
   return known ?? { itemId, title: '', creator: null, mediaType: null, coverArt: '' };
 }
 
-const SIDE_BUTTON = TAB_BAR - EDGE * 2;
+const SIDES: readonly { side: SearchSide; title: string; icon: IconName }[] = [
+  { side: 'read', title: 'Books', icon: 'book' },
+  { side: 'listen', title: 'Audiobooks', icon: 'audio' },
+  { side: 'articles', title: 'Articles', icon: 'article' },
+];
 
-/** What the bar turns into for a search: the two sides draw together, and the round button opens into a field. */
+const SIDE_BUTTON = 48;
+
+/** What the bar turns into for a search: what to look for draws together, and the round button opens into a field. */
 function SearchBar({ whole }: { whole: number }) {
   const colors = useColors();
   const side = useSearch(s => s.side);
-  const compact = SIDE_BUTTON * 2 + EDGE * 2;
+  const index = SIDES.findIndex(one => one.side === side);
+  const compact = SIDE_BUTTON * SIDES.length + EDGE * 2;
   const field = whole - compact - DOCK_GAP;
   const open = useRef(new Animated.Value(isStill() ? 1 : 0)).current;
-  const at = useRef(new Animated.Value(side === 'read' ? 0 : 1)).current;
-  useEffect(() => springTo(open, 1, 3, 14), [open]);
-  useEffect(() => springTo(at, side === 'read' ? 0 : 1, 7, 14), [at, side]);
+  const at = useRef(new Animated.Value(index)).current;
+  useEffect(() => glideTo(open, 1, GLIDE), [open]);
+  useEffect(() => glideTo(at, index, GLIDE), [at, index]);
   const grows = (from: number) => open.interpolate({ inputRange: [0, 1], outputRange: [from, 1] });
   return (
     <View style={styles.bar}>
@@ -316,24 +463,24 @@ function SearchBar({ whole }: { whole: number }) {
             },
           ]}
         />
-        {(['read', 'listen'] as const).map(name => (
+        {SIDES.map(one => (
           <Touch
-            key={name}
-            accessibilityLabel={name === 'read' ? 'Books' : 'Audiobooks'}
+            key={one.side}
+            accessibilityLabel={one.title}
             accessibilityRole="tab"
-            accessibilityState={{ selected: side === name }}
-            onPress={() => turnSearch(name)}
+            accessibilityState={{ selected: side === one.side }}
+            onPress={() => turnSearch(one.side)}
             style={styles.sideButton}
-            testID={`search_${name}`}
+            testID={`search_${one.side}`}
           >
-            <Icon name={name === 'read' ? 'book' : 'audio'} color={side === name ? colors.onPrimary : colors.text} />
+            <Icon name={one.icon} color={side === one.side ? colors.onPrimary : colors.text} />
           </Touch>
         ))}
       </Animated.View>
       <Animated.View
         style={{ width: field, transformOrigin: 'right', transform: [{ scaleX: grows(TAB_BAR / field) }] }}
       >
-        <SearchField />
+        <SearchField tight={field < 180} />
       </Animated.View>
     </View>
   );
@@ -410,8 +557,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   mark: { position: 'absolute', left: EDGE, top: EDGE, bottom: EDGE, borderRadius: radius.pill },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s },
-  sideButton: { width: SIDE_BUTTON, alignItems: 'center', justifyContent: 'center' },
+  place: { position: 'absolute', top: 0, bottom: 0 },
+  // Wide enough for any name to be measured in one piece.
+  gliding: { position: 'absolute', top: 0, bottom: 0, width: 260, justifyContent: 'center' },
+  placeName: { position: 'absolute', left: ICON + space.s },
+  sideButton: { width: SIDE_BUTTON, height: '100%', alignItems: 'center', justifyContent: 'center' },
   selected: { fontWeight: '700' },
   rail: { width: RAIL, gap: space.s, paddingHorizontal: 6, borderRightWidth: StyleSheet.hairlineWidth },
   railTab: {

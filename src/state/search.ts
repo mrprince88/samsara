@@ -4,7 +4,7 @@ import { chosenOn } from '../data/chosen';
 import { byBook, findBooks, rememberSearch, type Edition } from '../data/library';
 import { hindiBooksNamed, showsNamed } from '../data/ours';
 import { headline } from '../data/text';
-import { LOOKUP_FIELDS, type LookupField, type Side } from '../data/types';
+import { LOOKUP_FIELDS, type LookupField, type SearchSide, type Side } from '../data/types';
 import { say } from '../ui/voice';
 import { showMessage } from './messages';
 import { usePrefs } from './prefs';
@@ -19,7 +19,7 @@ export interface Found {
 }
 
 interface SearchState {
-  side: Side;
+  side: SearchSide;
   /** What's in the field, and what was last looked for. */
   keyword: string;
   term: string;
@@ -47,16 +47,22 @@ export function clearSearch() {
 const other = (side: Side): Side => (side === 'read' ? 'listen' : 'read');
 
 const announce = ({ side, found }: SearchState) => {
+  if (side === 'articles') return;
   const total = found[side]?.total ?? 0;
   const what = side === 'read' ? 'book' : 'audiobook';
   if (total > 0) say(`${total} ${what}${total === 1 ? '' : 's'} found`);
 };
+
+/** Articles are on the phone, so their page finds them as they're typed. All that's left to do is to put the keyboard away. */
+const lookInArticles = (keyword: string) =>
+  useSearch.setState(s => ({ side: 'articles', keyword, by: 'any', search: s.search + 1, ...NOTHING }));
 
 /** Looks on both sides: the one that's showing decides what's shown, and the other is ready when it's turned to. */
 export async function runSearch(text: string, by: LookIn = useSearch.getState().by, side = useSearch.getState().side) {
   const term = text.trim();
   running?.abort();
   if (!term) return clearSearch();
+  if (side === 'articles') return lookInArticles(text);
   const controller = new AbortController();
   running = controller;
   const { signal } = controller;
@@ -102,9 +108,19 @@ export async function runSearch(text: string, by: LookIn = useSearch.getState().
 }
 
 /** The same search, on the other side. */
-export function turnSearch(side: Side) {
-  const { term, by, status, found, side: before } = useSearch.getState();
+export function turnSearch(side: SearchSide) {
+  const { keyword, term, by, status, found, side: before } = useSearch.getState();
   if (side === before) return;
+  if (side === 'articles') {
+    running?.abort();
+    useSearch.setState({ side, by: 'any', ...NOTHING });
+    return;
+  }
+  if (before === 'articles') {
+    useSearch.setState({ side });
+    if (keyword.trim()) runSearch(keyword, 'any', side);
+    return;
+  }
   useSearch.setState({ side });
   if (status !== 'done') {
     if (status === 'loading') runSearch(term, by, side);

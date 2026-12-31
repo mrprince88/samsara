@@ -210,19 +210,27 @@ export const fetchMoreBy = async (creator: string, signal?: AbortSignal): Promis
 };
 
 /** The same book on the other side: the recording of what you're about to read, or the text of what you're hearing. */
-export function useOtherForm(detail: ItemDetail | null): Item | null {
-  return useLive(
-    ['books'],
-    () => {
-      const title = plainTitle(detail?.title ?? '');
-      if (!detail || !title) return null;
-      const other = sideOf(detail.mediaType) === 'read' ? 'listen' : 'read';
-      const sql = `SELECT ${ITEM} FROM books WHERE plain = ? AND mediaType = ? AND adult = 0 ORDER BY downloads DESC`;
-      const surname = surnameOf(detail.creators[0]);
-      return booksFrom(sql, [title, KIND[other]]).find(item => surnameOf(item.creator) === surname) ?? null;
-    },
-    [detail],
-  );
+export const useOtherForm = (detail: ItemDetail | null): Item | null =>
+  useLive(['books'], () => detail && otherForm(detail.title, detail.mediaType, detail.creators[0]), [detail]);
+
+export function otherForm(name: string, mediaType: string | null, creator: string | null | undefined): Item | null {
+  const title = plainTitle(name);
+  if (!title) return null;
+  const other = sideOf(mediaType) === 'read' ? 'listen' : 'read';
+  const sql = `SELECT ${ITEM} FROM books WHERE plain = ? AND mediaType = ? AND adult = 0 ORDER BY downloads DESC`;
+  const surname = surnameOf(creator);
+  return booksFrom(sql, [title, KIND[other]]).find(item => surnameOf(item.creator) === surname) ?? null;
+}
+
+/** The best-loved book by the first of these people who wrote one, among those the phone knows. */
+export function bookByOneOf(names: readonly string[]): Item | null {
+  const sql = `SELECT ${ITEM} FROM books WHERE mediaType = 'texts' AND adult = 0 AND instr(people, ?) > 0
+    ORDER BY downloads DESC LIMIT 1`;
+  for (const name of names) {
+    const [book] = booksFrom(sql, [`|${nameKey(name)}|`]);
+    if (book) return book;
+  }
+  return null;
 }
 
 /* ---- One book and its files ---- */

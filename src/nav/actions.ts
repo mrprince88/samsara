@@ -1,5 +1,5 @@
 import { CommonActions, createNavigationContainerRef, type NavigatorScreenParams } from '@react-navigation/native';
-import type { Item, LookupField, Side } from '../data/types';
+import type { Item, LookupField, SearchSide } from '../data/types';
 import type { RootParams, TabParams } from './types';
 
 export const navigationRef = createNavigationContainerRef<RootParams>();
@@ -19,7 +19,7 @@ export const openItem = (itemId: string, known?: Item) =>
   toTab({ screen: currentTab(), params: { screen: 'ItemDetail', params: { itemId, known } } });
 
 /** Searches always run in the search tab. `at` makes a repeated search count as new. */
-export const openSearch = (words?: string, by?: LookupField, side?: Side) =>
+export const openSearch = (words?: string, by?: LookupField, side?: SearchSide) =>
   toTab({
     screen: 'SearchTab',
     params: {

@@ -14,7 +14,8 @@ export const BLANK: Record<Block['type'], [above: number, below: number]> = {
   rule: [space.l, space.l],
 };
 
-const pictureOf = (dir: string, path: string) => `${dir}/${path.split('/').map(encodeURIComponent).join('/')}`;
+const pictureOf = (dir: string, path: string) =>
+  path.startsWith('https://') ? path : `${dir}/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 /** How large each picture is. One that can't be read has no size, and isn't shown. */
 const sizes = new Map<string, { width: number; height: number }>();
@@ -70,7 +71,16 @@ export function BlockView({
     case 'text':
       return <Txt style={[styles.paragraph, { fontFamily, fontSize, lineHeight, color: ink }]}>{block.text}</Txt>;
     case 'image':
-      return <Picture uri={pictureOf(dir, block.path)} alt={block.alt} width={width} tallest={tallest} />;
+      return (
+        <>
+          <Picture uri={pictureOf(dir, block.path)} alt={block.alt} width={width} tallest={tallest} />
+          {block.caption ? (
+            <Txt kind="label" style={[styles.caption, { color: ink }]}>
+              {block.caption}
+            </Txt>
+          ) : null}
+        </>
+      );
     case 'rule':
       return <View style={[styles.rule, { backgroundColor: colors.border }]} />;
   }
@@ -138,6 +148,7 @@ const styles = StyleSheet.create({
   // An even left edge and even gaps between words are easier to follow than two straight sides.
   paragraph: { marginVertical: BLANK.text[0] },
   picture: { alignSelf: 'center', marginVertical: BLANK.image[0] },
+  caption: { marginTop: -space.xs, marginBottom: space.gutter, opacity: 0.8 },
   inkOnDark: { filter: [{ grayscale: 1 }, { invert: 1 }, { sepia: 0.45 }], mixBlendMode: 'screen', opacity: 0.92 },
   inkOnLight: { mixBlendMode: 'multiply' },
   dimmed: { filter: [{ brightness: 0.86 }] },

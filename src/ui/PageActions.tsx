@@ -196,7 +196,8 @@ function Keep({ detail }: { detail: ItemDetail }) {
 
 const RING = 50;
 
-function Round({
+/** One of the round buttons beside the main one. It shows its icon, or what's inside it if it has none. */
+export function Round({
   icon,
   label,
   color,
@@ -206,9 +207,9 @@ function Round({
   testID,
   children,
 }: {
-  icon: IconName;
+  icon?: IconName;
   label: string;
-  color: string;
+  color?: string;
   selected?: boolean;
   disabled?: boolean;
   onPress?: () => void;
@@ -228,9 +229,11 @@ function Round({
       testID={testID}
     >
       {children}
-      <View style={disabled && styles.off}>
-        <SwapIcon name={icon} size={24} color={color} />
-      </View>
+      {icon ? (
+        <View style={disabled && styles.off}>
+          <SwapIcon name={icon} size={24} color={color} />
+        </View>
+      ) : null}
     </Press>
   );
 }

@@ -24,6 +24,8 @@ import { Appear, Arrive, Burst, Press } from '../ui/motion';
 import { PlayButton } from '../ui/PlayButton';
 import { Screen, useClockShade } from '../ui/screen';
 import { SearchField } from '../ui/SearchField';
+import { SearchTop } from '../ui/SearchTop';
+import { SearchArticles } from './SearchArticles';
 
 const LOOK_IN: readonly { by: LookIn; title: string }[] = [
   { by: 'any', title: 'Any match' },
@@ -41,13 +43,17 @@ const LASTING = [
   { title: 'Over 15 h', from: 15 * HOUR, to: Infinity },
 ] as const;
 
+/** Where a search that's closed leads back to. */
+const HOMES = { read: 'ReadTab', listen: 'ListenTab', articles: 'ArticlesTab' } as const;
+
 export function SearchScreen() {
   const navigation = useNavigation<Nav>();
   const params = useRoute<Route<'Search'>>().params;
   const insets = useSafeAreaInsets();
   const { wide } = useLayout();
   const side = useSearch(s => s.side);
-  const results = useSearch(s => s.status !== 'idle');
+  // Articles are found as they're typed, and books once they're asked for.
+  const results = useSearch(s => (s.side === 'articles' ? s.keyword.trim() !== '' : s.status !== 'idle'));
   // Once shown, the subjects stay under what's found, and are where they were left on the way back.
   const [begun, setBegun] = useState(!results);
   if (!results && !begun) setBegun(true);
@@ -87,7 +93,7 @@ export function SearchScreen() {
     }, [results, visiting]),
   );
 
-  const close = () => navigation.navigate('Tabs', { screen: side === 'read' ? 'ReadTab' : 'ListenTab' });
+  const close = () => navigation.navigate('Tabs', { screen: HOMES[side] });
   const top = (
     <View style={{ paddingTop: insets.top + space.s }}>
       {wide ? (
@@ -98,6 +104,7 @@ export function SearchScreen() {
               options={[
                 { value: 'read', title: 'Read' },
                 { value: 'listen', title: 'Listen' },
+                { value: 'articles', title: 'Articles' },
               ]}
               value={side}
               onChange={turnSearch}
@@ -113,7 +120,8 @@ export function SearchScreen() {
   return (
     <Screen glow={440}>
       <View style={styles.flex}>
-        {begun ? (
+        {side === 'articles' ? <SearchArticles close={top} /> : null}
+        {begun && side !== 'articles' ? (
           <View
             importantForAccessibility={results ? 'no-hide-descendants' : 'auto'}
             pointerEvents={results ? 'none' : 'auto'}
@@ -122,27 +130,13 @@ export function SearchScreen() {
             <Start side={side} close={top} />
           </View>
         ) : null}
-        {results ? (
+        {results && side !== 'articles' ? (
           <View style={StyleSheet.absoluteFill}>
             <Results side={side} close={top} back={back} />
           </View>
         ) : null}
       </View>
     </Screen>
-  );
-}
-
-/** The words at the top of the page, with the way out beside them. */
-function Top({ close, flush, children }: { close: React.ReactElement; flush?: boolean; children: React.ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const { wide } = useLayout();
-  return (
-    <View>
-      <View style={wide ? null : styles.close}>{close}</View>
-      <View style={[styles.words, { paddingTop: wide ? space.m : insets.top + (flush ? space.s : space.gutter) }]}>
-        {children}
-      </View>
-    </View>
   );
 }
 
@@ -171,11 +165,11 @@ function Start({ side, close }: { side: Side; close: React.ReactElement }) {
         keyExtractor={row => row.name}
         ListHeaderComponent={
           <>
-            <Top close={close}>
+            <SearchTop close={close}>
               <Txt accessibilityRole="header" kind="page" style={styles.question}>
                 {side === 'read' ? 'What would you like to read?' : 'What would you like to hear?'}
               </Txt>
-            </Top>
+            </SearchTop>
             {recents.length > 0 ? (
               <ScrollView
                 contentContainerStyle={styles.chips}
@@ -336,7 +330,7 @@ function Results({ side, close, back }: { side: Side; close: React.ReactElement;
         keyExtractor={row => row.key}
         ListHeaderComponent={
           <>
-            <Top close={close} flush>
+            <SearchTop close={close} flush>
               <View style={styles.found}>
                 <IconButton name="back" label="Back" filled onPress={back} testID="search_back" />
                 <Txt accessibilityRole="header" kind="page" numberOfLines={2} style={styles.term}>
@@ -349,7 +343,7 @@ function Results({ side, close, back }: { side: Side; close: React.ReactElement;
                 </Txt>
                 {mine && found[other] ? <TurnTo side={other} total={found[other].total} /> : null}
               </Arrive>
-            </Top>
+            </SearchTop>
             <Arrive here={answered === term}>
               <ScrollView
                 contentContainerStyle={styles.chips}
@@ -760,10 +754,8 @@ function Looking({ side }: { side: Side }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   strong: { fontWeight: '600' },
-  close: { position: 'absolute', right: space.m, top: 0, zIndex: 1 },
   wideTop: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, maxWidth: 760 },
-  wideSides: { width: 240 },
-  words: { paddingHorizontal: space.l },
+  wideSides: { width: 300 },
   question: { marginRight: 60 },
   chips: { gap: space.s, paddingHorizontal: space.l, paddingVertical: space.gutter },
   recent: {
