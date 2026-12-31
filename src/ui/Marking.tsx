@@ -4,6 +4,7 @@ import {
   BackHandler,
   findNodeHandle,
   Keyboard,
+  Platform,
   ScrollView,
   Share,
   StyleSheet,
@@ -276,7 +277,8 @@ export function MarkBar({
           color={colors.text}
           onPress={() => {
             Device.copyText(mark.quote);
-            showMessage('Copied');
+            // Since Android 13 the phone says so itself.
+            if (Number(Platform.Version) < 33) showMessage('Copied');
             onClose();
           }}
         />

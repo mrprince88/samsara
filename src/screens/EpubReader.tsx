@@ -284,13 +284,13 @@ export function EpubReader({
     byHand.current = false;
     if (lit && (lit.block < first - 1 || lit.block > last)) setLit(null);
     if (!ready?.whole) return;
+    glideTo(read, (last + 1) / ready.book.blocks.length, 500);
     // Whoever reads on from there, over more than a screen, has a new place.
     const screen = last - first + 1;
     if (glance && glance.block >= first - screen && glance.block <= last + screen) return;
     setGlance(null);
     // The voice is further on than the top of the page.
     keepPage(fileId, (spoken >= first && spoken <= last ? spoken : first) + 1, ready.book.blocks.length);
-    glideTo(read, (last + 1) / ready.book.blocks.length, 500);
   };
 
   const controls = ready ? (
@@ -334,7 +334,10 @@ export function EpubReader({
 
   return (
     <Screen>
-      <View style={[styles.flex, { backgroundColor: paper.color }]}>
+      <View
+        importantForAccessibility={searching || marking.noted ? 'no-hide-descendants' : 'auto'}
+        style={[styles.flex, { backgroundColor: paper.color }]}
+      >
         {ready ? null : <TopBar title={title} />}
         {state.status === 'loading' ? cover ? <OnItsWay uri={uri} cover={cover} title={title} /> : <Loading /> : null}
         {state.status === 'failed' && onOnline ? (

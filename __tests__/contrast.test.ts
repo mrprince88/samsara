@@ -1,7 +1,7 @@
 import { argbFromHex, Hct, hexFromArgb } from '@material/material-color-utilities';
 import { JACKETS } from '../src/theme/jackets';
 import { chooseColor, colorsFromCover, darkColors, lightColors, type Colors } from '../src/theme/colors';
-import { ON_PEN, PENS, washOf } from '../src/theme/marks';
+import { litOf, ON_PEN, PENS, washOf } from '../src/theme/marks';
 import { PAPERS } from '../src/theme/papers';
 import { VOICES } from '../src/theme/voices';
 
@@ -205,6 +205,29 @@ describe('the pens', () => {
       expect(contrast(color, darkColors.raised)).toBeGreaterThanOrEqual(3);
       expect(contrast(ON_PEN, color)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+  it('leave room for what was found, whatever colours a cover has', () => {
+    let [words, shape, both] = [99, 99, 99];
+    for (const { color, ink, dark } of Object.values(PAPERS)) {
+      for (let hue = 0; hue < 360; hue += 30) {
+        for (const chroma of [0, 12, 40, 100]) {
+          for (const tone of [5, 50, 95]) {
+            const { primary } = colorsFromCover(hexFromArgb(Hct.from(hue, chroma, tone).toInt()), dark);
+            for (const soft of [true, false]) {
+              const lit = over(litOf(primary, soft), color);
+              words = Math.min(words, contrast(ink, lit));
+              shape = Math.min(shape, contrast(lit, color));
+            }
+            PENS.forEach((_, i) => {
+              both = Math.min(both, contrast(ink, over(litOf(primary, false), over(washOf(i, dark), color))));
+            });
+          }
+        }
+      }
+    }
+    expect(words).toBeGreaterThanOrEqual(4.5);
+    expect(both).toBeGreaterThanOrEqual(3);
+    expect(shape).toBeGreaterThanOrEqual(1.25);
   });
   it('are never green', () => expect(PENS.filter(({ color }) => isGreen(color))).toEqual([]));
 });

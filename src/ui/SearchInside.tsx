@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Contents } from '../data/epub';
 import { around, canFind, findIn, rowsOf, rowsWithPlaces, type Find, type FindRow } from '../data/find';
 import { radius, space, type, useColors } from '../theme';
+import { litOf } from '../theme/marks';
 import { Icon, IconButton, TextButton, Txt } from './base';
 import { glideTo, Touch } from './motion';
 import { usePaper, useReadingType } from './reading';
@@ -301,9 +302,6 @@ function FoundRow({
     </Touch>
   );
 }
-
-/** What was found stands on some of the cover's colour. In a list there are many, so less of it. */
-const litOf = (color: string, soft: boolean) => `#${soft ? '3D' : '58'}${color.slice(1)}`;
 
 /** What's marked in a book, and what was found in it last. */
 export function useLit(marked: ReadonlyMap<number, readonly Wash[]>, lit: Find | null) {

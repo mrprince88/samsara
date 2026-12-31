@@ -598,7 +598,10 @@ function PagesScreen({
   ) : null;
   return (
     <Screen>
-      <View style={[styles.flex, textual && { backgroundColor: paper.color }]}>
+      <View
+        importantForAccessibility={searching || marking.noted ? 'no-hide-descendants' : 'auto'}
+        style={[styles.flex, textual && { backgroundColor: paper.color }]}
+      >
         <TopBar
           title={title}
           note={message ? undefined : place ? `${place.page} / ${place.pages}` : ' '}
