@@ -14,7 +14,7 @@ export class LentBookError extends Error {}
 interface ReaderResponse {
   data?: ReaderResponse & { isRestricted?: boolean };
   brOptions?: {
-    data?: { uri?: string; width?: number; height?: number }[][];
+    data?: { uri?: string; width?: number; height?: number; leafNum?: number }[][];
   };
 }
 
@@ -22,6 +22,10 @@ export interface Scans {
   pages: Scan[];
   /** Where each page comes in the archive's list, counting from 0, which is what its text is asked for by. */
   numbers: number[];
+  /** Its number among all that was photographed, some of which isn't shown. */
+  leaves: number[];
+  /** How many pages the archive's list has. */
+  total: number;
 }
 
 /** Reads the page list that archive.org's own reader starts from. Pages come in spreads of one or two. */
@@ -29,13 +33,15 @@ export function mapScans(response: ReaderResponse): Scans {
   const book = response.data?.brOptions ? response.data : response;
   if (book.data?.isRestricted) throw new LentBookError();
   const { data = [] } = book.brOptions ?? {};
-  const shown = data
-    .flat()
+  const list = data.flat();
+  const shown = list
     .map((page, number) => ({ ...page, number }))
     .filter(({ uri, width, height }) => uri?.startsWith('https://') && width && height);
   return {
     pages: shown.map(({ uri, width, height }): Scan => [uri!, width!, height!]),
     numbers: shown.map(({ number }) => number),
+    leaves: shown.map(({ leafNum, number }) => leafNum ?? number),
+    total: list.length,
   };
 }
 
@@ -128,7 +134,8 @@ export function loadScans(detail: ItemDetail): Promise<Scans> {
   // A book read before opens at once, from the list it left behind, unless the archive has moved it since.
   const kept = getValue<{ where: string; scans: Scans } | null>(keptAs(detail.itemId), null);
   const asked =
-    kept?.where === where
+    // One kept by an older version doesn't say which leaves they are.
+    kept?.where === where && kept.scans.leaves
       ? Promise.resolve(shareOut(kept.scans, detail.home))
       : patiently(async () => {
           const scans = mapScans(await askBoth(detail));
@@ -187,16 +194,14 @@ export function paragraphsOf(text: string): string[] {
   return paragraphs.filter(paragraph => /[\p{L}\d]/u.test(paragraph));
 }
 
-/** Paragraphs of a page as the archive's text recognition read them. Words cut in two at the end of a line are joined. */
-export function mapPageText(xml: string): string[] {
+/** Paragraphs as the archive's text recognition read them. Words cut in two at the end of a line are joined. */
+export function tidyParagraphs(read: readonly string[]): string[] {
   const paragraphs: string[] = [];
-  for (const paragraph of xml.split(/<PARAGRAPH\b/).slice(1)) {
-    const lines = paragraph
-      .split(/<LINE\b/)
-      .slice(1)
-      .map(line => [...line.matchAll(/<WORD\b[^>]*>([^<]*)<\/WORD>/g)].map(word => word[1].trim()).join(' '));
-    const text = decodeEntities(lines.join('\n'))
+  for (const paragraph of read) {
+    const text = decodeEntities(paragraph)
       .replace(/(\p{L})[-¬]\n(?=\p{Ll})/gu, '$1')
+      // Where the lines have been put together already: "fore- finger", but "well- to-do".
+      .replace(/(\p{L})[-¬] (?=\p{Ll}+(-?))/gu, (_, letter: string, more: string) => letter + more)
       .replace(/\s+/g, ' ')
       .replace(/ ([;:,.!?])(?= |$)/g, '$1')
       .trim();
@@ -211,6 +216,21 @@ export function mapPageText(xml: string): string[] {
   }
   return paragraphs;
 }
+
+/** Paragraphs of one page, with where each word stands on it. */
+export const mapPageText = (xml: string): string[] =>
+  tidyParagraphs(
+    xml
+      .split(/<PARAGRAPH\b/)
+      .slice(1)
+      .map(paragraph =>
+        paragraph
+          .split(/<LINE\b/)
+          .slice(1)
+          .map(line => [...line.matchAll(/<WORD\b[^>]*>([^<]*)<\/WORD>/g)].map(word => word[1].trim()).join(' '))
+          .join('\n'),
+      ),
+  );
 
 const texts = new Map<string, Promise<string[]>>();
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { aloudFrom, secondsOf, voiceFor, type AloudText } from '../data/aloud';
 import { keepPart } from '../data/articles';
 import { keepPage } from '../data/library';
+import { pageAt } from '../data/scanText';
 import { Player } from '../native';
 import { positionOf, showQueue, usePlayer, type AloudSource, type Track } from './player';
 
@@ -14,13 +15,9 @@ export interface AloudBook {
   text: AloudText;
 }
 
-/** Reads a text aloud from this paragraph on. False if there's nothing in it to say. */
-export function readAloud({ source, title, author, cover, language, text }: AloudBook, block: number): boolean {
-  const { words, parts } = text;
-  if (parts.length === 0) return false;
-  const { part, letters } = aloudFrom(text, block);
-  const tracks = parts.map(
-    ({ title: name, from, to, letters: all }): Track => ({
+const tracksOf = ({ source, title, author, cover, text }: AloudBook) =>
+  text.parts.map(
+    ({ title: name, from, to, letters }): Track => ({
       id: `${source.key}#${from}`,
       itemId: source.itemId ?? source.key,
       title: name,
@@ -29,16 +26,37 @@ export function readAloud({ source, title, author, cover, language, text }: Alou
       cover,
       uri: `aloud:${from}`,
       url: '',
-      seconds: secondsOf(all),
+      seconds: secondsOf(letters),
       aloud: { from, to },
     }),
   );
+
+/** Reads a text aloud from this paragraph on. False if there's nothing in it to say. */
+export function readAloud(book: AloudBook, block: number): boolean {
+  const { source, title, language, text } = book;
+  if (text.parts.length === 0) return false;
+  const { part, letters } = aloudFrom(text, block);
   // A letter in, so that rounding doesn't lead back to the paragraph before.
   const positionMs = secondsOf(letters + (letters > 0 ? 1 : 0)) * 1000;
-  const voice = voiceFor(language, words);
-  const queue = showQueue({ title, tracks, aloud: { ...source, language: voice } }, part, positionMs);
-  Player.readAloud(queue, JSON.stringify({ language: voice, paragraphs: words }), part, positionMs);
+  const voice = voiceFor(language, text.words);
+  const queue = showQueue({ title, tracks: tracksOf(book), aloud: { ...source, language: voice } }, part, positionMs);
+  Player.readAloud(queue, JSON.stringify({ language: voice, paragraphs: text.words }), part, positionMs);
   return true;
+}
+
+/** Puts the rest of a text around the part that's being read, which goes on. */
+export function readOn(book: AloudBook) {
+  const { queue, index } = usePlayer.getState();
+  const now = queue.tracks[index];
+  if (!now || queue.aloud?.key !== book.source.key) return;
+  const all = tracksOf(book);
+  const at = all.findIndex(track => track.id === now.id);
+  if (at < 0) return;
+  const tracks = all.map((track, i) => (i === at ? now : { ...track, art: now.art }));
+  const { language } = queue.aloud;
+  const extended = { ...queue, tracks };
+  usePlayer.setState({ queue: extended, index: at });
+  Player.readOn(JSON.stringify(extended), JSON.stringify({ language, paragraphs: book.text.words }), at);
 }
 
 /** Whether this text is in the player, playing or not. */
@@ -89,6 +107,7 @@ export function useFollow(
 /** Whoever puts the phone away while it reads finds their page where the voice left off. */
 usePlayer.subscribe(({ paragraph, queue: { aloud } }, before) => {
   if (!aloud || paragraph < 0 || paragraph === before.paragraph) return;
-  if (aloud.kind === 'book') keepPage(aloud.key, paragraph + 1, aloud.blocks);
+  if (aloud.pages) keepPage(aloud.key, pageAt(paragraph), aloud.pages);
+  else if (aloud.kind === 'book') keepPage(aloud.key, paragraph + 1, aloud.blocks);
   else keepPart(aloud.key, paragraph / aloud.blocks);
 });

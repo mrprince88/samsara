@@ -19,7 +19,8 @@ export interface Spec extends TurboModule {
   unpackEpub(uri: string): Promise<string>;
   /**
    * The text of a file on the device or at an https address, in whatever encoding it was saved in. `most` is how many
-   * bytes of its beginning to read, or 0 for all of it.
+   * bytes of its beginning to read, or 0 for all of it. One that's packed (.gz) is unpacked. Of the archive's layout of a
+   * scan (.xml) only the words are left: \\f before each page, \\u2029 before each paragraph, and lines.
    */
   readText(uri: string, most: number): Promise<string>;
   /** A text that comes with the app, by where it is among its assets. */
@@ -36,7 +37,10 @@ export interface Spec extends TurboModule {
    * downloading files. Resolves to false where the phone can't do that, before Android 8.
    */
   quietPage(view: number, hosts: ReadonlyArray<string>): Promise<boolean>;
-  /** What a page of a PDF says, as JSON: { pages, text }. `text` is null before Android 15. Pages count from 1. */
+  /**
+   * What a page of a PDF says, as JSON: { pages, text }. Pages count from 1, and 0 is all of them: { pages, texts }.
+   * Both are null before Android 15.
+   */
   pdfText(uri: string, page: number): Promise<string>;
   /** How many bytes of a book have come from its address, a few times a second. `total` is 0 if the server doesn't say. */
   readonly onArriving: CodegenTypes.EventEmitter<{ uri: string; done: number; total: number }>;

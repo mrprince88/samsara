@@ -183,7 +183,8 @@ class PdfView(context: Context) : View(context) {
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     if (ratios.isEmpty() || w == oldw) return
-    val page = max(1, currentPage)
+    // The list of pages may be there before the view has a size.
+    val page = if (currentPage > 0) currentPage else startPage
     pages.evictAll()
     seen = IntRange.EMPTY
     layoutPages()

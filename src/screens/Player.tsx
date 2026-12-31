@@ -21,7 +21,7 @@ import { setPrefs, usePrefs } from '../state/prefs';
 import { openAloud, readFromHere, textOf } from '../state/together';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { IconButton, Txt } from '../ui/base';
-import { Chapters, ChaptersSheet } from '../ui/Chapters';
+import { Chapters, ChaptersSheet, usePartsName } from '../ui/Chapters';
 import { Cover } from '../ui/Cover';
 import { PAGE_BAR } from '../ui/flight';
 import { FromHere } from '../ui/FromHere';
@@ -58,7 +58,7 @@ function Head({ title, twice }: { title: string; twice: boolean }) {
   const insets = useSafeAreaInsets();
   const { wide } = useLayout();
   const parts = usePlayer(s => s.queue.tracks.length);
-  const episodes = usePlayer(s => s.queue.tracks[0]?.episode);
+  const partsName = usePartsName();
   const [listing, setListing] = useState(false);
   const first = useReadFirst(title);
   return (
@@ -81,13 +81,7 @@ function Head({ title, twice }: { title: string; twice: boolean }) {
         {title}
       </Txt>
       {parts > 1 && !wide ? (
-        <IconButton
-          name="list"
-          label={episodes ? 'Episodes' : 'Chapters'}
-          filled
-          onPress={() => setListing(true)}
-          testID="player_chapters"
-        />
+        <IconButton name="list" label={partsName} filled onPress={() => setListing(true)} testID="player_chapters" />
       ) : (
         <View style={styles.noButton} />
       )}

@@ -1,8 +1,8 @@
 import type { FlashListRef } from '@shopify/flash-list';
 
 /** How far down the screen a voice may get before the page moves on, and where it's put then. */
-const LOW = 0.76;
-const HIGH = 0.2;
+export const LOW = 0.76;
+export const HIGH = 0.2;
 
 /**
  * Keeps the line in sight that's being read aloud: so far into a block, from 0 to 1. True if it's there, or on its way.

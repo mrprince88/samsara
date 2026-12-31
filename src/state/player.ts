@@ -42,6 +42,8 @@ export interface AloudSource {
   itemId?: string;
   /** How many paragraphs there are. */
   blocks: number;
+  /** For a scan: how many pages it has. */
+  pages?: number;
   /** The language it's read in: two letters. */
   language: string;
 }

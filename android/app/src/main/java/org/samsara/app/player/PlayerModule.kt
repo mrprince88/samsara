@@ -94,7 +94,11 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
   override fun progressOf(itemId: String): String = store.progressOf(itemId)
   override fun heardIn(itemId: String): String = store.heardIn(itemId)
 
+  /** Counts what's been asked for, as texts take a moment to be put away and something else may be wanted by then. */
+  @Volatile private var asked = 0
+
   override fun setQueue(queueJson: String, index: Double, positionMs: Double, play: Boolean) {
+    asked++
     store.queueJson = queueJson
     withController {
       it.setMediaItems(store.mediaItems(queueJson), index.toInt(), positionMs.toLong())
@@ -104,15 +108,33 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
   }
 
   override fun readAloud(queueJson: String, wordsJson: String, index: Double, positionMs: Double) {
+    val mine = ++asked
     store.queueJson = queueJson
     thread {
       store.words = wordsJson
       withController {
-        // Something else may have been asked for since.
-        if (store.queueJson != queueJson) return@withController
-        it.setMediaItems(store.mediaItems(queueJson), index.toInt(), positionMs.toLong())
+        if (mine != asked) return@withController
+        // Its cover may have been drawn since.
+        it.setMediaItems(store.mediaItems(), index.toInt(), positionMs.toLong())
         it.prepare()
         it.playWhenReady = true
+      }
+    }
+  }
+
+  override fun readOn(queueJson: String, wordsJson: String, index: Double) {
+    val mine = asked
+    thread {
+      val items = store.mediaItems(queueJson)
+      val now = items.getOrNull(index.toInt()) ?: return@thread
+      withController {
+        // Whoever has gone on to something else, or to another part, doesn't want these.
+        if (mine != asked || it.currentMediaItem?.mediaId != now.mediaId) return@withController
+        store.queueJson = queueJson
+        store.words = wordsJson
+        val had = List(it.mediaItemCount) { i -> it.getMediaItemAt(i).mediaId }.toSet()
+        it.addMediaItems(items.drop(index.toInt() + 1).filter { item -> item.mediaId !in had })
+        it.addMediaItems(0, items.take(index.toInt()).filter { item -> item.mediaId !in had })
       }
     }
   }
@@ -186,6 +208,7 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
   }
 
   override fun stop() {
+    asked++
     store.clearQueue()
     if (PlayerService.running) {
       withController { it.sendCustomCommand(PlayerService.STOP, Bundle.EMPTY) }

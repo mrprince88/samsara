@@ -233,6 +233,8 @@ describe('reading without downloading', () => {
         ['https://a/3', 10, 20],
       ],
       numbers: [0, 1, 2],
+      leaves: [0, 1, 2],
+      total: 4,
     });
     expect(mapScans({ data: {}, brOptions: { data: spreads } }).pages).toHaveLength(3);
   });
@@ -352,7 +354,12 @@ describe('words on screen', () => {
 
 test('the two servers that have a book are asked for every other page', () => {
   const page = (server: string, n: number): Scan => [`https://${server}/images.php?n=${n}`, 100, 160];
-  const scans = { pages: [0, 1, 2].map(n => page('ia80.example', n)), numbers: [0, 1, 2] };
+  const scans = {
+    pages: [0, 1, 2].map(n => page('ia80.example', n)),
+    numbers: [0, 1, 2],
+    leaves: [1, 2, 3],
+    total: 3,
+  };
   const shared = [page('ia60.example', 0), page('ia80.example', 1), page('ia60.example', 2)];
   const home = { server: 'ia80.example', dir: '/d', twin: 'ia60.example' };
   expect(shareOut(scans, home).pages).toEqual(shared);

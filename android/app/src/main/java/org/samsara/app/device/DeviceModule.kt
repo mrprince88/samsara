@@ -40,11 +40,13 @@ import java.nio.charset.CharacterCodingException
 import java.security.MessageDigest
 import java.util.Date
 import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.samsara.app.pdf.ScannedPages
 import org.samsara.app.specs.NativeDeviceSpec
+import org.json.JSONArray
 import org.json.JSONObject
 
 class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceSpec(context) {
@@ -204,10 +206,14 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
   override fun pdfText(uri: String, page: Double, promise: Promise) = background.execute {
     try {
       PdfRenderer(context.contentResolver.openFileDescriptor(uri.toUri(), "r")!!).use { pdf ->
-        val text = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) JSONObject.NULL else {
-          pdf.openPage(page.toInt() - 1).use { open -> open.textContents.joinToString("\n") { it.text } }
+        val said = { index: Int ->
+          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) null
+          else pdf.openPage(index).use { open -> open.textContents.joinToString("\n") { it.text } }
         }
-        promise.resolve(JSONObject().put("pages", pdf.pageCount).put("text", text).toString())
+        val answer = JSONObject().put("pages", pdf.pageCount)
+        if (page > 0) answer.put("text", said(page.toInt() - 1) ?: JSONObject.NULL)
+        else answer.put("texts", if (said(0) == null) JSONObject.NULL else JSONArray(List(pdf.pageCount, said)))
+        promise.resolve(answer.toString())
       }
     } catch (error: Exception) {
       promise.reject("pdf", error)
@@ -230,7 +236,7 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
         !online -> (context.contentResolver.openInputStream(uri.toUri()) ?: throw IOException("Can't open $uri")).use { it.readBytes() }
         kept.exists() -> kept.readBytes()
         most > 0 -> beginning(uri, most.toInt())
-        else -> download(uri).use { it.readBytes() }.also {
+        else -> download(uri).use { unpacked(uri, it) }.also {
           kept.parentFile?.mkdirs()
           // Named last, so a book cut off half-way is never taken for a whole one.
           val part = File.createTempFile("book", null, kept.parentFile)
@@ -242,6 +248,12 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     } catch (error: Exception) {
       promise.reject("unreadable", "This book can't be opened.", error)
     }
+  }
+
+  private fun unpacked(uri: String, input: InputStream): ByteArray = when {
+    uri.endsWith(".gz") -> GZIPInputStream(input).readBytes()
+    uri.endsWith("_djvu.xml") -> wordsOf(input.bufferedReader()).toByteArray()
+    else -> input.readBytes()
   }
 
   /** The start of a file, up to the end of a line so that no letter is cut in half. */

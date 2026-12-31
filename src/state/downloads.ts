@@ -1,8 +1,10 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/shallow';
+import { getDetail } from '../data/library';
 import { AUDIO_EXTENSIONS, extensionOf } from '../data/mappers';
 import { FLOWING } from '../data/scans';
+import { keepWords } from '../data/scanText';
 import type { BookFile, Side } from '../data/types';
 import { Downloads } from '../native';
 import { arrived } from './arrivals';
@@ -45,7 +47,12 @@ export const useDownloads = create<State>(() => ({
 Downloads.onChange(json => {
   const entry = JSON.parse(json) as Download;
   const before = useDownloads.getState().byId[entry.id]?.status;
-  if (entry.status === 'COMPLETED' && before && before !== 'COMPLETED') arrived(downloadSide(entry));
+  if (entry.status === 'COMPLETED' && before && before !== 'COMPLETED') {
+    arrived(downloadSide(entry));
+    if (extensionOf(entry.request.fileName) === 'pdf') {
+      requestIdleCallback(() => keepWords(entry.uri, getDetail(entry.request.itemId)).catch(() => {}));
+    }
+  }
   useDownloads.setState(({ byId }) => {
     const next = { ...byId };
     if (entry.status === 'REMOVED') delete next[entry.id];

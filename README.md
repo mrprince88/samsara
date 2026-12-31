@@ -12,7 +12,7 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 - **Read** novels, comics and old illustrated books. Choose the size, the typeface and the colour of the paper, scroll down or turn pages sideways, and see how long is left in the chapter.
 - **Listen** to audiobooks while you do something else. Set the speed or a sleep timer, and every book remembers where you stopped.
 - **Switch between the two.** For about 370 audiobooks the app has the same book to read. Go from listening to reading and back, and you land at about the same place.
-- **Have anything read to you.** Books without a recording and articles are read aloud by your phone's own voice, and the page follows along. Turn the dial to pick a voice, or to download another.
+- **Have anything read to you.** Books without a recording, old scanned books and articles are read aloud by your phone's own voice, and the page follows along. Turn the dial to pick a voice, or to download another.
 - **Find something new.** See other well-loved books every two days and the newest recordings, browse handpicked books of 24 kinds, search by title, author or subject, or pick an audiobook by how much time you have.
 - **Keep your books close.** What you've started, loved or downloaded is waiting on the first page.
 - **Tune in to old radio.** 45 shows from the 1930s to the 1960s, from Gunsmoke to X Minus One, with nearly 10,000 episodes sorted by year.
@@ -36,7 +36,7 @@ Samsara is new, so expect a rough edge or two. If something goes wrong, [tell us
 - The books come from the Internet Archive, and Samsara isn't run by it or connected to it. Anyone can add books there, so please mind the copyright rules of your country.
 - Some newer books can only be borrowed. Those open on archive.org, where you need a free account.
 - The articles belong to their publishers, and the app gets each one from its publisher's own website. If the website asks its readers to subscribe or sign in, the article opens there, in your browser.
-- Old books that were scanned can also be read as text. A computer read them, so there are mistakes in it.
+- Old books that were scanned can also be read as text, or read to you. A computer recognised the words, so there are mistakes in them.
 
 ## For developers
 

@@ -15,15 +15,19 @@ import { Sheet, SHEET_SIDE, SheetTitle } from './overlay';
 /** More than this fill the sheet, and only those in sight are drawn. */
 const LONG = 12;
 
+/** What the parts of what's playing are called. Nobody knows where the chapters of a scan begin. */
+export const usePartsName = () =>
+  usePlayer(s => (s.queue.tracks[0]?.episode ? 'Episodes' : s.queue.aloud?.pages ? 'Pages' : 'Chapters'));
+
 /** The parts of what's playing, from the button at the top of the player. */
 export function ChaptersSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const count = usePlayer(s => s.queue.tracks.length);
   const index = usePlayer(s => s.index);
-  const episodes = usePlayer(s => s.queue.tracks[0]?.episode);
+  const name = usePartsName();
   return (
     <Sheet visible={visible} onClose={onClose} tall={count > LONG}>
       <View style={styles.head}>
-        <SheetTitle>{episodes ? 'Episodes' : 'Chapters'}</SheetTitle>
+        <SheetTitle>{name}</SheetTitle>
         <Txt kind="label" tone="muted">
           {index + 1} of {count}
           {count > 0 ? <BookLeft /> : null}

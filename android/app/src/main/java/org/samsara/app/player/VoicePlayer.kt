@@ -62,6 +62,9 @@ class VoicePlayer(
   /** Counts whatever makes the words before it out of date, so that a late answer isn't taken for a new one. */
   private var turn = 0
   private var words: Words? = null
+
+  /** Whether those are all the words there are. */
+  private var fresh = false
   private var part: Words.Part? = null
 
   /** Where it is to go on in a part that hasn't been cut up yet. */
@@ -146,8 +149,12 @@ class VoicePlayer(
     return done()
   }
 
+  /** More of the book has come, before or after what's being read. Its words have been put in the store. */
   override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
+    val empty = items.isEmpty()
     hold(items.toMutableList().apply { addAll(index, mediaItems) })
+    if (index <= this.index && !empty) this.index += mediaItems.size
+    fresh = false
     return done()
   }
 
@@ -256,7 +263,8 @@ class VoicePlayer(
     val item = current ?: return
     val mine = ++turn
     val extras = item.mediaMetadata.extras ?: Bundle.EMPTY
-    val known = words
+    val known = words.takeIf { fresh }
+    fresh = true
     thread {
       val all = known ?: runCatching { Words.of(store.words) }.getOrNull()
       val cut = all?.part(extras.getInt(PlayerStore.FROM), extras.getInt(PlayerStore.TO))

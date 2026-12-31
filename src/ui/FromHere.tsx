@@ -12,6 +12,7 @@ export function FromHere({
   text,
   raised,
   plays,
+  busy = false,
   onPress,
   testID,
 }: {
@@ -22,11 +23,14 @@ export function FromHere({
   raised?: boolean;
   /** Something starts to play, rather than to open. */
   plays?: boolean;
+  /** It was pressed, and what it leads to is on its way. */
+  busy?: boolean;
   onPress: () => void | Promise<unknown>;
   testID: string;
 }) {
   const colors = useColors();
-  const [waiting, setWaiting] = useState(false);
+  const [pressed, setWaiting] = useState(false);
+  const waiting = pressed || busy;
   return (
     <Press
       accessibilityLabel={`${title}. ${text}`}

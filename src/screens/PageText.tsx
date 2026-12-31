@@ -1,8 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { aloudOfScan, has, pageAt, paragraphsOn, startOf, type ScanText } from '../data/scanText';
+import { useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { space, useColors } from '../theme';
 import { FullMessage, IconButton, Loading, Txt } from '../ui/base';
+import { Heard } from '../ui/BookBlock';
+import { HIGH, LOW } from '../ui/follow';
 import { Appear } from '../ui/motion';
 import { usePaper, useReadingType } from '../ui/reading';
 import { useReadFirst } from '../ui/voice';
@@ -17,16 +21,29 @@ export interface TextOfPage {
 
 /** What a page says, in type of your own choosing, or for a screen reader to read aloud. */
 export function PageText({
+  fileId,
+  title,
   page,
   load,
+  whole,
   onPage,
+  onTop,
   onPicture,
+  children,
 }: {
+  fileId: string;
+  title: string;
   page: number;
   load: (page: number) => Promise<TextOfPage>;
+  /** The text of the whole book, or of the pages that are read aloud. Those don't have to be loaded. */
+  whole: ScanText | null;
   onPage: (page: number, pages: number) => void;
+  /** Says which paragraph of the page is the first one in sight. */
+  onTop: (paragraph: number) => void;
   /** Goes back to the pages as they were printed. */
   onPicture: () => void;
+  /** Stands between the text and the bar at the foot. */
+  children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const colors = useColors();
@@ -35,32 +52,84 @@ export function PageText({
   const { width } = useWindowDimensions();
   const margin = Math.max(20, (width - 680) / 2);
   const scroll = useRef<ScrollViewInstance>(null);
-  const [shown, setShown] = useState<{ page: number; text: TextOfPage | null }>();
+  const [loaded, setLoaded] = useState<{ page: number; text: TextOfPage | null }>();
   const [attempt, setAttempt] = useState(0);
+  const shown = useMemo(
+    () =>
+      whole && has(whole, page)
+        ? {
+            page,
+            text: { pages: whole.pages, paragraphs: paragraphsOn(whole, page), recognised: whole.recognised },
+          }
+        : loaded,
+    [whole, page, loaded],
+  );
   const pages = shown?.text?.pages ?? 0;
 
+  const wanted = whole === null || !has(whole, page);
   useEffect(() => {
+    if (!wanted) return;
     let current = true;
     load(page).then(
       text => {
         if (!current) return;
-        setShown({ page, text });
+        setLoaded({ page, text });
         // The next page is ready by the time it's turned to.
         if (page < text.pages) load(page + 1).catch(() => {});
       },
-      () => current && setShown({ page, text: null }),
+      () => current && setLoaded({ page, text: null }),
     );
     return () => {
       current = false;
     };
-  }, [load, page, attempt]);
+  }, [load, page, attempt, wanted]);
 
   const ready = shown?.page === page;
   const heading = useReadFirst(ready ? page : undefined);
-  const turn = (to: number) => {
+  const goTo = (to: number) => {
+    boxes.current.clear();
+    offset.current = 0;
     scroll.current?.scrollTo({ y: 0, animated: false });
+    onTop(0);
     onPage(to, pages);
   };
+  const turn = (to: number) => {
+    led.current = false;
+    goTo(to);
+  };
+
+  // While it's read aloud the page goes along with the voice, until someone turns to another one.
+  const led = useRef(true);
+  const height = useRef(0);
+  const offset = useRef(0);
+  const boxes = useRef(new Map<number, { y: number; height: number }>());
+  const isAloud = useIsAloud(fileId);
+  const spoken = useSpoken(fileId);
+  const first = startOf(page);
+  useFollow(fileId, whole && isAloud ? aloudOfScan(title, whole).words : undefined, (block, part) => {
+    const at = pageAt(block);
+    if (at !== page) {
+      if (led.current) goTo(at);
+      return;
+    }
+    const box = boxes.current.get(block - first);
+    if (!box) return;
+    const line = box.y + part * box.height;
+    const seen = line - offset.current;
+    const inSight = seen >= 0 && seen <= height.current * 0.94;
+    if (inSight && seen <= height.current * LOW) led.current = true;
+    else if (led.current) scroll.current?.scrollTo({ y: Math.max(0, line - height.current * HIGH), animated: true });
+    else led.current = inSight;
+  });
+  const settle = () => {
+    let top = 0;
+    while (boxes.current.has(top + 1) && boxes.current.get(top)!.y + boxes.current.get(top)!.height <= offset.current) {
+      top++;
+    }
+    onTop(top);
+  };
+  // On a page the voice isn't on, nothing steps back.
+  const spokenHere = whole && spoken >= 0 && pageAt(spoken) === page ? spoken : -1;
   const place = pages > 0 ? `Page ${page} of ${pages}` : `Page ${page}`;
 
   let body;
@@ -73,7 +142,7 @@ export function PageText({
         text="It couldn't be loaded, or the archive has none. The printed page may still open."
         action="Try again"
         onAction={() => {
-          setShown(undefined);
+          setLoaded(undefined);
           setAttempt(n => n + 1);
         }}
         second="Show the printed page"
@@ -85,6 +154,13 @@ export function PageText({
       <ScrollView
         ref={scroll}
         contentContainerStyle={{ paddingHorizontal: margin, paddingTop: space.m, paddingBottom: space.xl }}
+        onLayout={e => (height.current = e.nativeEvent.layout.height)}
+        onScroll={e => {
+          offset.current = e.nativeEvent.contentOffset.y;
+          settle();
+        }}
+        onScrollBeginDrag={() => (led.current = false)}
+        scrollEventThrottle={64}
         style={styles.flex}
         testID="page_text"
       >
@@ -93,9 +169,13 @@ export function PageText({
             {place}
           </Txt>
           {shown.text.paragraphs.map((paragraph, i) => (
-            <Txt key={i} selectable style={[styles.paragraph, letters, { color: ink }]}>
-              {paragraph}
-            </Txt>
+            <View key={i} onLayout={e => boxes.current.set(i, e.nativeEvent.layout)} style={styles.paragraph}>
+              <Heard index={first + i} spoken={spokenHere}>
+                <Txt selectable style={[letters, { color: ink }]}>
+                  {paragraph}
+                </Txt>
+              </Heard>
+            </View>
           ))}
           {shown.text.paragraphs.length === 0 ? (
             <Txt tone="muted" style={styles.empty}>
@@ -113,6 +193,7 @@ export function PageText({
   return (
     <View style={styles.flex}>
       <View style={styles.flex}>{body}</View>
+      {children}
       <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, space.s), borderColor: colors.border }]}>
         <IconButton
           name="chevron_left"

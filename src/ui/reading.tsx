@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { setPrefs, usePrefs, type PaperName, type ReaderFont, type ReaderWay } from '../state/prefs';
 import { radius, space, TEXT, useColors, useIsDark } from '../theme';
@@ -210,10 +210,19 @@ function Sizes({ at, step }: { at: number; step: number }) {
 }
 
 /** The same choices by themselves, for pages that have no panel of their own. */
-export function TextSettings({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function TextSettings({
+  visible,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  children?: ReactNode;
+}) {
   return (
     <Sheet visible={visible} onClose={onClose}>
       <SheetTitle>Text</SheetTitle>
+      {children}
       <TextOptions />
     </Sheet>
   );

@@ -38,6 +38,8 @@ export interface Spec extends TurboModule {
    * has all of those: `{ language, paragraphs }`.
    */
   readAloud(queueJson: string, wordsJson: string, index: CodegenTypes.Int32, positionMs: number): void;
+  /** The same with more tracks around the one that's being read, which is now at `index`. The voice goes on. */
+  readOn(queueJson: string, wordsJson: string, index: CodegenTypes.Int32): void;
   /**
    * The phone's voices for a language, that is the first two letters of it, and those it can get: `{ voices: [{ name,
    * region, place, here }], now }`.

@@ -105,7 +105,10 @@ export function aloudText(title: string, blocks: readonly Block[], contents: rea
 export const secondsOf = (letters: number) => letters / LETTERS_A_SECOND;
 
 /** Which part a block is in, and how many letters of it come before. What isn't read leads to the next part. */
-export function aloudFrom({ words, parts }: AloudText, block: number): { part: number; letters: number } {
+export function aloudFrom({ words, parts }: AloudText, from: number): { part: number; letters: number } {
+  // Past a page number or a picture, to the next thing there is to say.
+  const said = words.findIndex((word, i) => i >= from && word !== '');
+  const block = said < 0 ? from : said;
   const found = parts.findIndex(part => part.to > block);
   if (found < 0) return { part: 0, letters: 0 };
   let letters = 0;
@@ -115,7 +118,8 @@ export function aloudFrom({ words, parts }: AloudText, block: number): { part: n
 
 /** The language to read a text in: what its script says, or else the archive. */
 export function voiceFor(language: string | null | undefined, words: readonly string[]): string {
-  const sample = words.slice(0, 400).join(' ').slice(0, 20_000);
+  // The beginning of a scan may still be on its way.
+  const sample = words.filter(Boolean).slice(0, 400).join(' ').slice(0, 20_000);
   const count = (script: RegExp) => sample.match(script)?.length ?? 0;
   if (count(/\p{Script=Devanagari}/gu) > count(/\p{Script=Latin}/gu)) return 'hi';
   return LANGUAGES[(language ?? '').trim().toLowerCase().slice(0, 3)] ?? 'en';

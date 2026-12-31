@@ -107,5 +107,9 @@ export function openAloud() {
   if (!aloud) return;
   if (aloud.kind === 'article') {
     navigationRef.navigate('Tabs', { screen: 'ArticlesTab', params: { screen: 'Article', params: { id: aloud.key } } });
-  } else navigationRef.dispatch(StackActions.popTo('Reader', { fileId: aloud.key, itemId: aloud.itemId }));
+  } else {
+    // A scan that shows its printed pages has to go over to their text, each time it's asked for.
+    const follow = aloud.pages ? Date.now() : undefined;
+    navigationRef.dispatch(StackActions.popTo('Reader', { fileId: aloud.key, itemId: aloud.itemId, follow }));
+  }
 }

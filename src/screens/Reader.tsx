@@ -1,6 +1,8 @@
 import { StackActions, useNavigation, useRoute } from '@react-navigation/native';
-import React, { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getValue, setValue } from '../data/db';
 import { getDetail, getFile, getOnlineCopy, keptPage, keepPage } from '../data/library';
 import {
   keepScans,
@@ -12,18 +14,34 @@ import {
   type Scan,
   type Scans,
 } from '../data/scans';
+import {
+  aloudOfScan,
+  fillIn,
+  loadScanText,
+  loadSomePages,
+  inHindi,
+  loadTextOfPdf,
+  ownWords,
+  startOf,
+  type ScanText,
+} from '../data/scanText';
 import { formatSize } from '../data/text';
 import type { BookFile, ItemDetail } from '../data/types';
 import { navigationRef } from '../nav/actions';
 import type { Route } from '../nav/types';
 import { Device, Downloads, PdfView } from '../native';
+import { readAloud, readOn, useIsAloud, type AloudBook } from '../state/aloud';
 import { isFlowing, startDownload, useDownload } from '../state/downloads';
 import { showMessage } from '../state/messages';
+import { usePlayer } from '../state/player';
 import type { HeardAt } from '../state/together';
 import { CoverTheme, radius, space, useColors } from '../theme';
 import { Button, FullMessage, IconButton, TextButton, Txt } from '../ui/base';
 import { DownloadButton } from '../ui/DownloadButton';
+import { FromHere } from '../ui/FromHere';
+import { MiniPlayer } from '../ui/MiniPlayer';
 import { Opening } from '../ui/Opening';
+import { Dialog } from '../ui/overlay';
 import { TextSettings, TextSettingsButton, usePaper } from '../ui/reading';
 import { Screen, TopBar } from '../ui/screen';
 import { isScreenReaderOn } from '../ui/voice';
@@ -150,11 +168,17 @@ function ScanReader({ detail, fileId, file }: { detail: ItemDetail; fileId: stri
     [detail, scans],
   );
 
+  const loadWhole = useCallback(() => loadScanText(detail, scans!), [detail, scans]);
+  const loadSome = useCallback((page: number) => loadSomePages(detail, scans!, page), [detail, scans]);
+
   return (
     <PagesScreen
       fileId={fileId}
       title={detail.title}
       readText={scans ? readText : undefined}
+      loadWhole={loadWhole}
+      loadSome={loadSome}
+      itemId={itemId}
       scans={scans?.pages}
       right={file ? <DownloadButton fileId={fileId} file={file} /> : null}
       message={
@@ -227,8 +251,9 @@ function Fetching({ fileId }: { fileId: string }) {
 /** A PDF holds its own text, if Android is new enough to get it out. If not, the archive may have it. */
 async function textOfPdf(uri: string, itemId: string, page: number): Promise<TextOfPage> {
   const { pages, text } = JSON.parse(await Device.pdfText(uri, page)) as { pages: number; text: string | null };
-  if (text?.trim()) return { pages, paragraphs: paragraphsOf(text) };
   const detail = getDetail(itemId);
+  const said = Boolean(text?.trim());
+  if (said && (!inHindi(detail) || (await ownWords(uri, detail)))) return { pages, paragraphs: paragraphsOf(text!) };
   if (detail?.scans && detail.home) {
     const scans = await loadScans(detail);
     // Only the same number of pages means the same pages.
@@ -236,6 +261,7 @@ async function textOfPdf(uri: string, itemId: string, page: number): Promise<Tex
       return { pages, paragraphs: await pageText(detail, scans.numbers[page - 1]), recognised: true };
     }
   }
+  if (said) throw new Error("The words of this PDF don't make sense.");
   if (text === null) throw new Error('This device is too old to read the text of a PDF.');
   return { pages, paragraphs: [] };
 }
@@ -243,12 +269,15 @@ async function textOfPdf(uri: string, itemId: string, page: number): Promise<Tex
 function PdfReader({ fileId, itemId, uri, title }: { fileId: string; itemId: string; uri: string; title: string }) {
   const [failed, setFailed] = useState(false);
   const readText = useCallback((page: number) => textOfPdf(uri, itemId, page), [uri, itemId]);
+  const loadWhole = useCallback(() => loadTextOfPdf(uri, getDetail(itemId)), [uri, itemId]);
   return (
     <PagesScreen
       fileId={fileId}
       title={title}
       uri={uri}
       readText={readText}
+      loadWhole={loadWhole}
+      itemId={itemId}
       onFail={message => {
         setFailed(true);
         showMessage(message);
@@ -268,18 +297,126 @@ function PdfReader({ fileId, itemId, uri, title }: { fileId: string; itemId: str
   );
 }
 
+const isInPlayer = (fileId: string) => {
+  const { index, queue } = usePlayer.getState();
+  return index >= 0 && queue.aloud?.key === fileId;
+};
+
+const after = (ms: number) => new Promise<null>(resolve => setTimeout(resolve, ms, null));
+
+/** Whichever comes first. It only fails if all of them do. */
+const firstOf = <T,>(all: Promise<T>[]) =>
+  new Promise<T>((resolve, reject) => {
+    let left = all.length;
+    for (const one of all) one.then(resolve, error => --left === 0 && reject(error));
+  });
+
+/** Reads a scan aloud. The first time, it says what to expect. */
+function useVoice({
+  fileId,
+  itemId,
+  title,
+  textual,
+  loadWhole,
+  loadSome,
+}: {
+  fileId: string;
+  itemId: string;
+  title: string;
+  textual: boolean;
+  loadWhole: () => Promise<ScanText>;
+  loadSome?: (page: number) => Promise<ScanText>;
+}) {
+  const [whole, setWhole] = useState<ScanText | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const [wanted, setWanted] = useState<{ page: number; paragraph: number } | null>(null);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!textual) return;
+    let current = true;
+    // It's on its way before anyone presses Listen. If it doesn't come, that says so.
+    loadWhole().then(
+      text => current && setWhole(text),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [textual, loadWhole]);
+
+  const play = async (page: number, paragraph: number) => {
+    setWaiting(true);
+    try {
+      const all = loadWhole();
+      const soon = await Promise.race([all.catch(() => null), after(500)]);
+      const text = soon ?? (await (loadSome ? firstOf([all, loadSome(page)]) : all));
+      if (!here.current) return;
+      setWhole(text);
+      const detail = getDetail(itemId);
+      const bookOf = (scan: ScanText): AloudBook => ({
+        source: { key: fileId, kind: 'book', itemId, blocks: scan.paragraphs.length, pages: scan.pages },
+        title,
+        author: detail?.creator ?? '',
+        cover: detail?.coverArt ?? '',
+        language: detail?.language,
+        text: aloudOfScan(title, scan),
+      });
+      if (!readAloud(bookOf(text), startOf(page) + paragraph)) showMessage('There are no words to read here.');
+      if (text.only) {
+        // Whoever has left the book by then still wants to hear the rest of it.
+        all.then(
+          whole => {
+            const full = fillIn(whole, text);
+            if (here.current) setWhole(full);
+            readOn(bookOf(full));
+          },
+          () => {},
+        );
+      }
+    } catch {
+      if (here.current) showMessage("The words of this book won't load. Check your connection and try again.");
+    } finally {
+      if (here.current) setWaiting(false);
+    }
+  };
+  const ask = (page: number, paragraph: number) => {
+    if (getValue<string[]>(TOLD, []).includes(fileId)) play(page, paragraph);
+    else setWanted({ page, paragraph });
+  };
+  const start = () => {
+    if (!wanted) return;
+    setValue(TOLD, [fileId, ...getValue<string[]>(TOLD, []).filter(id => id !== fileId)].slice(0, 300));
+    setWanted(null);
+    play(wanted.page, wanted.paragraph);
+  };
+  return { whole, waiting, asking: wanted !== null, ask, start, cancel: () => setWanted(null) };
+}
+
+/** The scans someone has been told about, last one first. */
+const TOLD = 'scansTold';
+
 /** Pages under a bar that says which one you're on. */
 function PagesScreen({
   fileId,
+  itemId,
   title,
   uri,
   scans,
   right,
   message,
   readText,
+  loadWhole,
+  loadSome,
   onFail,
 }: {
   fileId: string;
+  itemId: string;
   title: string;
   uri?: string;
   scans?: Scan[];
@@ -287,21 +424,68 @@ function PagesScreen({
   /** Shown in place of the pages. */
   message: ReactNode;
   readText?: (page: number) => Promise<TextOfPage>;
+  /** The text of all pages at once, which takes longer. The voice needs it, to go on from page to page. */
+  loadWhole: () => Promise<ScanText>;
+  /** The text around a page, if that can be had sooner. */
+  loadSome?: (page: number) => Promise<ScanText>;
   onFail?: (message: string) => void;
 }) {
   const [saved] = useState(() => keptPage(fileId));
   const list = useMemo(() => (scans ? JSON.stringify(scans) : undefined), [scans]);
   const [place, setPlace] = useState<{ page: number; pages: number } | null>(null);
   // Pictures of pages say nothing to a screen reader, so with one the text comes first.
-  const [asText, setAsText] = useState(isScreenReaderOn);
+  // So it does for whoever comes to follow the voice.
+  const [asText, setAsText] = useState(() => isScreenReaderOn() || isInPlayer(fileId));
+  const { follow } = useRoute<Route<'Reader'>>().params;
+  const [followed, setFollowed] = useState(follow);
+  if (follow !== followed) {
+    setFollowed(follow);
+    setAsText(true);
+    const page = keptPage(fileId);
+    if (place && page) setPlace({ ...place, page });
+  }
   const [settings, setSettings] = useState(false);
   const textual = asText && readText !== undefined;
+  const { whole, waiting, asking, ask, start, cancel } = useVoice({
+    fileId,
+    itemId,
+    title,
+    textual,
+    loadWhole,
+    loadSome,
+  });
+  const isAloud = useIsAloud(fileId);
+  const top = useRef(0);
+  const setTop = useCallback((paragraph: number) => {
+    top.current = paragraph;
+  }, []);
   const paper = usePaper();
+  const insets = useSafeAreaInsets();
   const here = place?.page ?? saved ?? 1;
   const arrive = (page: number, pages: number) => {
     setPlace({ page, pages });
     keepPage(fileId, page, pages);
   };
+  const listen = (
+    <FromHere
+      busy={waiting}
+      icon="audio"
+      onPress={() => {
+        setSettings(false);
+        ask(here, top.current);
+      }}
+      plays
+      raised={settings}
+      testID="listen_from_here"
+      text={waiting ? 'Getting the words' : 'Read to you by your phone’s own voice'}
+      title="Listen from here"
+    />
+  );
+  const playing = isAloud ? (
+    <View style={styles.playing}>
+      <MiniPlayer />
+    </View>
+  ) : null;
   return (
     <Screen>
       <View style={[styles.flex, textual && { backgroundColor: paper.color }]}>
@@ -331,21 +515,49 @@ function PagesScreen({
         />
         {message ??
           (textual ? (
-            <PageText page={here} load={readText} onPage={arrive} onPicture={() => setAsText(false)} />
+            <PageText
+              key={followed}
+              fileId={fileId}
+              title={title}
+              page={here}
+              load={readText}
+              whole={whole}
+              onPage={arrive}
+              onTop={setTop}
+              onPicture={() => setAsText(false)}
+            >
+              {playing ?? <View style={styles.listen}>{listen}</View>}
+            </PageText>
           ) : (
-            <PdfView
-              accessibilityLabel={place ? `Page ${place.page} of ${place.pages}` : 'Pages'}
-              accessible
-              initialPage={here}
-              onFail={e => onFail?.(e.nativeEvent.message)}
-              onPageChange={e => arrive(e.nativeEvent.page, e.nativeEvent.pages)}
-              scans={list}
-              style={styles.flex}
-              testID="pdf_view"
-              uri={uri}
-            />
+            <>
+              <PdfView
+                accessibilityLabel={place ? `Page ${place.page} of ${place.pages}` : 'Pages'}
+                accessible
+                initialPage={here}
+                onFail={e => onFail?.(e.nativeEvent.message)}
+                onPageChange={e => arrive(e.nativeEvent.page, e.nativeEvent.pages)}
+                scans={list}
+                style={styles.flex}
+                testID="pdf_view"
+                uri={uri}
+              />
+              {playing ? <View style={{ paddingBottom: Math.max(insets.bottom, space.s) }}>{playing}</View> : null}
+            </>
           ))}
-        <TextSettings visible={settings} onClose={() => setSettings(false)} />
+        <TextSettings visible={settings} onClose={() => setSettings(false)}>
+          {textual ? listen : null}
+        </TextSettings>
+        <Dialog
+          visible={asking}
+          title="Read from a scan"
+          text={
+            'A computer recognised the words on these scanned pages, and it makes mistakes. ' +
+            'Your phone reads them as they are, so some may sound wrong.'
+          }
+          confirm="Listen"
+          onConfirm={start}
+          onCancel={cancel}
+        />
       </View>
     </Screen>
   );
@@ -354,6 +566,14 @@ function PagesScreen({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   place: { paddingHorizontal: space.s },
+  listen: {
+    paddingHorizontal: space.gutter,
+    paddingVertical: space.s,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+  playing: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingVertical: space.xs },
   fetching: {
     flex: 1,
     justifyContent: 'center',

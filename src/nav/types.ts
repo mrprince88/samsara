@@ -32,7 +32,7 @@ export type RootParams = {
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   Player: undefined;
   /** With `itemId`, it opens straight from the archive when the device has no copy. */
-  Reader: { fileId: string; itemId?: string; heard?: HeardAt };
+  Reader: { fileId: string; itemId?: string; heard?: HeardAt; follow?: number };
   OnlineReader: { itemId: string; fileId: string };
   Web: { url: string; title?: string };
   Description: { itemId: string };
