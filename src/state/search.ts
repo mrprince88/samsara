@@ -2,12 +2,15 @@ import { create } from 'zustand';
 import { describeError } from '../data/http';
 import { chosenOn } from '../data/chosen';
 import { byBook, findBooks, rememberSearch, type Edition } from '../data/library';
-import { hindiBooksNamed, showsNamed } from '../data/ours';
+import { booksNamed, isComicOfBook, showsNamed } from '../data/ours';
 import { headline } from '../data/text';
 import { LOOKUP_FIELDS, type LookupField, type SearchSide, type Side } from '../data/types';
 import { say } from '../ui/voice';
 import { showMessage } from './messages';
 import { usePrefs } from './prefs';
+
+/** How many books come before the comics that were made of them. */
+const BEFORE_COMICS = 4;
 
 /** Where a word may turn up: anywhere, or in one place only. */
 export type LookIn = 'any' | LookupField;
@@ -85,9 +88,12 @@ export async function runSearch(text: string, by: LookIn = useSearch.getState().
     // What was chosen for a subject goes before what's only been downloaded most.
     const chosen = by === 'subject' ? chosenOn(headline(term), on) : [];
     // The app's own go first. The archive has them under other names, or under none.
-    const own = by === 'subject' ? [] : on === 'listen' ? showsNamed(term) : hindiBooksNamed(term, by);
+    const own = by === 'subject' ? [] : on === 'listen' ? showsNamed(term) : booksNamed(term, by);
     const first = new Set([...own, ...chosen].map(book => book.itemId));
-    const books = byBook([...own, ...chosen, ...items.filter(item => !first.has(item.itemId))]);
+    const all = [...own, ...chosen, ...items.filter(item => !first.has(item.itemId))];
+    // "Pride and Prejudice" is a comic too, but that's seldom what someone is after.
+    const books = byBook(all.filter(book => !isComicOfBook(book.itemId)));
+    books.splice(BEFORE_COMICS, 0, ...byBook(all.filter(book => isComicOfBook(book.itemId))));
     const found = new Set(items.map(item => item.itemId));
     const added = own.filter(item => !found.has(item.itemId)).length;
     useSearch.setState(s => ({ found: { ...s.found, [on]: { books, total: total + added } } }));

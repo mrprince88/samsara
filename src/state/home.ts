@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { APP_VERSION_CODE } from '../config';
 import { getValue, setValue, useLive } from '../data/db';
 import { genreBooks } from '../data/chosen';
-import { hindiBooks } from '../data/ours';
+import { comics, hindiBooks } from '../data/ours';
 import { buildSections, itemIdsOf, makeShuffle } from '../data/homepage';
 import { addBooks, fetchNewest, fetchPopular, itemsById } from '../data/library';
 import { NEWEST, POPULAR } from '../data/query';
@@ -159,7 +159,7 @@ export async function refreshLists(now = Date.now()) {
 /** For the wheel to find them by length, and a book's page to find them by author. Once for each version of the app. */
 async function keepGenres() {
   if (getValue<number>('genresKept', 0) === APP_VERSION_CODE) return;
-  await addBooks([...genreBooks(), ...hindiBooks()]);
+  await addBooks([...genreBooks(), ...hindiBooks(), ...comics()]);
   setValue('genresKept', APP_VERSION_CODE);
 }
 

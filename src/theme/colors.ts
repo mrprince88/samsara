@@ -150,3 +150,19 @@ export function colorsFromCover(cover: string, dark: boolean): Colors {
   known.set(key, colors);
   return colors;
 }
+
+const edges = new Map<string, [near: string, far: string]>();
+
+/** The edges of what lies under a cover: in its colour, and further from the light. */
+export function edgesOf(cover: string | null, dark: boolean): [near: string, far: string] {
+  if (!cover) return dark ? ['#4B4947', '#32302F'] : ['#B9B6B2', '#D6D3CF'];
+  const key = `${cover}${dark}`;
+  let found = edges.get(key);
+  if (!found) {
+    const { hue, chroma } = Hct.fromInt(argbFromHex(cover));
+    const shade = (tone: number) => hexFromArgb(Hct.from(hue, Math.min(chroma, 44), tone).toInt());
+    found = dark ? [shade(37), shade(24)] : [shade(64), shade(79)];
+    edges.set(key, found);
+  }
+  return found;
+}

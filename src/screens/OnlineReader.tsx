@@ -19,7 +19,9 @@ export function OnlineReaderScreen() {
   const colors = useColors();
   const detail = useDetail(itemId);
   const [file] = useState(() => getFile(fileId));
-  const [url] = useState(() => onlineReaderUrl(itemId, file?.name ?? null, pageOf(fileId)));
+  // An issue of a comic may have no file of its own, but the archive knows it by name.
+  const [name] = useState(() => file?.name ?? (detail?.inside ? fileId.slice(itemId.length + 1) : null));
+  const [url] = useState(() => onlineReaderUrl(itemId, name, pageOf(fileId)));
   const status = useDownload(fileId)?.status;
   const [asking, setAsking] = useState(false);
 

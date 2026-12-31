@@ -1,6 +1,6 @@
 import { features } from '../config';
-import { getDetail, refreshDetail } from '../data/library';
-import type { Item } from '../data/types';
+import { getDetail, issueToRead, keepIssue, refreshDetail } from '../data/library';
+import type { Issue, Item } from '../data/types';
 import { navigationRef, openItem } from '../nav/actions';
 import { markOpened } from './account';
 import { showMessage } from './messages';
@@ -22,11 +22,22 @@ export async function playNow(item: Item) {
   }
 }
 
+/** Opens one issue of a comic at the page it was left at. */
+export function readIssue(item: Item, issue: Issue) {
+  keepIssue(item, issue);
+  navigationRef.navigate('Reader', {
+    fileId: issue.fileId,
+    itemId: features.onlineReader ? item.itemId : undefined,
+  });
+  markOpened(item);
+}
+
 /** Opens a book at the page it was left at. One that has to be borrowed goes to its own page first. */
 export async function readOn(item: Item) {
   try {
     const detail = getDetail(item.itemId) ?? (await refreshDetail(item.itemId));
     if (!detail.mainFile || detail.lent) return openItem(item.itemId, item);
+    if (detail.inside) return readIssue(item, issueToRead(detail).issue);
     navigationRef.navigate('Reader', {
       fileId: detail.mainFile,
       itemId: features.onlineReader ? item.itemId : undefined,

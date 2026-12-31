@@ -9,11 +9,13 @@ import { space, useColors, useLayout } from '../theme';
 import { Icon, Txt } from './base';
 import { BookCard, cardHeight } from './book';
 import { Press } from './motion';
+import { PILE } from './Pile';
 
 export const SHELF_NAME: Record<Collection, string> = {
   radio: 'Old radio shows',
   hindi: 'Listen in Hindi',
   hindiBooks: 'Read in Hindi',
+  comics: 'Comics',
 };
 
 /** How many stand on the shelf. The rest are on its own page. */
@@ -41,7 +43,8 @@ export function OwnShelf({
   const colors = useColors();
   const items = useOwnShelf(shelf);
   const { fontScale } = useLayout();
-  const square = shelf !== 'hindiBooks';
+  const square = shelf === 'radio' || shelf === 'hindi';
+  const above = shelf === 'comics' ? PILE + ABOVE : ABOVE;
   const width = square ? 146 : 122;
   const shown = useMemo(() => items.filter(item => item.itemId !== except).slice(0, ON_SHELF), [items, except]);
   return (
@@ -64,7 +67,7 @@ export function OwnShelf({
         <Icon name="chevron_right" size={16} color={colors.muted} />
       </Press>
       <FlashList
-        contentContainerStyle={styles.row}
+        contentContainerStyle={[styles.row, { paddingTop: above }]}
         data={shown}
         drawDistance={width}
         horizontal
@@ -72,7 +75,7 @@ export function OwnShelf({
         keyExtractor={item => item.itemId}
         renderItem={({ item }) => <BookCard item={item} width={width} square={square} />}
         showsHorizontalScrollIndicator={false}
-        style={{ height: cardHeight(fontScale, square ? width : Math.round(width * 1.42)) + ABOVE }}
+        style={{ height: cardHeight(fontScale, square ? width : Math.round(width * 1.42)) + above }}
         testID={`shelf_${shelf}`}
       />
     </View>
@@ -83,6 +86,6 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingLeft: space.l, paddingRight: 20 },
   name: { flex: 1 },
   all: { marginRight: 3 },
-  row: { paddingHorizontal: space.l, paddingTop: ABOVE },
+  row: { paddingHorizontal: space.l },
   gap: { width: space.m },
 });

@@ -1,4 +1,5 @@
-import { dressed } from './ours';
+import { sortKey, toIssues } from './issues';
+import { dressed, isOwnComic } from './ours';
 import { htmlToText } from './text';
 import { authorInTitle, tidyDescription, tidyNames, tidyPublisher, tidySubjects, tidyTitle, yearOf } from './tidy';
 import type { BookFile, ItemDetail, ItemRecord, Side } from './types';
@@ -154,6 +155,7 @@ export function mapSearchDoc(doc: Record<string, unknown>): ItemRecord | null {
     language,
     downloads: above(doc.downloads) ?? 0,
     rating: above(doc.avg_rating),
+    files: above(doc.files_count),
     adult: asList(doc.collection).includes('no-preview') || isExplicit(written),
   });
 }
@@ -273,7 +275,7 @@ const isAtTop = (file: BookFile) => !file.name.includes('/');
 /** Numbers in names count as numbers: "Chapter 10" comes after "Chapter 2". */
 const inOrder = (files: readonly BookFile[]): BookFile[] =>
   files
-    .map(file => ({ file, key: file.name.toLowerCase().replace(/\d+/g, digits => digits.padStart(8, '0')) }))
+    .map(file => ({ file, key: sortKey(file.name) }))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
     .map(({ file }) => file);
 
@@ -335,6 +337,13 @@ function bookToOpen(entries: readonly Entry[], sets: readonly string[]): BookFil
   );
 }
 
+const COMIC = /(?<![a-z])comics?(?![a-z])|कॉमिक/i;
+
+/** Where it's filed, or what it says of itself. */
+const isComic = (metadata: Record<string, unknown>) =>
+  asList(metadata.collection).some(name => /^comics(?:_|$)/.test(name)) ||
+  [...asList(metadata.title), ...asList(metadata.subject)].some(words => COMIC.test(words));
+
 export function mapDetail(
   response: MetadataResponse,
   rating: number | null,
@@ -367,18 +376,24 @@ export function mapDetail(
   const files = entries.map(entry => entry.file);
   const parts = playableFiles(files);
   const sets = scannedBooks(names);
-  const main = audio ? parts[0] : bookToOpen(entries, sets);
-  const scans = sets.find(set => main && set === withoutExtension(main.name)) ?? sets[0] ?? null;
+  const comic = mediaType === 'texts' && (isOwnComic(itemId) || isComic(metadata));
+  const inside = comic && sets.length > 1 && !book.lent ? toIssues(itemId, sets, names) : undefined;
+  const main = audio ? parts[0] : inside ? undefined : bookToOpen(entries, sets);
+  const scans = inside?.[0].set ?? sets.find(set => main && set === withoutExtension(main.name)) ?? sets[0] ?? null;
   const detail: ItemDetail = {
     ...book,
     creators,
     language,
     description: tidyDescription(htmlToText(asList(metadata.description).join('\n\n')), written.title),
     collection: asList(metadata.collection),
-    mainFile: main?.fileId ?? (scans ? `${itemId}/${scans}` : null),
+    mainFile: inside?.[0].fileId ?? main?.fileId ?? (scans ? `${itemId}/${scans}` : null),
     subjects: tidySubjects(asList(metadata.subject), creators),
     rating,
     scans,
+    bare: inside?.[0].bare,
+    comic,
+    inside,
+    issues: inside?.length,
     // A date that comes with a publisher is when it was published.
     year: audio ? null : yearOf(one('date') ?? one('year'), publisher !== undefined),
     publisher: tidyPublisher(publisher),

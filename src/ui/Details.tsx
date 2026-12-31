@@ -10,12 +10,14 @@ const many = (n: number, one: string, more: string) => `${n.toLocaleString('en')
 
 /** What stands beside the cover: a value and what it is. */
 export function factsBeside(detail: ItemDetail): [value: string, name: string][] {
-  const { mediaType, seconds = 0, parts = 0, pages = 0, year, language } = detail;
+  const { mediaType, seconds = 0, parts = 0, pages = 0, year, language, issues } = detail;
   const facts = isAudioType(mediaType)
     ? [
         [seconds >= 60 && formatLength(seconds), 'Length'],
         [parts > 1 && String(parts), 'Parts'],
       ]
+    : issues
+    ? [[issues.toLocaleString('en'), 'Issues']]
     : [
         [year, 'This edition'],
         [pages > 0 && pages.toLocaleString('en'), pages === 1 ? 'Page' : 'Pages'],
@@ -26,13 +28,14 @@ export function factsBeside(detail: ItemDetail): [value: string, name: string][]
 /** Everything the archive's catalogue knows about a book, laid out to be looked up. */
 export function Details({ detail }: { detail: ItemDetail }) {
   const colors = useColors();
-  const { mediaType, seconds = 0, parts = 0, pages = 0, publisher, year, rating } = detail;
+  const { mediaType, seconds = 0, parts = 0, pages = 0, publisher, year, rating, issues } = detail;
   const audio = isAudioType(mediaType);
   const rows = [
     [detail.creators.length > 1 ? 'Authors' : 'Author', detail.creators.join('\n')],
     ['Published', [publisher, year].filter(Boolean).join(', ')],
     ['Length', audio ? seconds >= 60 && formatLength(seconds) : pages > 0 && many(pages, 'page', 'pages')],
     ['Parts', audio && parts > 1 && String(parts)],
+    ['Issues', !!issues && String(issues)],
     ['Language', languageName(detail.language ?? '')],
     ['Rating', !!rating && `${Math.round(rating)} out of 5`],
   ].filter((row): row is [string, string] => !!row[1]);

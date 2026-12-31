@@ -70,7 +70,7 @@ function Opened() {
 function Copy({ fileId, itemId, heard }: { fileId: string; itemId?: string; heard?: HeardAt }) {
   const download = useDownload(fileId);
   const [file] = useState(() => getFile(fileId));
-  const [detail] = useState(() => (itemId ? getDetail(itemId) : null));
+  const [detail] = useState(() => (itemId ? getDetail(itemId, fileId) : null));
   // Settled on arrival: a download that finishes mustn't pull the page out from under the reader.
   const [stream] = useState(() => (detail && download?.status !== 'COMPLETED' ? streamable(detail, file) : null));
   const missing = download === undefined && !stream;
@@ -112,7 +112,7 @@ function Copy({ fileId, itemId, heard }: { fileId: string; itemId?: string; hear
         fileId={fileId}
         itemId={download.request.itemId}
         uri={download.uri}
-        title={download.request.itemTitle}
+        title={getDetail(download.request.itemId, fileId)?.title ?? download.request.itemTitle}
       />
     );
   }
@@ -249,9 +249,9 @@ function Fetching({ fileId }: { fileId: string }) {
 }
 
 /** A PDF holds its own text, if Android is new enough to get it out. If not, the archive may have it. */
-async function textOfPdf(uri: string, itemId: string, page: number): Promise<TextOfPage> {
+async function textOfPdf(uri: string, itemId: string, fileId: string, page: number): Promise<TextOfPage> {
   const { pages, text } = JSON.parse(await Device.pdfText(uri, page)) as { pages: number; text: string | null };
-  const detail = getDetail(itemId);
+  const detail = getDetail(itemId, fileId);
   const said = Boolean(text?.trim());
   if (said && (!inHindi(detail) || (await ownWords(uri, detail)))) return { pages, paragraphs: paragraphsOf(text!) };
   if (detail?.scans && detail.home) {
@@ -268,8 +268,8 @@ async function textOfPdf(uri: string, itemId: string, page: number): Promise<Tex
 
 function PdfReader({ fileId, itemId, uri, title }: { fileId: string; itemId: string; uri: string; title: string }) {
   const [failed, setFailed] = useState(false);
-  const readText = useCallback((page: number) => textOfPdf(uri, itemId, page), [uri, itemId]);
-  const loadWhole = useCallback(() => loadTextOfPdf(uri, getDetail(itemId)), [uri, itemId]);
+  const readText = useCallback((page: number) => textOfPdf(uri, itemId, fileId, page), [uri, itemId, fileId]);
+  const loadWhole = useCallback(() => loadTextOfPdf(uri, getDetail(itemId, fileId)), [uri, itemId, fileId]);
   return (
     <PagesScreen
       fileId={fileId}
@@ -358,7 +358,7 @@ function useVoice({
       const text = soon ?? (await (loadSome ? firstOf([all, loadSome(page)]) : all));
       if (!here.current) return;
       setWhole(text);
-      const detail = getDetail(itemId);
+      const detail = getDetail(itemId, fileId);
       const bookOf = (scan: ScanText): AloudBook => ({
         source: { key: fileId, kind: 'book', itemId, blocks: scan.paragraphs.length, pages: scan.pages },
         title,

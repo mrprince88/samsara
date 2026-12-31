@@ -1,6 +1,8 @@
+import { Image } from 'react-native';
 import { Device } from '../native';
 import { getValue, setValue } from './db';
-import { getJson, request } from './http';
+import { getJson, HttpError, request } from './http';
+import { keyOf, pageInFile } from './issues';
 import { TEXT_EXTENSIONS } from './mappers';
 import { decodeEntities } from './text';
 import type { BookFile, ItemDetail } from './types';
@@ -125,6 +127,41 @@ function askBoth(detail: ItemDetail): Promise<ReaderResponse> {
   });
 }
 
+/** The shape of a page, if there's no telling. */
+const USUAL = { width: 1000, height: 1300 };
+
+/**
+ * A few uploads have their pages but no list of them, so the archive's own reader can't open those. The file the pages are
+ * in can be looked into, and one page says how large they all are, more or less. The view puts one of another shape in a
+ * page of this one.
+ */
+async function lookIntoFile({ itemId, home, scans }: ItemDetail): Promise<Scans> {
+  const { server, dir } = home!;
+  const list = await request(
+    `https://${server}/view_archive.php?archive=${encodeURIComponent(`${dir}/${scans}_jp2.zip`)}`,
+  );
+  const names = [...list.matchAll(/>([^<>]+\.jp2)<\/a>/g)].map(([, name]) => decodeEntities(name));
+  const urls = names.map(name => pageInFile(server, dir, itemId, scans!, name));
+  if (urls.length === 0) throw new Error('The archive sent no pages for this book.');
+  const by = 4;
+  const { width, height } = await Image.getSize(`${urls[Math.min(2, urls.length - 1)]}&scale=${by}&rotate=0`).then(
+    size => ({ width: size.width * by, height: size.height * by }),
+    () => USUAL,
+  );
+  const places = urls.map((_, i) => i);
+  return { pages: urls.map((url): Scan => [url, width, height]), numbers: places, leaves: places, total: urls.length };
+}
+
+async function askForPages(detail: ItemDetail): Promise<Scans> {
+  if (detail.bare) return lookIntoFile(detail);
+  try {
+    return mapScans(await askBoth(detail));
+  } catch (error) {
+    if (error instanceof HttpError && /scan ?data/i.test(error.body)) return lookIntoFile(detail);
+    throw error;
+  }
+}
+
 /** Asked for as soon as a book's page opens, so the pages are ready by the time someone presses Read. */
 export function loadScans(detail: ItemDetail): Promise<Scans> {
   if (!scansUrl(detail)) return Promise.reject(new Error('This book has no pages to show.'));
@@ -132,13 +169,13 @@ export function loadScans(detail: ItemDetail): Promise<Scans> {
   const already = known.get(where);
   if (already) return already;
   // A book read before opens at once, from the list it left behind, unless the archive has moved it since.
-  const kept = getValue<{ where: string; scans: Scans } | null>(keptAs(detail.itemId), null);
+  const kept = getValue<{ where: string; scans: Scans } | null>(keptAs(keyOf(detail)), null);
   const asked =
     // One kept by an older version doesn't say which leaves they are.
     kept?.where === where && kept.scans.leaves
       ? Promise.resolve(shareOut(kept.scans, detail.home))
       : patiently(async () => {
-          const scans = mapScans(await askBoth(detail));
+          const scans = await askForPages(detail);
           if (scans.pages.length === 0) throw new Error('The archive sent no pages for this book.');
           return shareOut(scans, detail.home);
         });
@@ -149,15 +186,15 @@ export function loadScans(detail: ItemDetail): Promise<Scans> {
   return asked;
 }
 
-const keptAs = (itemId: string) => `scans:${itemId}`;
+const keptAs = (key: string) => `scans:${key}`;
 
 /** The books last read, whose page lists stay on the device. */
 export function keepScans(detail: ItemDetail, scans: Scans) {
-  const { itemId } = detail;
-  const others = getValue<string[]>('scansKept', []).filter(id => id !== itemId);
-  for (const id of others.slice(19)) setValue(keptAs(id), null);
-  setValue('scansKept', [itemId, ...others.slice(0, 19)]);
-  setValue(keptAs(itemId), { where: whereabouts(detail), scans });
+  const key = keyOf(detail);
+  const others = getValue<string[]>('scansKept', []).filter(other => other !== key);
+  for (const other of others.slice(19)) setValue(keptAs(other), null);
+  setValue('scansKept', [key, ...others.slice(0, 19)]);
+  setValue(keptAs(key), { where: whereabouts(detail), scans });
 }
 
 /**

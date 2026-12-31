@@ -11,6 +11,7 @@ import { coverPlace, pageCorners, useInFlight } from './flight';
 import { Glow } from './Glow';
 import { Hinged } from './Hinged';
 import { Appear, glideTo, isStill } from './motion';
+import { Pile } from './Pile';
 import { useReadFirst } from './voice';
 
 /** The cover in its own light, with what there is to know beside it, the title under it, and whatever goes under that. */
@@ -57,6 +58,9 @@ export function Hero({
               },
             ]}
           >
+            {book.issues === undefined ? null : (
+              <Pile uri={book.coverArt} width={place.width} round={pageCorners(false)} large hidden={arriving} />
+            )}
             <Hinged itemId={book.itemId} width={place.width} height={place.height} round={pageCorners(audio)}>
               <Cover
                 uri={book.coverArt}

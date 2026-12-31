@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
-import { getFile, getPlayable, useDetail, useIsLoved, useProgress } from '../data/library';
+import { getFile, getPlayable, useDetail, useIsLoved, useIssueToRead, useProgress } from '../data/library';
 import { isAudioType } from '../data/mappers';
 import { showOf } from '../data/ours';
 import { formatSize } from '../data/text';
@@ -42,7 +42,7 @@ export function PageActions({ item, style }: { item: Item; style?: StyleProp<Vie
         <Burst on={loved} colors={[colors.primary, colors.accent, colors.text]} />
       </Round>
       {/* Its place is there from the start, so the others don't move when it's known what can be downloaded. */}
-      {showOf(item.itemId) ? (
+      {(detail ?? item).issues !== undefined ? null : showOf(item.itemId) ? ( // Hundreds of comics would fill the phone. Each has the button on its own pages.
         <EpisodesToKeep itemId={item.itemId} />
       ) : detail && !detail.lent ? (
         <Keep detail={detail} />
@@ -58,6 +58,7 @@ function Start({ item, detail }: { item: Item; detail: ItemDetail | null }) {
   const opened = usePlayer(s => audio && s.queue.tracks[0]?.itemId === item.itemId);
   const playing = usePlayer(s => s.playing) && opened;
   const begun = useProgress().has(item.itemId);
+  const next = useIssueToRead(detail);
   const [starting, setStarting] = useState(false);
 
   // A few hold something else entirely, such as a program or a set of pictures.
@@ -65,6 +66,7 @@ function Start({ item, detail }: { item: Item; detail: ItemDetail | null }) {
   let title: string;
   if (elsewhere) title = 'Open on archive.org';
   else if (audio) title = playing ? 'Pause' : opened || canResume(item.itemId) ? 'Resume' : 'Play';
+  else if (next) title = next.begun ? 'Read on' : next.issue.number ? `Read issue ${next.issue.number}` : 'Read';
   else title = detail?.lent ? 'Borrow' : begun ? 'Read on' : 'Read';
 
   const start = () => {

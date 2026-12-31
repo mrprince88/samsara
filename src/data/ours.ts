@@ -1,8 +1,8 @@
 import { drawnCover, type Motif } from '../theme/jackets';
 import type { Item } from './types';
 
-/** What the app put together itself: old radio shows, pages of Hindi recordings, and Hindi books. */
-export type Collection = 'radio' | 'hindi' | 'hindiBooks';
+/** What the app put together itself: old radio shows, pages of Hindi recordings, Hindi books, and comics. */
+export type Collection = 'radio' | 'hindi' | 'hindiBooks' | 'comics';
 
 /** Written by scripts/home/radio.mjs and hindi.mjs. */
 interface Written {
@@ -43,6 +43,31 @@ export interface OwnBook extends Record<string, unknown> {
   cover: string;
 }
 
+/** Written by scripts/home/comics.mjs. */
+export interface OwnComic extends Record<string, unknown> {
+  identifier: string;
+  title: string;
+  /** What else it may be looked for by: its name in the other letters. */
+  also?: string;
+  creator?: string;
+  language: 'hin' | 'eng';
+  /** Of a book, or about a person. Whoever types that name mostly means the book. */
+  book?: true;
+  /** How many are in it, if it's a series. */
+  issues?: number;
+  /** The issue and page that show best what it is. "bare" if the archive has no list of its pages. */
+  cover?: [set: string, page: number, bare?: 'bare'];
+}
+
+function coverOfComic({ identifier, cover }: OwnComic): string {
+  if (!cover) return `https://archive.org/services/img/${identifier}`;
+  const [set, page, bare] = cover;
+  const at = `https://archive.org/download/${identifier}/${encodeURIComponent(set)}`;
+  if (!bare) return `${at}/page/n${page}_w400.jpg`;
+  const name = encodeURIComponent(`${set}_jp2/${set}_${String(page).padStart(4, '0')}.jp2`);
+  return `${at}_jp2.zip/${name}&ext=jpg`;
+}
+
 const coverOf = (cover: string, words: string) => {
   const [colours, motif] = cover.split(' ');
   return drawnCover(Number(colours), motif as Motif, words);
@@ -66,6 +91,7 @@ interface Ours {
   radio: Show[];
   hindi: Show[];
   hindiBooks: OwnBook[];
+  comics: OwnComic[];
   shows: Map<string, Show>;
   items: Map<string, Item>;
 }
@@ -87,7 +113,17 @@ function all(): Ours {
       mediaType: 'texts',
       coverArt: coverOf(cover, title),
     });
-  ours = { radio, hindi, hindiBooks, shows, items };
+  const comics = require('./comics.json') as OwnComic[];
+  for (const comic of comics)
+    items.set(comic.identifier, {
+      itemId: comic.identifier,
+      title: comic.title,
+      creator: comic.creator ?? null,
+      mediaType: 'texts',
+      coverArt: coverOfComic(comic),
+      issues: comic.issues,
+    });
+  ours = { radio, hindi, hindiBooks, comics, shows, items };
   return ours;
 }
 
@@ -97,12 +133,29 @@ export const hindiBooks = (): readonly OwnBook[] => all().hindiBooks;
 /** The Hindi books that were chosen for the app, the best known first. */
 export const ownHindiBooks = (): Item[] => all().hindiBooks.map(book => all().items.get(book.identifier)!);
 
+export const comics = (): readonly OwnComic[] => all().comics;
+
+/** The comics that were chosen for the app, in one language or in both. */
+export const ownComics = (language?: OwnComic['language']): Item[] =>
+  all()
+    .comics.filter(comic => !language || comic.language === language)
+    .map(comic => all().items.get(comic.identifier)!);
+
+export const isComicOfBook = (itemId: string) => all().comics.some(comic => comic.identifier === itemId && comic.book);
+
+/** How many issues are in one of the app's own comics, if it's a series. */
+export const issuesOf = (itemId: string) => all().items.get(itemId)?.issues;
+
+export const isOwnComic = (itemId: string) => all().comics.some(comic => comic.identifier === itemId);
+
 export const showOf = (itemId: string): Show | undefined => all().shows.get(itemId);
 
 /** Under the archive's own name a show is "OTRR Suspense Singles", and most Hindi books are in English letters. */
 export function dressed<T extends Item>(item: T): T {
   const own = all().items.get(item.itemId);
-  return own ? { ...item, title: own.title, creator: own.creator, coverArt: own.coverArt } : item;
+  if (!own) return item;
+  const { title, creator, coverArt, issues } = own;
+  return { ...item, title, creator, coverArt, ...(issues ? { issues } : {}) };
 }
 
 /**
@@ -141,13 +194,22 @@ export function showsNamed(term: string): Item[] {
     .map(({ item }) => item);
 }
 
-/** The Hindi books with these words in their title or their author's name, in Hindi letters or in English ones. */
-export function hindiBooksNamed(term: string, by: 'any' | 'title' | 'author' = 'any'): Item[] {
+/** The app's Hindi books and comics with these words in their title or their author's name, in Hindi letters or English ones. */
+export function booksNamed(term: string, by: 'any' | 'title' | 'author' = 'any'): Item[] {
   const has = finder(term);
-  return all()
-    .hindiBooks.filter(({ title, latin, creator, author }) => {
-      const called = by === 'author' ? '' : `${title} ${latin}`;
-      return has(by === 'title' ? called : `${called} ${creator} ${author}`);
-    })
-    .map(book => all().items.get(book.identifier)!);
+  const names = [
+    ...all().hindiBooks.map(({ identifier, title, latin, creator, author }) => ({
+      identifier,
+      called: `${title} ${latin}`,
+      made: `${creator} ${author}`,
+    })),
+    ...all().comics.map(({ identifier, title, also = '', creator = '' }) => ({
+      identifier,
+      called: `${title} ${also}`,
+      made: creator,
+    })),
+  ];
+  return names
+    .filter(({ called, made }) => has(`${by === 'author' ? '' : called} ${by === 'title' ? '' : made}`))
+    .map(({ identifier }) => all().items.get(identifier)!);
 }

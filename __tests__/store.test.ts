@@ -302,6 +302,7 @@ describe('records', () => {
       downloads: 7,
       rating: 4.5,
       adult: false,
+      files: null,
     });
     expect(mapSearchDoc({ identifier: 'x' })).toMatchObject({ title: 'X', creator: null, year: null, downloads: 0 });
     expect(mapSearchDoc(doc('x', { year: '18--', avg_rating: 0 }))).toMatchObject({ year: null, rating: null });

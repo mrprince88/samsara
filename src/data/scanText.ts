@@ -1,6 +1,7 @@
 import { Device } from '../native';
 import { spokenText, type AloudPart, type AloudText } from './aloud';
 import { getValue, setValue } from './db';
+import { keyOf } from './issues';
 import { keepScans, loadScans, pageText, paragraphsOf, tidyParagraphs, type Scans } from './scans';
 import type { ItemDetail } from './types';
 
@@ -159,7 +160,8 @@ async function leavesOf(detail: ItemDetail, scans: Scans, text: string, leaves: 
   if (leaves.length === scans.total) return numbers;
   const all = [scans.leaves, scans.leaves.map(leaf => leaf - 1), numbers];
   const found = getValue<Record<string, number>>(WAYS, {});
-  if (all[found[detail.itemId]]) return all[found[detail.itemId]];
+  const key = keyOf(detail);
+  if (all[found[key]]) return all[found[key]];
   const said = (leaf: number) => text.slice(...(leaves[leaf] ?? [0, 0])).replace(LETTERS, '');
   for (const part of [0.5, 0.3, 0.7]) {
     const at = Math.floor(numbers.length * part);
@@ -167,7 +169,7 @@ async function leavesOf(detail: ItemDetail, scans: Scans, text: string, leaves: 
     if (page.length < 30) continue;
     const way = all.findIndex(leaf => said(leaf[at]).includes(page));
     if (way < 0) continue;
-    setValue(WAYS, { ...found, [detail.itemId]: way });
+    setValue(WAYS, { ...found, [key]: way });
     return all[way];
   }
   throw new Error("The text doesn't go with the pages.");
@@ -214,10 +216,10 @@ function once(key: string, ask: () => Promise<ScanText>): Promise<ScanText> {
 }
 
 export function loadScanText(detail: ItemDetail, scans: Scans): Promise<ScanText> {
-  const { home, scans: name, itemId } = detail;
+  const { home, scans: name } = detail;
   if (!name || !home) return Promise.reject(new Error('This book has no text.'));
   const base = `https://${home.server}${home.dir}/${encodeURIComponent(name)}`;
-  return once(itemId, () => fromLeaves(detail, scans, base).catch(() => fromLayout(scans, base)));
+  return once(keyOf(detail), () => fromLeaves(detail, scans, base).catch(() => fromLayout(scans, base)));
 }
 
 /** No Hindi is written without these, whether it's a novel or an old poem. All have the signs that get jumbled first. */

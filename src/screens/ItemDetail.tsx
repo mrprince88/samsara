@@ -4,15 +4,19 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Animated, ScrollView, Share, StyleSheet, View, type ViewInstance } from 'react-native';
 import { features } from '../config';
 import { describeError } from '../data/http';
+import { detailOfIssue } from '../data/issues';
 import {
   getFile,
   getOnlineCopy,
+  issueToRead,
   keptPage,
   MissingItemError,
   refreshDetail,
   fetchMoreBy,
   useDetail,
   useFiles,
+  useIssuesRead,
+  useIssueToRead,
   useMoreBy,
   useOtherForm,
 } from '../data/library';
@@ -22,14 +26,14 @@ import { showOf } from '../data/ours';
 import { useOpening } from '../data/opening';
 import { readAhead, streamable } from '../data/scans';
 import { formatLength, partTitle } from '../data/text';
-import type { BookFile, Item, ItemDetail } from '../data/types';
+import type { BookFile, Issue, Item, ItemDetail } from '../data/types';
 import { openSearch } from '../nav/actions';
 import type { Nav, Route } from '../nav/types';
 import { markOpened } from '../state/account';
 import { setUnavailable, useBookInView } from '../state/book';
 import { playFile, useCurrentTrack } from '../state/player';
 import { usePrefs } from '../state/prefs';
-import { readOn } from '../state/start';
+import { readIssue, readOn } from '../state/start';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { Chip, FullMessage, Icon, IconButton, Loading, Notice, Skeleton, TextButton, Txt } from '../ui/base';
 import { Bars } from '../ui/Bars';
@@ -40,6 +44,7 @@ import { useDockSpace } from '../ui/dock';
 import { openBook, PAGE_BAR } from '../ui/flight';
 import { Hero } from '../ui/Hero';
 import { openCover } from '../ui/Hinged';
+import { ACROSS, inRows, IssueRow, IssuesWaiting } from '../ui/Issues';
 import { Appear, Press } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
 import { PlayButton } from '../ui/PlayButton';
@@ -60,9 +65,11 @@ function useFreshDetail(itemId: string) {
     refreshDetail(itemId, controller.signal)
       .then(fresh => {
         setState({ loading: false, error: null });
-        const file = getFile(fresh.mainFile ?? '');
-        const kind = features.onlineReader ? streamable(fresh, file) : null;
-        if (kind === 'scans') readAhead(fresh, keptPage(fresh.mainFile ?? '')).catch(() => {});
+        // Of a series of comics it's one issue that opens.
+        const book = fresh.inside ? detailOfIssue(fresh, issueToRead(fresh).issue) : fresh;
+        const file = getFile(book.mainFile ?? '');
+        const kind = features.onlineReader ? streamable(book, file) : null;
+        if (kind === 'scans') readAhead(book, keptPage(book.mainFile ?? '')).catch(() => {});
         if (kind === 'text' && file) fetchBeginning(getOnlineCopy(file));
         // Other books by the author are a bonus; their absence isn't worth a message.
         if (fresh.creator) return fetchMoreBy(fresh.creators[0], controller.signal).catch(() => {});
@@ -152,6 +159,7 @@ function ShareButton({ detail }: { detail: ItemDetail }) {
 /** How many parts of a recording show before the rest are asked for. */
 const FIRST_PARTS = 8;
 const NONE: BookFile[] = [];
+const NO_ISSUES: Issue[] = [];
 
 function Body({
   book,
@@ -164,7 +172,7 @@ function Body({
   scroll: Animated.Value;
   onTitle: (end: number) => void;
 }) {
-  const { wide } = useLayout();
+  const { width, wide } = useLayout();
   const bottom = useDockSpace();
   const audio = isAudioType(book.mediaType);
   const follow = Animated.event([{ nativeEvent: { contentOffset: { y: scroll } } }], { useNativeDriver: true });
@@ -189,18 +197,47 @@ function Body({
       <Creators book={book} detail={detail} />
     </Hero>
   );
-  const opening = detail && !audio ? <HowItBegins detail={detail} /> : null;
+  const series = (detail ?? book).issues !== undefined;
+  const rows = useMemo(() => inRows(detail?.inside ?? NO_ISSUES), [detail]);
+  const read = useIssuesRead(book.itemId);
+  const next = useIssueToRead(detail);
+  const [room, setRoom] = useState(width);
+  const openIssue = useCallback((issue: Issue) => readIssue(detail ?? book, issue), [book, detail]);
+  // A comic begins with a picture. What a computer read off its first pages is seldom a sentence.
+  const opening = series ? (
+    <View>
+      <Txt accessibilityRole="header" kind="title" style={styles.issues}>
+        Issues
+      </Txt>
+      {rows.length > 0 ? null : <IssuesWaiting width={room} />}
+    </View>
+  ) : detail && !audio && !detail.comic ? (
+    <HowItBegins detail={detail} />
+  ) : null;
   const rest = detail ? <About detail={detail} /> : <Waiting />;
   const more = detail ? <MoreBy detail={detail} /> : null;
+  // The issues stand in the same list as the parts of a recording, so that nothing is drawn anew when it turns out that
+  // what has been opened is a series.
   const list = {
     contentContainerStyle: { paddingBottom: bottom },
-    data: few ? parts.slice(0, FIRST_PARTS) : parts,
-    extraData: [current, longest],
-    keyExtractor: (part: BookFile) => part.fileId,
+    data: series ? rows : few ? parts.slice(0, FIRST_PARTS) : parts,
+    extraData: [current, longest, read, next, room],
+    keyExtractor: (entry: BookFile | Issue[]) => (Array.isArray(entry) ? entry[0] : entry).fileId,
     maintainVisibleContentPosition: STAY_PUT,
-    renderItem: ({ item, index }: { item: BookFile; index: number }) => (
-      <Part file={item} index={index} longest={longest} current={item.fileId === current} onPlay={play} />
-    ),
+    renderItem: ({ item, index }: { item: BookFile | Issue[]; index: number }) =>
+      Array.isArray(item) ? (
+        <IssueRow
+          detail={detail!}
+          issues={item}
+          first={index * ACROSS}
+          width={room}
+          read={read}
+          current={next?.begun ? next.issue.fileId : null}
+          onOpen={openIssue}
+        />
+      ) : (
+        <Part file={item} index={index} longest={longest} current={item.fileId === current} onPlay={play} />
+      ),
   };
   const others = few ? (
     <TextButton title={`Show all ${parts.length} parts`} onPress={() => setAll(true)} testID="all_parts" />
@@ -219,8 +256,8 @@ function Body({
           <PageActions item={detail ?? book} style={styles.inPage} />
           {rest}
         </Animated.ScrollView>
-        <View style={[styles.flex, styles.beside]}>
-          <FlashList
+        <View onLayout={e => setRoom(e.nativeEvent.layout.width)} style={[styles.flex, styles.beside]}>
+          <FlashList<BookFile | Issue[]>
             {...list}
             ListHeaderComponent={opening}
             ListFooterComponent={
@@ -235,7 +272,7 @@ function Body({
     );
   }
   return (
-    <MovingList
+    <MovingList<BookFile | Issue[]>
       {...list}
       ListHeaderComponent={
         <>
@@ -462,7 +499,7 @@ function About({ detail }: { detail: ItemDetail }) {
           testID="description"
         >
           <Txt kind="title" style={styles.heading}>
-            {audio ? 'About this recording' : 'About this book'}
+            {audio ? 'About this recording' : detail.comic ? 'About this comic' : 'About this book'}
           </Txt>
           <Txt numberOfLines={5}>{detail.description.replace(/\n+/g, ' ')}</Txt>
           <Txt kind="heading" tone="accent" style={styles.readMore}>
@@ -545,6 +582,7 @@ const styles = StyleSheet.create({
   beside: { paddingTop: PAGE_BAR + space.l },
   inPage: { paddingHorizontal: space.l, paddingTop: space.gutter, maxWidth: 460 },
   creator: { minHeight: 44, justifyContent: 'center' },
+  issues: { marginTop: space.l, marginBottom: space.gutter, paddingHorizontal: space.l },
   block: { marginTop: space.l, paddingHorizontal: space.l, maxWidth: 640 },
   notice: { marginTop: space.l, marginHorizontal: space.gutter },
   lines: { gap: 14, paddingTop: space.m },

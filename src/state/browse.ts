@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { chosenOn } from '../data/chosen';
 import { findOnSubject, oncePerTitle } from '../data/library';
-import { HINDI } from '../data/query';
+import { ownComics } from '../data/ours';
+import { COMICS, HINDI, isComics } from '../data/query';
 import type { Item, Side } from '../data/types';
 import { usePrefs } from './prefs';
 import { useOwnShelf } from './week';
@@ -19,6 +20,16 @@ export interface Browsed {
   more: () => void;
 }
 
+/** The app's own comics in one language or both, in their order of these days. */
+function useComics(subject: string | null): Item[] {
+  const all = useOwnShelf('comics');
+  return useMemo(() => {
+    if (subject !== COMICS.hin && subject !== COMICS.eng) return all;
+    const these = new Set(ownComics(subject === COMICS.hin ? 'hin' : 'eng').map(comic => comic.itemId));
+    return all.filter(comic => these.has(comic.itemId));
+  }, [all, subject]);
+}
+
 /** The books on one subject: first those that were chosen for it, and further down whatever else the archive has. */
 export function useSubject(side: Side, subject: string | null): Browsed {
   'use no memo';
@@ -29,7 +40,10 @@ export function useSubject(side: Side, subject: string | null): Browsed {
   const [failure, setFailure] = useState('');
   const [, setArrived] = useState('');
   const inHindi = useOwnShelf('hindiBooks');
-  const chosen = !subject ? NONE : side === 'read' && subject === HINDI ? inHindi : chosenOn(subject, side);
+  const comics = useComics(subject);
+  let chosen = NONE;
+  if (subject && isComics(subject)) chosen = comics;
+  else if (subject) chosen = side === 'read' && subject === HINDI ? inHindi : chosenOn(subject, side);
   const asks = subject !== null && !seen.has(key) && failure !== key && (chosen.length === 0 || wanted === key);
   useEffect(() => {
     if (!asks) return;

@@ -1,3 +1,4 @@
+import { EXPLICIT, SAID } from './comicsLeftOut';
 import { inEnglishLetters } from './letters';
 import { LOOKUP_FIELDS, type LookupField, type MediaType } from './types';
 
@@ -71,6 +72,7 @@ export function creatorQuery(creator: string): string {
  */
 export function subjectQuery(subject: string, kind: MediaType): string {
   if (subject === HINDI && kind === 'texts') return hindiBooksQuery;
+  if (isComics(subject)) return comicsQuery(subject);
   const query = searchQuery(subject, ['subject'], [kind]);
   if (!query) return '';
   const uploads = kind === 'audio' ? 'opensource_audio' : 'opensource OR inlibrary OR printdisabled';
@@ -107,6 +109,33 @@ export const WEEKLY = {
     `OR audiobook) OR subject:(${LITERATURE} OR ${IN_ENGLISH_LETTERS} OR audiobook OR audiobooks OR literature OR sahitya) ` +
     `OR collection:librivoxaudio) AND ${FOR_ADULTS}`,
 };
+
+/* ---- Comics ---- */
+
+/** What the chips over the comics ask for, as if they were subjects. */
+export const COMICS = { all: 'comics/all', hin: 'comics/hin', eng: 'comics/eng' } as const;
+type Comics = (typeof COMICS)[keyof typeof COMICS];
+export const isComics = (subject: string): subject is Comics => Object.values<string>(COMICS).includes(subject);
+
+const NAMED = 'comic OR comics OR कॉमिक OR कॉमिक्स';
+const HINDI_COMICS = `(${IN_HINDI} AND (collection:comics OR subject:(${NAMED}) OR title:(${NAMED})))`;
+/** Of the English ones there are 18,000, so only those that are opened often. */
+const ENGLISH_COMICS = '(collection:comics AND language:(eng OR english OR en) AND downloads:[5000 TO 999999999])';
+
+function comicsQuery(which: Comics): string {
+  const kinds = {
+    [COMICS.all]: `(${HINDI_COMICS} OR ${ENGLISH_COMICS})`,
+    [COMICS.hin]: HINDI_COMICS,
+    [COMICS.eng]: ENGLISH_COMICS,
+  };
+  return (
+    `mediatype:texts AND ${kinds[which]} AND format:"Single Page Processed JP2 ZIP" AND ` +
+    `NOT subject:(${EXPLICIT.map(quoted).join(' OR ')}) AND NOT description:(${SAID.map(quoted).join(' OR ')}) AND ` +
+    'NOT collection:(manga OR manga_unsorted OR manga_novels OR manga_library OR inlibrary OR printdisabled OR no-preview)'
+  );
+}
+
+const quoted = (words: string) => (words.includes(' ') ? `"${words}"` : words);
 
 export const theseQuery = (ids: readonly string[]) => `identifier:(${ids.map(id => `"${id}"`).join(' OR ')})`;
 

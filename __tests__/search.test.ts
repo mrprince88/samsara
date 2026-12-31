@@ -52,7 +52,8 @@ test('one search looks on both sides, and each keeps its own count', async () =>
   await runSearch('  jane austen ');
   const { status, found, term } = useSearch.getState();
   expect([status, term]).toEqual(['done', 'jane austen']);
-  expect(found.read?.total).toBe(1472);
+  // The archive said nothing of the app's own comic of "Pride and Prejudice".
+  expect(found.read?.total).toBe(1473);
   await new Promise<void>(done => setTimeout(() => done(), 5));
   expect(useSearch.getState().found.listen?.total).toBe(51);
   expect(asked.length).toBe(2);
@@ -69,6 +70,8 @@ test('editions of one book stand together', async () => {
   expect(books.map(book => [book.item.title, book.others.length])).toEqual([
     ['Persuasion', 1],
     ['Emma', 0],
+    // Whoever looks for her books gets those first.
+    ['प्राइड एंड प्रेजुडिस', 0],
   ]);
 });
 

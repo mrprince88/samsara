@@ -17,6 +17,7 @@ export function Cover({
   shadow,
   box,
   instant,
+  onShape,
 }: {
   uri: string | null;
   width: number;
@@ -30,6 +31,8 @@ export function Cover({
   shadow?: boolean;
   /** To find out where on the screen it is. */
   box?: RefObject<ViewInstance | null>;
+  /** Told how high the picture is for its width, once it's here. */
+  onShape?: (ratio: number) => void;
   /** For a picture that's already on the screen somewhere else. */
   instant?: boolean;
 }) {
@@ -64,7 +67,9 @@ export function Cover({
             accessibilityIgnoresInvertColors
             fadeDuration={instant ? 0 : 200}
             onError={() => setFailed(uri)}
-            onLoad={() => {
+            onLoad={({ nativeEvent: { source } }) => {
+              // A view that's used again may still hear of the picture it had before.
+              if (source?.uri === uri && source.width > 0) onShape?.(source.height / source.width);
               if (!look) lookAt(uri);
             }}
             resizeMethod="resize"

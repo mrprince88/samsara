@@ -14,6 +14,22 @@ export interface Item {
   /** The year it came out and how many pages it has. Only search results say. */
   year?: string | null;
   pages?: number | null;
+  /** How many issues of a comic are in it. 0 if there are several and nobody has counted them. */
+  issues?: number;
+}
+
+/** One issue of a comic that's at the archive together with the others. */
+export interface Issue {
+  /** The file that can be downloaded, or what its pages are filed under if there's none. */
+  fileId: string;
+  /** What its pages are filed under. */
+  set: string;
+  /** "2", or "4A". Null if its name doesn't say. */
+  number: string | null;
+  /** Empty if its number is all there is to say. */
+  title: string;
+  /** The archive has no list of its pages, only the file they're in. */
+  bare?: boolean;
 }
 
 /** Books to read and recordings to listen to are kept apart everywhere. */
@@ -27,6 +43,8 @@ export interface ItemRecord extends Item {
   downloads: number;
   rating: number | null;
   adult: boolean;
+  /** How many files it has, where that was asked for. */
+  files?: number | null;
 }
 
 export interface ItemDetail {
@@ -45,6 +63,13 @@ export interface ItemDetail {
   lent: boolean;
   /** The name its scanned pages are filed under, if the archive has them. */
   scans?: string | null;
+  bare?: boolean;
+  comic?: boolean;
+  /** What's in it, if it's a series of comics, and how many that is. */
+  inside?: Issue[];
+  issues?: number;
+  /** It's about this one of them only. */
+  issue?: string;
   /** Where the archive keeps it, and the server that has it as well. */
   home?: { server: string; dir: string; twin?: string } | null;
   /** The year it came out, who brought it out, and how much of it there is. */

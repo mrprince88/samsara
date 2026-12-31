@@ -1,7 +1,7 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
-import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Animated, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { HINDI } from '../data/query';
 import { shelvesOf } from '../data/shelves';
 import type { Item } from '../data/types';
@@ -9,15 +9,12 @@ import { setFrontBook } from '../state/book';
 import { useSubject } from '../state/browse';
 import { useHomeSections, useHomeUpkeep } from '../state/home';
 import { useTurn } from '../state/turn';
-import { radius, space, useLayout } from '../theme';
+import { space, useLayout } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
-import { bookLabel } from '../ui/book';
-import { Cover } from '../ui/Cover';
+import { STAGGER, WallBook } from '../ui/book';
 import { Deck, deckStep } from '../ui/Deck';
 import { useDockSpace } from '../ui/dock';
-import { openBook } from '../ui/flight';
 import { Lights } from '../ui/Lights';
-import { Press } from '../ui/motion';
 import { Screen, useClockShade } from '../ui/screen';
 import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
@@ -25,8 +22,6 @@ import { HomeTop } from '../ui/Side';
 import { SubjectBar, SubjectEnd } from '../ui/Subjects';
 
 const GAP = 14;
-/** How far down the second column starts, so the wall reads as a wall and not as a table. */
-const STAGGER = 46;
 const MARGIN = space.l - GAP / 2;
 /** Books that arrive late mustn't push the page along. */
 const STAY_PUT = { disabled: true };
@@ -74,6 +69,7 @@ export function ReadScreen() {
               <Front items={front} />
               <Shelf side="read" style={styles.shelf} />
               <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
+              <OwnShelf shelf="comics" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>
                 Find your next one
               </Txt>
@@ -159,38 +155,6 @@ function Waiting({ columns, across }: { columns: number; across: number }) {
   );
 }
 
-const WallBook = memo(function WallBook({ item, width }: { item: Item; width: number }) {
-  const cover = useRef<ViewInstance>(null);
-  return (
-    <Press
-      accessibilityLabel={bookLabel(item)}
-      accessibilityRole="button"
-      onPress={() => openBook(item, cover)}
-      style={{ width, marginBottom: 22 }}
-      testID="wall_book"
-    >
-      <Cover
-        box={cover}
-        uri={item.coverArt}
-        width={width}
-        height={Math.round(width * 1.46)}
-        mediaType={item.mediaType}
-        title={item.title}
-        creator={item.creator}
-        round={radius.s}
-      />
-      <Txt kind="item" numberOfLines={2} style={styles.wallTitle}>
-        {item.title}
-      </Txt>
-      {item.creator ? (
-        <Txt kind="small" tone="muted" numberOfLines={1}>
-          {item.creator}
-        </Txt>
-      ) : null}
-    </Press>
-  );
-});
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   // The wall is set in from the edges; what's above it isn't.
@@ -205,5 +169,4 @@ const styles = StyleSheet.create({
   // Its cards end in room for a second line of title.
   ownShelf: { marginTop: 14 },
   browse: { paddingHorizontal: space.l, marginTop: 22, marginBottom: space.m },
-  wallTitle: { marginTop: 9 },
 });

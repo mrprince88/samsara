@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { Image } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import { getValue, setValue } from '../src/data/db';
-import { ownHindiBooks, showsIn, type Collection } from '../src/data/ours';
+import { ownComics, ownHindiBooks, showsIn, type Collection } from '../src/data/ours';
 import { subjectQuery, WEEKLY } from '../src/data/query';
 import type { Item } from '../src/data/types';
 import { setPrefs } from '../src/state/prefs';
@@ -39,13 +39,14 @@ const doc = (identifier: string, title: string, mediatype: string) => ({
   language: 'hin',
 });
 /** What the archive says of each shelf. An error is a connection that fails. */
-function archive(answers: Record<Collection, object[] | Error>) {
+function archive(answers: Record<Exclude<Collection, 'comics'>, object[] | Error>, comics: object[] | Error = []) {
   const asked: string[] = [];
   jest.spyOn(globalThis, 'fetch').mockImplementation(async input => {
     const url = decodeURIComponent(String(input));
     asked.push(url);
-    const answer =
-      answers[url.includes('mediatype:texts') ? 'hindiBooks' : url.includes('mediatype:audio') ? 'hindi' : 'radio'];
+    const answer = url.includes('nagraj')
+      ? comics
+      : answers[url.includes('mediatype:texts') ? 'hindiBooks' : url.includes('mediatype:audio') ? 'hindi' : 'radio'];
     if (answer instanceof Error) throw answer;
     return { ok: true, status: 200, text: async () => JSON.stringify({ response: { docs: answer } }) } as Response;
   });
@@ -64,12 +65,19 @@ test('without having asked, the shelves are whole', () => {
   expect(idsOn('radio')).toEqual(own('radio'));
   expect(idsOn('hindi').sort()).toEqual(own('hindi').sort());
   expect(on('hindiBooks')).toEqual(ownHindiBooks());
+  // Hindi and English ones take turns.
+  const [hindi, english] = [ownComics('hin'), ownComics('eng')];
+  expect(on('comics').slice(0, 4)).toEqual([hindi[0], english[0], hindi[1], english[1]]);
+  expect(on('comics')).toHaveLength(ownComics().length);
 });
 
 test('an answer goes on the shelves when nobody is looking, and what the app has stays behind it', async () => {
-  const asked = archive({ radio, hindi: [doc('vikrant', 'Detective Vikrant', 'audio')], hindiBooks: books });
+  const asked = archive({ radio, hindi: [doc('vikrant', 'Detective Vikrant', 'audio')], hindiBooks: books }, [
+    { identifier: 'tintin_201806' },
+    { identifier: 'chacha-chaudhary' },
+  ]);
   await refreshWeek(start);
-  expect(asked).toHaveLength(3);
+  expect(asked).toHaveLength(4);
   expect(asked.every(url => url.includes('sort[]=week desc&sort[]=downloads desc'))).toBe(true);
   expect(idsOn('radio')).toEqual(own('radio'));
 
@@ -79,6 +87,9 @@ test('an answer goes on the shelves when nobody is looking, and what the app has
   // The new recording comes second, after one of the app's own pages.
   expect(idsOn('hindi')[1]).toBe('vikrant');
   expect(idsOn('hindi')).toHaveLength(own('hindi').length + 1);
+
+  // What's opened most comes first in each language.
+  expect(idsOn('comics').slice(0, 2)).toEqual(['chacha-chaudhary', 'tintin_201806']);
 
   const shelf = on('hindiBooks');
   expect(shelf.slice(0, 3).map(item => item.title)).toEqual(['ययाति', 'गबन', 'गोदान']);
@@ -98,21 +109,21 @@ test('whoever just got the app keeps the shelves that came with it for two hours
 });
 
 test('it is asked every two days', async () => {
-  const asked = archive({ radio, hindi: [], hindiBooks: books });
+  const asked = archive({ radio, hindi: [], hindiBooks: books }, [{ identifier: 'billoo' }]);
   await refreshWeek(start + DAY);
   expect(asked).toHaveLength(0);
   await refreshWeek(start + 2 * DAY);
-  expect(asked).toHaveLength(3);
+  expect(asked).toHaveLength(4);
   // The one that got no answer is asked for again, and keeps what it had.
   await refreshWeek(start + 2 * DAY + 1000);
-  expect(asked).toHaveLength(4);
+  expect(asked).toHaveLength(5);
   expect(getValue<Record<string, { ids: string[] }>>('week', {}).hindi.ids).toEqual(['vikrant']);
 });
 
 test('without a connection everything stays, and it is asked for again next time', async () => {
   const none = new TypeError('Network request failed');
   const before = getValue('week', {});
-  const asked = archive({ radio: none, hindi: none, hindiBooks: none });
+  const asked = archive({ radio: none, hindi: none, hindiBooks: none }, none);
   await refreshWeek(start + 5 * DAY);
   expect(getValue('week', {})).toEqual(before);
   asked.length = 0;
@@ -121,7 +132,7 @@ test('without a connection everything stays, and it is asked for again next time
 });
 
 test('each time the shelves begin further on, and nothing falls off them', () => {
-  for (const shelf of ['radio', 'hindi', 'hindiBooks'] as const) {
+  for (const shelf of ['radio', 'hindi', 'hindiBooks', 'comics'] as const) {
     useTurn.setState({ turn: 0 });
     const monday = idsOn(shelf);
     useTurn.setState({ turn: 1 });

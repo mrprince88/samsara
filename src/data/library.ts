@@ -1,12 +1,14 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 import { aboutWork, justAdded, metadata, openedMost, search, searchPage } from './archive';
-import { all, first, placeholders, useLive, write, writeBatch } from './db';
+import { isLeftOut } from './comicsLeftOut';
+import { all, first, getValue, placeholders, setValue, useLive, write, writeBatch } from './db';
 import { detailOfShow, episodesOf } from './episodes';
 import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf, toReadOnline } from './mappers';
-import { dressed, showOf } from './ours';
-import { creatorQuery, searchQuery, subjectQuery } from './query';
+import { detailOfIssue } from './issues';
+import { dressed, isOwnComic, issuesOf, showOf } from './ours';
+import { creatorQuery, isComics, searchQuery, subjectQuery } from './query';
 import { plainTitle } from './text';
-import type { BookFile, Item, ItemDetail, ItemRecord, LookupField, MediaType, PastSearch, Side } from './types';
+import type { BookFile, Issue, Item, ItemDetail, ItemRecord, LookupField, MediaType, PastSearch, Side } from './types';
 
 const KIND: Record<Side, MediaType> = { read: 'texts', listen: 'audio' };
 
@@ -98,8 +100,19 @@ export async function findOnSubject(
   if (!query) return [];
   const { items } = await searchPage(query, signal);
   setTimeout(() => store(items).catch(() => {}), 0);
+  if (isComics(subject))
+    return items.filter(item => !item.adult && !isLeftOut(item) && (item.files ?? 0) < TOO_MANY).map(asSeries);
   return hideAdult ? items.filter(item => !item.adult) : items;
 }
+
+/** Each issue of a comic comes with some thirteen files. */
+const SEVERAL = 45;
+/** The list of so many is megabytes long, and takes a phone too long to go through. */
+const TOO_MANY = 4000;
+
+/** How many issues are in it takes a question for each, but that there are several can be told. */
+const asSeries = (item: ItemRecord): Item =>
+  item.issues === undefined && (item.files ?? 0) >= SEVERAL ? { ...item, issues: 0 } : item;
 
 /** Books that came with the app, as archive.org lists them. */
 export const addBooks = async (docs: readonly Record<string, unknown>[]): Promise<void> =>
@@ -175,7 +188,9 @@ const surnameOf = (creator: string | null | undefined) => {
 export function byBook(items: readonly Item[]): Edition[] {
   const books = new Map<string, Edition>();
   for (const item of items) {
-    const key = plainTitle(item.title) ? `${titleKey(item)}/${surnameOf(item.creator)}` : item.itemId;
+    // A comic is no edition of the book it was made of.
+    const key =
+      plainTitle(item.title) && !isOwnComic(item.itemId) ? `${titleKey(item)}/${surnameOf(item.creator)}` : item.itemId;
     const book = books.get(key);
     if (book) book.others.push(item);
     else books.set(key, { item, others: [] });
@@ -219,15 +234,16 @@ export function otherForm(name: string, mediaType: string | null, creator: strin
   const other = sideOf(mediaType) === 'read' ? 'listen' : 'read';
   const sql = `SELECT ${ITEM} FROM books WHERE plain = ? AND mediaType = ? AND adult = 0 ORDER BY downloads DESC`;
   const surname = surnameOf(creator);
-  return booksFrom(sql, [title, KIND[other]]).find(item => surnameOf(item.creator) === surname) ?? null;
+  const same = (item: Item) => surnameOf(item.creator) === surname && !isOwnComic(item.itemId);
+  return booksFrom(sql, [title, KIND[other]]).find(same) ?? null;
 }
 
 /** The best-loved book by the first of these people who wrote one, among those the phone knows. */
 export function bookByOneOf(names: readonly string[]): Item | null {
   const sql = `SELECT ${ITEM} FROM books WHERE mediaType = 'texts' AND adult = 0 AND instr(people, ?) > 0
-    ORDER BY downloads DESC LIMIT 1`;
+    ORDER BY downloads DESC LIMIT 8`;
   for (const name of names) {
-    const [book] = booksFrom(sql, [`|${nameKey(name)}|`]);
+    const book = booksFrom(sql, [`|${nameKey(name)}|`]).find(item => !isOwnComic(item.itemId));
     if (book) return book;
   }
   return null;
@@ -245,14 +261,20 @@ function withAbout(detail: ItemDetail, about: string | null): ItemDetail {
 
 const aboutOf = (work: string) => first<{ about: string }>('SELECT about FROM works WHERE work = ?', [work])?.about;
 
-export function getDetail(itemId: string): ItemDetail | null {
+/** With the file of one issue of a comic, it's about that issue. */
+export function getDetail(itemId: string, fileId?: string): ItemDetail | null {
   const show = showOf(itemId);
   if (show) return detailOfShow(show);
   const kept = first<{ json: string; about: string | null }>(
     'SELECT json, about FROM details LEFT JOIN works USING (work) WHERE itemId = ?',
     [itemId],
   );
-  return kept && withAbout(JSON.parse(kept.json) as ItemDetail, kept.about);
+  if (!kept) return null;
+  const detail = withAbout(JSON.parse(kept.json) as ItemDetail, kept.about);
+  // An earlier version of the app kept a series as one book. It's asked for anew.
+  if (!detail.inside && issuesOf(itemId)) return null;
+  const issue = fileId && detail.inside?.find(one => one.fileId === fileId);
+  return issue ? detailOfIssue(detail, issue) : detail;
 }
 
 const FILE = `SELECT fileId, itemId, details.title AS itemTitle, name, files.title AS title, extension, format, creator,
@@ -431,13 +453,60 @@ export const keepPage = (fileId: string, page: number, pages = 0): void =>
     [fileId, page, pages],
   );
 
-/** How far along each book is, from 0 to 1. One that's there as several files is as far as the furthest of them. */
+/** Which issue of each series of comics was opened last. */
+const issuesOpened = () => getValue<Record<string, string>>('issueAt', {});
+
+export const keepIssue = ({ itemId }: Pick<Item, 'itemId'>, issue: Issue): void =>
+  setValue('issueAt', { ...issuesOpened(), [itemId]: issue.fileId });
+
+/** The issue to go on with: the one that was opened last, or the next if that has been read to its end. */
+export function issueToRead({ itemId, inside = [] }: Pick<ItemDetail, 'itemId' | 'inside'>): {
+  issue: Issue;
+  begun: boolean;
+} {
+  const opened = issuesOpened()[itemId];
+  const at = inside.findIndex(issue => issue.fileId === opened);
+  if (at < 0) return { issue: inside[0], begun: false };
+  const next = inside[at + 1];
+  return next && partRead(opened) === 1 ? { issue: next, begun: false } : { issue: inside[at], begun: true };
+}
+
+const partRead = (fileId: string) => {
+  const place = first<{ page: number; pages: number }>('SELECT page, pages FROM places WHERE fileId = ?', [fileId]);
+  return place && place.pages > 0 ? Math.min(1, place.page / place.pages) : 0;
+};
+
+export const useIssueToRead = (detail: ItemDetail | null) =>
+  useLive(['places', 'kv'], () => (detail?.inside ? issueToRead(detail) : null), [detail]);
+
+/** How much of each issue has been read, from 0 to 1, for those that have been opened. */
+export const useIssuesRead = (itemId: string): Map<string, number> =>
+  useLive(
+    ['places'],
+    () => {
+      const rows = all<{ fileId: string; part: number }>(
+        // Everything that begins with the id and a stroke, which "0" comes right after.
+        `SELECT fileId, MIN(1.0, page * 1.0 / MAX(pages, 1)) AS part FROM places
+          WHERE fileId > ? AND fileId < ? AND pages > 0`,
+        [`${itemId}/`, `${itemId}0`],
+      );
+      return new Map(rows.map(({ fileId, part }) => [fileId, part]));
+    },
+    [itemId],
+  );
+
+/**
+ * How far along each book is, from 0 to 1. One that's there as several files is as far as the furthest of them, and a series
+ * of comics as far as the issue that was opened last.
+ */
 function progress(): Map<string, number> {
   const read = new Map<string, number>();
+  const issues = issuesOpened();
   for (const { fileId, page, pages } of all<{ fileId: string; page: number; pages: number }>(
     'SELECT fileId, page, pages FROM places WHERE pages > 0',
   )) {
     const itemId = fileId.split('/')[0];
+    if (issues[itemId] && issues[itemId] !== fileId) continue;
     read.set(itemId, Math.max(read.get(itemId) ?? 0, Math.min(1, page / pages)));
   }
   return read;

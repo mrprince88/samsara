@@ -3,15 +3,15 @@ import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { showOf, showsIn, type Collection } from '../data/ours';
-import { HINDI } from '../data/query';
+import { showOf, showsIn, type Collection, type Show } from '../data/ours';
+import { COMICS, HINDI } from '../data/query';
 import type { Item } from '../data/types';
 import type { Route } from '../nav/types';
 import { useSubject } from '../state/browse';
 import { useOwnShelf } from '../state/week';
 import { space, useLayout } from '../theme';
 import { Chip, IconButton, Txt } from '../ui/base';
-import { BookCard } from '../ui/book';
+import { BookCard, STAGGER, WallBook } from '../ui/book';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import { SHELF_NAME } from '../ui/OwnShelf';
@@ -24,10 +24,11 @@ const MARGIN = space.l - GAP / 2;
 /** Everything on one of the shelves the app put together itself. */
 export function AllScreen() {
   const { shelf } = useRoute<Route<'All'>>().params;
+  if (shelf === 'comics') return <Comics />;
   return shelf === 'hindiBooks' ? <HindiBooks /> : <Shows shelf={shelf} />;
 }
 
-function Shows({ shelf }: { shelf: Exclude<Collection, 'hindiBooks'> }) {
+function Shows({ shelf }: { shelf: Show['collection'] }) {
   const items = useOwnShelf(shelf);
   const kinds = [...new Set(showsIn(shelf).map(show => show.kind))];
   const [kind, setKind] = useState<string | null>(null);
@@ -63,15 +64,38 @@ function HindiBooks() {
   );
 }
 
+const LANGUAGES = [
+  { of: COMICS.all, title: 'All' },
+  { of: COMICS.hin, title: 'Hindi' },
+  { of: COMICS.eng, title: 'English' },
+];
+
+function Comics() {
+  const [chosen, setChosen] = useState<string>(COMICS.all);
+  const browsed = useSubject('read', chosen);
+  return (
+    <Grid items={browsed.items ?? []} shelf="comics" wall end={<SubjectEnd browsed={browsed} />} onEnd={browsed.more}>
+      <View accessibilityRole="tablist" style={[styles.kinds, styles.languages]}>
+        {LANGUAGES.map(({ of, title }) => (
+          <Chip key={of} title={title} selected={chosen === of} onPress={() => setChosen(of)} testID="language" />
+        ))}
+      </View>
+    </Grid>
+  );
+}
+
 function Grid({
   items,
   shelf,
+  wall = false,
   end,
   onEnd,
   children,
 }: {
   items: Item[];
   shelf: Collection;
+  /** Every second column starts further down. */
+  wall?: boolean;
   end?: React.ReactElement;
   onEnd?: () => void;
   children?: React.ReactNode;
@@ -84,14 +108,19 @@ function Grid({
   const [room, setRoom] = useState(width);
   const columns = wide ? 4 : 2;
   const across = Math.floor((room - space.l * 2 - GAP * (columns - 1)) / columns);
-  const square = shelf !== 'hindiBooks';
+  const square = shelf === 'radio' || shelf === 'hindi';
   const renderItem = useCallback(
-    ({ item }: { item: Item }) => (
-      <View style={styles.cell}>
-        <BookCard item={item} width={across} square={square} />
-      </View>
-    ),
-    [across, square],
+    ({ item, index }: { item: Item; index: number }) =>
+      wall ? (
+        <View style={[styles.brick, index < columns && index % 2 === 1 && styles.lower]}>
+          <WallBook item={item} width={across} />
+        </View>
+      ) : (
+        <View style={styles.cell}>
+          <BookCard item={item} width={across} square={square} />
+        </View>
+      ),
+    [across, columns, square, wall],
   );
   return (
     <Screen>
@@ -114,6 +143,7 @@ function Grid({
               {children}
             </View>
           }
+          masonry={wall}
           numColumns={columns}
           onEndReached={onEnd}
           onEndReachedThreshold={1}
@@ -134,5 +164,9 @@ const styles = StyleSheet.create({
   header: { marginHorizontal: -MARGIN, paddingBottom: space.m },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.m },
   kinds: { gap: space.s, paddingHorizontal: space.l, paddingBottom: space.s },
+  // The piles rise above their covers.
+  languages: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: space.s },
   cell: { paddingHorizontal: GAP / 2, paddingBottom: space.m },
+  brick: { paddingHorizontal: GAP / 2 },
+  lower: { paddingTop: STAGGER },
 });

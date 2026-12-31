@@ -1,7 +1,7 @@
 import { dayOf, episodesOf, stretchesOf } from '../src/data/episodes';
 import { getDetail, getFile, getFiles, getPlayable, refreshDetail } from '../src/data/library';
 import { mapSearchDoc } from '../src/data/mappers';
-import { dressed, hindiBooks, hindiBooksNamed, ownHindiBooks, showOf, showsIn, showsNamed } from '../src/data/ours';
+import { dressed, hindiBooks, booksNamed, ownHindiBooks, showOf, showsIn, showsNamed } from '../src/data/ours';
 import { Player } from '../src/native';
 import {
   heardIn,
@@ -133,7 +133,7 @@ test('shows are found by their name, in either language', () => {
 });
 
 test('Hindi books are found in Hindi letters and in English ones, however they are spelled', () => {
-  const found = (term: string, by?: 'any' | 'title' | 'author') => hindiBooksNamed(term, by).map(item => item.title);
+  const found = (term: string, by?: 'any' | 'title' | 'author') => booksNamed(term, by).map(item => item.title);
   for (const term of ['कामायनी', 'kamayani', 'Kaamaayani']) expect(found(term)).toEqual(['कामायनी']);
   for (const term of ['गबन', 'ग़बन', 'gaban']) expect(found(term)).toEqual(['ग़बन']);
   for (const term of ['चन्द्रकान्ता', 'चंद्रकांता', 'chandrakanta'])

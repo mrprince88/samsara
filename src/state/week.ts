@@ -4,7 +4,7 @@ import { orderOfWeek } from '../data/archive';
 import { getValue, setValue } from '../data/db';
 import { episodesOf } from '../data/episodes';
 import { fetchPopular, itemsById, oncePerTitle } from '../data/library';
-import { ownHindiBooks, showsIn, type Collection } from '../data/ours';
+import { ownComics, ownHindiBooks, showsIn, type Collection } from '../data/ours';
 import { WEEKLY } from '../data/query';
 import { turned } from '../data/homepage';
 import type { Item } from '../data/types';
@@ -14,13 +14,13 @@ import { usePrefs } from './prefs';
 import { isFirstVisit, isTime, useTurn } from './turn';
 
 /**
- * The shelves the app put together itself: old radio shows, and what there is in Hindi. What's on them comes with the app,
+ * The shelves the app put together itself: old radio shows, comics, and what there is in Hindi. What's on them comes with the app,
  * so they're whole without a connection. Every two days each asks archive.org what people open most. That goes first from then
  * on, and brings in new Hindi books and recordings. And each time they begin a little further on, as the home pages do.
  */
 
 /** How many go to the back of a shelf at a time: as many as are in sight. */
-const STEP = { radio: 3, hindi: 1, hindiBooks: 4 };
+const STEP = { radio: 3, hindi: 1, hindiBooks: 4, comics: 4 };
 /** As many covers as a shelf shows before it's scrolled. */
 const IN_SIGHT = 4;
 /** New recordings stand between the app's own pages, and there aren't many of those. */
@@ -54,19 +54,22 @@ const ASK: Record<Collection, () => Promise<string[]>> = {
     return (await fetchPopular(WEEKLY.hindi, true)).filter(id => !known.has(id)).slice(0, MOST_NEW);
   },
   hindiBooks: () => fetchPopular(WEEKLY.hindiBooks, true),
+  // Only the app's own: what others are like, nobody has looked at.
+  comics: () => orderOfWeek(ownComics().map(comic => comic.itemId)),
 };
 
 function itemsOn(shelf: Collection, week: Week, hideAdult: boolean, turn: number): Item[] {
   const ids = week[shelf]?.ids ?? [];
   const by = turn * STEP[shelf];
-  if (shelf === 'radio') {
-    const place = new Map(ids.map((id, i) => [id, i]));
-    const placeOf = (item: Item) => place.get(item.itemId) ?? ids.length;
-    const shows = showsIn('radio').map(show => show.item);
-    return turned(
-      shows.sort((a, b) => placeOf(a) - placeOf(b)),
-      by,
-    );
+  const place = new Map(ids.map((id, i) => [id, i]));
+  const placeOf = (item: Item) => place.get(item.itemId) ?? ids.length;
+  const inPlace = (items: Item[]) => items.sort((a, b) => placeOf(a) - placeOf(b));
+  if (shelf === 'radio') return turned(inPlace(showsIn('radio').map(show => show.item)), by);
+  if (shelf === 'comics') {
+    // Hindi and English ones take turns, so that both are in sight.
+    const [hindi, english] = [inPlace(ownComics('hin')), inPlace(ownComics('eng'))];
+    const both = english.flatMap((item, i) => (hindi[i] ? [hindi[i], item] : [item]));
+    return turned([...both, ...hindi.slice(english.length)], by);
   }
   const known = itemsById(ids, !hideAdult);
   const fresh = ids.flatMap(id => known.get(id) ?? []);

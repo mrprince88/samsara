@@ -19,6 +19,7 @@ const FIELDS = [
   'runtime',
   'year',
   'imagecount',
+  'files_count',
 ];
 /** The one collection that matters: books that aren't for every shelf. */
 const UNSUITABLE = 'no-preview';

@@ -50,7 +50,7 @@ Downloads.onChange(json => {
   if (entry.status === 'COMPLETED' && before && before !== 'COMPLETED') {
     arrived(downloadSide(entry));
     if (extensionOf(entry.request.fileName) === 'pdf') {
-      requestIdleCallback(() => keepWords(entry.uri, getDetail(entry.request.itemId)).catch(() => {}));
+      requestIdleCallback(() => keepWords(entry.uri, getDetail(entry.request.itemId, entry.id)).catch(() => {}));
     }
   }
   useDownloads.setState(({ byId }) => {
