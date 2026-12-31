@@ -30,8 +30,8 @@ export interface Spec extends TurboModule {
    */
   openInBrowser(url: string, color: string, dark: boolean): boolean;
   /**
-   * Keeps the page in a web view from asking these hosts for anything, or from none if the list is empty. Resolves to
-   * false where the phone can't do that, before Android 8.
+   * Keeps the page in a web view from asking these hosts for anything, or from none if the list is empty, and from
+   * downloading files. Resolves to false where the phone can't do that, before Android 8.
    */
   quietPage(view: number, hosts: ReadonlyArray<string>): Promise<boolean>;
   /** What a page of a PDF says, as JSON: { pages, text }. `text` is null before Android 15. Pages count from 1. */

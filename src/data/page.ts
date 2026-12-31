@@ -26,6 +26,9 @@ export function messageOf(data: string): PageMessage | null {
   }
 }
 
+/** Where a page may go. Any other address is for another app, and a page nobody sees has no business opening one. */
+export const mayGoTo = (url: string) => /^(?:https?:|about:)/i.test(url);
+
 /**
  * Who sells ads and follows readers around. Nobody here has to do with subscribing or signing in, and neither do any of
  * the services that websites do that with: a website's own notices always come through. Pages are only read here, so leaving

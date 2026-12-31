@@ -28,7 +28,7 @@ private const val TRIES = 30
 private const val FRAME = 16L
 
 /**
- * Has a page's web view leave these hosts alone. The page asks for it before its views are on the screen, so they may
+ * Has a page's web view leave these hosts alone, and download nothing. The page asks for it before its views are on the screen, so they may
  * have to be waited for. Says false if there's no web view, or it can't be done on this phone.
  */
 fun keepQuiet(context: ReactApplicationContext, tag: Int, hosts: Set<String>, tries: Int = TRIES, done: (Boolean) -> Unit) {
@@ -40,6 +40,7 @@ fun keepQuiet(context: ReactApplicationContext, tag: Int, hosts: Set<String>, tr
     UiThreadUtil.runOnUiThread({ keepQuiet(context, tag, hosts, tries - 1, done) }, FRAME)
     return
   }
+  web.setDownloadListener(null)
   val client = web.webViewClient
   if (client is QuietClient) client.hosts = hosts else web.webViewClient = QuietClient(client, hosts)
   done(true)

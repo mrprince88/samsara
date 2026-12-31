@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { findNodeHandle, StyleSheet, View, type ViewInstance } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { AD_HOSTS, messageOf, readPage, startPage } from '../data/page';
+import { AD_HOSTS, mayGoTo, messageOf, readPage, startPage } from '../data/page';
 import { Device } from '../native';
 
 /** What became of an article's page. */
@@ -15,6 +15,9 @@ export type Outcome =
 
 /** Longer than this nobody waits, and the website can still be opened. */
 const PATIENCE = 20_000;
+
+/** What isn't on this list goes to another app without asking, so `mayGoTo` decides instead. */
+const ANYWHERE = ['*'];
 
 /**
  * Opens the page of an article out of sight and asks it for its text. It has to have the size of a screen, as what a
@@ -91,6 +94,9 @@ export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outc
           }
         }}
         onRenderProcessGone={() => answer({ type: 'website' })}
+        // Left to itself, the web view hands every address it can't open to another app.
+        onShouldStartLoadWithRequest={({ url }) => mayGoTo(url)}
+        originWhitelist={ANYWHERE}
         setSupportMultipleWindows={false}
         source={ready ? { uri: link } : undefined}
         style={styles.web}
