@@ -47,7 +47,7 @@ npm test && npm run typecheck && npm run lint
 | Books, search, covers                                             | archive.org                                       |
 | The rest of a subject, once you've scrolled past the chosen books | archive.org                                       |
 | What a book with no description is about                          | openlibrary.org, asked by the book's number there |
-| What people open most this week, for the home pages               | archive.org, once a day                           |
+| What people open most, for the home pages                         | archive.org, once a day                           |
 | Accounts and sync                                                 | Your own Firebase project; off until you add one  |
 | Book summaries                                                    | OpenAI, with your own key; off until you add one  |
 
@@ -56,9 +56,13 @@ The books of each subject are chosen by hand, as "title; author", in `scripts/ho
 The home pages draw on two lists:
 
 - **The app's own,** in `src/data/home.json`, so there's plenty to choose from at the first start and without a connection. To change it, edit `scripts/home/sections.json` and run `node scripts/home/build.mjs`, which looks up the titles at archive.org.
-- **archive.org's own,** which is what people there open most this week, in its order: its books, those of Project Gutenberg, and LibriVox's recordings. It's asked for once a day and kept on the phone: `POPULAR` in `src/data/query.ts` says which books count. Its books join the end of the page while you're on it, and go first from the next start on. If the archive can't be reached, the pages stay as they are. Anyone can add books to the archive, so what's popular there isn't always free of copyright.
+- **archive.org's own,** which is what people there open most, in its order: its books, those of Project Gutenberg, and LibriVox's recordings, with LibriVox's newest beside them. They're asked for once a day and kept on the phone: `POPULAR` and `NEWEST` in `src/data/query.ts` say which books count. They join the end of the page while you're on it, and go first from the next start on. If the archive can't be reached, the pages stay as they are. Anyone can add books to the archive, so what's popular there isn't always free of copyright.
 
-The shelves of radio shows and of Hindi are chosen by hand too, in `scripts/home/radio.json`, `hindi.json` and `hindiBooks.json`. The script beside each looks everything up at archive.org and writes what comes with the app: the lists to `src/data`, and the episodes of every show to `android/app/src/main/assets/episodes`. Once a day the app asks archive.org which of them people open most this week, along with new Hindi titles (`WEEKLY` in `src/data/query.ts`), and puts the shelves in that order from the next start on. Children's stories are left out.
+The archive's order changes slowly, and there are weeks when it doesn't count at all: nothing was counted after 18 November 2026. So the pages don't rely on it. Every day each list begins a little further on (`src/state/turn.ts`), and the front of both pages is made of other books than the day before. A day's covers are fetched the day before, so it's all there at the first start, also without a connection.
+
+The shelves of radio shows and of Hindi are chosen by hand too, in `scripts/home/radio.json`, `hindi.json` and `hindiBooks.json`. The script beside each looks everything up at archive.org and writes what comes with the app: the lists to `src/data`, and the episodes of every show to `android/app/src/main/assets/episodes`. Once a day the app asks archive.org which of them people open most, along with new Hindi titles (`WEEKLY` in `src/data/query.ts`). The shelves begin further on every day too. Children's stories are left out.
+
+Most Hindi books have their titles in English letters at archive.org. A search in Hindi letters asks for the ways people spell those words in English ones as well (`src/data/letters.ts`), among books in Hindi and those that don't say.
 
 To turn on accounts, fill in `src/config.local.json`. Don't commit your keys.
 
