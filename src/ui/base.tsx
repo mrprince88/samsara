@@ -91,6 +91,7 @@ export function Button({
   loading,
   disabled,
   selected,
+  inBar,
   style,
   testID,
 }: {
@@ -101,6 +102,8 @@ export function Button({
   quiet?: boolean;
   /** For a button that switches something on. */
   selected?: boolean;
+  /** For one in a bar, which doesn't grow with the letters: two lines of the largest still fit in it. */
+  inBar?: boolean;
   loading?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -135,7 +138,7 @@ export function Button({
           </View>
         )
       )}
-      <Txt kind="heading" style={[styles.shrink, { color: front }]}>
+      <Txt kind="heading" maxFontSizeMultiplier={inBar ? 1.3 : undefined} style={[styles.shrink, { color: front }]}>
         {title}
       </Txt>
     </Press>

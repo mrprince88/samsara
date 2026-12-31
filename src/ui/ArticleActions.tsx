@@ -76,13 +76,14 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
       {instead ? (
         <Button
           icon={instead.icon}
+          inBar
           onPress={instead.onPress}
           style={styles.next}
           testID={instead.testID}
           title={instead.title}
         />
       ) : (
-        <Button onPress={goOn} style={styles.next} testID="next_article" title="Next article" />
+        <Button inBar onPress={goOn} style={styles.next} testID="next_article" title="Next article" />
       )}
       <Round
         icon={saved ? 'heart_filled' : 'heart'}
