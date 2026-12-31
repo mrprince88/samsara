@@ -34,7 +34,7 @@ import { usePrefs } from '../state/prefs';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { subjectLook } from '../theme/subjects';
 import { ArticleActions, openNext, openWebsite, setBarsAway, useBarsAway, useReading } from '../ui/ArticleActions';
-import { Button, FullMessage, Icon, Skeleton, Txt } from '../ui/base';
+import { FullMessage, Icon, Skeleton, Txt } from '../ui/base';
 import { BlockView } from '../ui/BookBlock';
 import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
@@ -213,6 +213,7 @@ function Page({ article }: { article: Article }) {
   };
 
   const website = () => openWebsite(article.link, paper.dark ? DARK_BAR : LIGHT_BAR);
+  useInstead(id, status, website, again);
   const bar = <TopButtons article={article} over={overHero} onWebsite={website} />;
   return (
     <View style={[styles.flex, { backgroundColor: paper.color }]}>
@@ -233,9 +234,7 @@ function Page({ article }: { article: Article }) {
               <View style={{ paddingHorizontal: margin }}>
                 <Byline article={article} text={text} minutes={sums[sums.length - 1]} />
                 {wide ? <ArticleActions id={id} style={styles.inPage} /> : null}
-                {status === 'text' ? null : (
-                  <Instead article={article} status={status} onAgain={again} onWebsite={website} />
-                )}
+                {status === 'text' ? null : <Instead article={article} status={status} />}
               </View>
             </>
           }
@@ -261,6 +260,29 @@ function Page({ article }: { article: Article }) {
       </View>
       <Settings />
     </View>
+  );
+}
+
+/** Puts the way to an article that can't be read here in the bar, where it's always in sight. */
+function useInstead(id: string, status: Status, onWebsite: () => void, onAgain: () => void) {
+  const latest = useRef({ onWebsite, onAgain });
+  useEffect(() => {
+    latest.current = { onWebsite, onAgain };
+  });
+  useFocusEffect(
+    useCallback(() => {
+      if (status !== 'website' && status !== 'failed') return;
+      const instead =
+        status === 'website'
+          ? { title: 'Open in browser', icon: 'browser' as const, testID: 'article_open' }
+          : { title: 'Try again', testID: 'article_again' };
+      const onPress = () => (status === 'website' ? latest.current.onWebsite() : latest.current.onAgain());
+      useReading.setState({ instead: { id, onPress, ...instead } });
+      return () => {
+        // The page that took this one's place may have put its own there already.
+        if (useReading.getState().instead?.id === id) useReading.setState({ instead: null });
+      };
+    }, [id, status]),
   );
 }
 
@@ -345,17 +367,7 @@ function Byline({ article, text, minutes }: { article: Article; text: ArticleTex
 }
 
 /** What stands where the text would be. */
-function Instead({
-  article,
-  status,
-  onAgain,
-  onWebsite,
-}: {
-  article: Article;
-  status: Status;
-  onAgain: () => void;
-  onWebsite: () => void;
-}) {
+function Instead({ article, status }: { article: Article; status: Status }) {
   const colors = useColors();
   const { ink } = usePaper();
   const type = useReadingType();
@@ -385,17 +397,6 @@ function Instead({
               ? `It plays on ${site}, in your browser.`
               : 'This article can’t be shown here. It opens in your browser.'}
           </Txt>
-          {status === 'failed' ? (
-            <Button title="Try again" onPress={onAgain} style={styles.open} testID="article_again" />
-          ) : (
-            <Button
-              icon="browser"
-              title="Open in browser"
-              onPress={onWebsite}
-              style={styles.open}
-              testID="article_open"
-            />
-          )}
         </Appear>
       )}
     </View>
@@ -652,7 +653,6 @@ const styles = StyleSheet.create({
   lines: { gap: 18 },
   line: { height: 11, borderRadius: 6 },
   website: { padding: 20, gap: space.s, borderRadius: radius.l },
-  open: { marginTop: space.s },
   after: { paddingTop: 34, gap: space.m },
   card: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: space.m, borderRadius: radius.l },
   cardWords: { flex: 1, gap: space.xs },

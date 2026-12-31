@@ -10,6 +10,7 @@ import { showMessage } from '../state/messages';
 import { useColors } from '../theme';
 import { Button, Txt } from './base';
 import { DOCK_GAP, TAB_BAR } from './dock';
+import type { IconName } from './icons';
 import { Burst, glideTo } from './motion';
 import { Round } from './PageActions';
 import { useScreenReader } from './voice';
@@ -20,7 +21,18 @@ export const useReading = create(() => ({
   away: false,
   /** The choice of letters and paper is open. */
   setting: false,
+  /** What there is to do with an article that can't be read here. */
+  instead: null as Instead | null,
 }));
+
+interface Instead {
+  /** Of the article. */
+  id: string;
+  title: string;
+  icon?: IconName;
+  onPress: () => void;
+  testID: string;
+}
 
 export function setBarsAway(away: boolean) {
   if (useReading.getState().away !== away) useReading.setState({ away });
@@ -43,12 +55,16 @@ export function openWebsite(link: string, { background, dark }: { background: st
 /** The article that comes after this one takes its place, so that going back leads to where someone started. */
 export const openNext = (id: string) => navigationRef.dispatch(StackActions.replace('Article', { id }));
 
-/** What can be done with an article, where a thumb finds it: go on to the next, keep it, choose the letters. */
+/**
+ * What can be done with an article, where a thumb finds it: go on to the next, keep it, choose the letters. One that can't
+ * be read here has the way to it in the first place, and the next one is right below it on the page.
+ */
 export function ArticleActions({ id, style }: { id: string; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
   const article = useArticle(id);
   const saved = useIsSaved(id);
   const { ids } = useToday();
+  const instead = useReading(s => (s.instead?.id === id ? s.instead : null));
   const goOn = () => {
     const next = articleAfter(id, ids);
     if (next) openNext(next.id);
@@ -57,7 +73,17 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
   if (!article) return null;
   return (
     <View style={[styles.row, style]}>
-      <Button onPress={goOn} style={styles.next} testID="next_article" title="Next article" />
+      {instead ? (
+        <Button
+          icon={instead.icon}
+          onPress={instead.onPress}
+          style={styles.next}
+          testID={instead.testID}
+          title={instead.title}
+        />
+      ) : (
+        <Button onPress={goOn} style={styles.next} testID="next_article" title="Next article" />
+      )}
       <Round
         icon={saved ? 'heart_filled' : 'heart'}
         label={saved ? 'Remove from saved' : 'Save this article'}
