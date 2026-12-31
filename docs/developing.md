@@ -64,6 +64,8 @@ The archive's order changes slowly, and there are weeks when it doesn't count at
 
 The shelves of radio shows, of Hindi and of comics are chosen by hand too, in `scripts/home/radio.json`, `hindi.json`, `hindiBooks.json` and `comics.json`. The script beside each looks everything up at archive.org and writes what comes with the app: the lists to `src/data`, and the episodes of every show to `android/app/src/main/assets/episodes`. Every two days the app asks archive.org which of them people open most, along with new Hindi titles (`WEEKLY` in `src/data/query.ts`). It asks for thirty at a time, as the archive refuses a longer question. The shelves begin further on each time too. Children's stories are left out.
 
+A search asks archive.org for books and for recordings at once (`src/state/search.ts`). What's suggested while you type comes from the lists on the phone first, so it's there at once, and also without a connection (`src/data/suggest.ts`). The archive's own order is by how much is opened, so the app sorts what it gets: the book that was meant, others by the same author, then the rest (`src/data/found.ts`). Editions of one book are one entry. Names that are spelled in several ways, such as Dostoevsky, are in `src/data/spellings.ts`. Music, podcasts and talks aren't audiobooks, and are kept behind a button.
+
 Most Hindi books have their titles in English letters at archive.org. A search in Hindi letters asks for the ways people spell those words in English ones as well (`src/data/letters.ts`), among books in Hindi and those that don't say.
 
 To turn on accounts, fill in `src/config.local.json`. Don't commit your keys.
