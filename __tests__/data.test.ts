@@ -127,6 +127,23 @@ describe('archive.org records', () => {
     const { files } = mapDetail(response, null)!;
     expect(playableFiles(files).map(f => f.name)).toEqual(['01 one.mp3', '02 two.mp3']);
   });
+  test('a chapter whose two files have different titles plays once too', () => {
+    const file = (name: string, title: string, format: string) => ({ name, title, format, length: '60', size: '9' });
+    const { files } = mapDetail(
+      {
+        ...response,
+        files: [
+          file('a_01_64kb.mp3', 'One', '64Kbps MP3'),
+          file('a_02_64kb.mp3', 'Chapter 2', '64Kbps MP3'),
+          file('a_03_64kb.mp3', 'Three', '64Kbps MP3'),
+          file('a_01_128kb.mp3', 'One', '128Kbps MP3'),
+          file('a_02_128kb.mp3', 'Two', '128Kbps MP3'),
+        ],
+      },
+      null,
+    )!;
+    expect(playableFiles(files).map(f => f.name)).toEqual(['a_01_64kb.mp3', 'a_02_64kb.mp3', 'a_03_64kb.mp3']);
+  });
   test('an answer with no metadata is a missing item', () => {
     expect(mapDetail({}, null)).toBeNull();
   });
@@ -167,6 +184,13 @@ describe('reading without downloading', () => {
       'https://ia800.us.archive.org/BookReader/BookReaderJSIA.php?id=book&itemPath=%2F1%2Fitems%2Fbook' +
         '&server=ia800.us.archive.org&format=jsonp&subPrefix=book&requestUri=%2Fdetails%2Fbook',
     );
+  });
+  test('a book that was cut into many web pages opens as plain text, which is the whole of it', () => {
+    const page = { name: '86-h/86-h.htm', source: 'original', size: '9000' };
+    const whole = { name: '86-0.txt', source: 'original', size: '650000' };
+    expect(text([page, whole]).detail.mainFile).toBe('book/86-0.txt');
+    expect(text([{ ...page, size: '700000' }, whole]).detail.mainFile).toBe('book/86-h/86-h.htm');
+    expect(text([page]).detail.mainFile).toBe('book/86-h/86-h.htm');
   });
   test('pages alone are enough', () => {
     const { detail } = text([{ name: 'Vol 1_jp2.zip' }]);

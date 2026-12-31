@@ -12,7 +12,8 @@ const ENDS =
   /\*{3}\s*END OF (?:THE|THIS) PROJECT GUTENBERG|^\s*End of (?:the |this )?Project Gutenberg['’]?s?\b|^\s*(?:The )?End of (?:the |this )?Project Gutenberg E/im;
 
 /** Who typed the book in, which goes with the terms. */
-const CREDITS = /^\s*(?:this )?(?:e-?text|e-?book|produced|transcribed|prepared)\b.*\b(?:by|courtesy)\b/i;
+const CREDITS =
+  /^\s*(?:this )?(?:e-?text|e-?book|produced|transcribed|prepared)\b.*\b(?:by|courtesy)\b|^\s*\**\s*The Project Gutenberg E(?:book|text) of\b/i;
 
 /** The book, then the terms it came with. Nobody opens "Peter Rabbit" to read two pages of licence first. */
 function inOrder(blocks: Block[], whole: boolean): Book {
@@ -33,6 +34,14 @@ function inOrder(blocks: Block[], whole: boolean): Book {
   return { blocks: [...book, { type: 'heading', text: ABOUT }, ...terms], contents };
 }
 const ABOUT = 'About this edition';
+
+/** Where a book ends and what was added to it begins, which can be nowhere. */
+export function endOfBook(blocks: readonly Block[]): number {
+  const found = blocks.findIndex(
+    (block, i) => i > blocks.length / 2 && 'text' in block && (block.text === ABOUT || ENDS.test(block.text)),
+  );
+  return found < 0 ? blocks.length : found;
+}
 
 /** Typists wrote a dash as two hyphens. */
 function withDashes(block: Block): Block {
@@ -64,7 +73,21 @@ function contentsOf(blocks: readonly Block[]): Contents[] {
 
 /** `name` is the file's own, which its pictures are found from. `whole` is false for only the start of a book. */
 export function parseWebBook(name: string, source: string, whole = true): Book {
-  return inOrder(readWebPage(name, source), whole);
+  return inOrder(readWebPage(name, source).flatMap(unfold), whole);
+}
+
+/** Some early web books are a single paragraph from cover to cover, where a new line begins each of the real ones. */
+function unfold(block: Block): Block[] {
+  if (block.type !== 'text' || block.text.length < 20_000) return [block];
+  const lines = block.text.split('\n');
+  if (lines.length < 20) return [block];
+  const isShort = (line = '') => line.trim().length < 70;
+  // Short lines right under each other are verse, or a list.
+  return textBlocks(
+    lines
+      .map((line, i) => line + (line && lines[i + 1] && !(isShort(line) && isShort(lines[i + 1])) ? '\n' : ''))
+      .join('\n'),
+  );
 }
 
 const NAMED =
@@ -82,7 +105,9 @@ function inParts(piece: string): string[] {
 }
 const MOST_LINES = 80;
 
-export function parsePlainText(source: string, whole = true): Book {
+export const parsePlainText = (source: string, whole = true): Book => inOrder(textBlocks(source), whole);
+
+function textBlocks(source: string): Block[] {
   const pieces = source
     .replace(/\r\n?/g, '\n')
     .split(/\n(?:[ \t]*\n)+/)
@@ -119,8 +144,5 @@ export function parsePlainText(source: string, whole = true): Book {
       text: joined.replace(/(?<![\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, '$1'),
     };
   });
-  return inOrder(
-    blocks.filter(block => block.type !== 'text' || !/^\[(?:illustration|blank page)\]$/i.test(block.text)),
-    whole,
-  );
+  return blocks.filter(block => block.type !== 'text' || !/^\[(?:illustration|blank page)\]$/i.test(block.text));
 }

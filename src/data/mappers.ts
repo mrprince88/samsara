@@ -291,6 +291,14 @@ function firstWebPage(files: readonly BookFile[]): BookFile | undefined {
   return gutenberg && isWhole(gutenberg) ? gutenberg : inOrder(files.filter(isWhole))[0];
 }
 
+/** Of Project Gutenberg's texts, these two kept their accents. */
+const plainText = (files: readonly BookFile[]) =>
+  files.find(file => /(?:^|\/)\d+-[08]\.txt$/i.test(file.name)) ?? largest(files.filter(f => f.extension === 'txt'));
+
+/** Some of Project Gutenberg's books are cut into many pages, and none of those is the whole of it. */
+const isCutUp = (page: BookFile, text: BookFile | undefined) =>
+  text !== undefined && /(?:^|\/)\d+-h\//.test(page.name) && page.size < text.size * 0.6;
+
 /** From here on an e-book takes longer to arrive than anyone wants to look at its cover. */
 const HEAVY = 1_000_000;
 
@@ -303,7 +311,7 @@ export function toReadOnline(file: BookFile, files: readonly BookFile[]): BookFi
   const number = /(?:^|\/)pg(\d+)[^/]*\.epub$/i.exec(file.name)?.[1];
   if (!number || file.size < HEAVY) return file;
   const page = firstWebPage(files.filter(({ extension }) => extension === 'htm' || extension === 'html'));
-  return page?.name.includes(`${number}-h/${number}-h.`) ? page : file;
+  return page?.name.includes(`${number}-h/${number}-h.`) && !isCutUp(page, plainText(files)) ? page : file;
 }
 
 /** What opens when someone presses Read. */
@@ -314,7 +322,8 @@ function bookToOpen(entries: readonly Entry[], sets: readonly string[]): BookFil
     ({ file, original }) => original && file.extension === 'epub' && file.size < TOO_LARGE,
   );
   const pdfs = of('pdf');
-  const texts = of('txt');
+  const page = firstWebPage(of('htm', 'html'));
+  const text = plainText(files);
   return (
     // An e-book made from a scan is full of misread words, but a publisher's is the best there is.
     fullest(published.map(entry => entry.file)) ??
@@ -322,10 +331,7 @@ function bookToOpen(entries: readonly Entry[], sets: readonly string[]): BookFil
     pdfs.find(isAtTop) ??
     pdfs[0] ??
     fullest(of('epub')) ??
-    firstWebPage(of('htm', 'html')) ??
-    // Of Project Gutenberg's, these two kept their accents.
-    texts.find(file => /(?:^|\/)\d+-[08]\.txt$/i.test(file.name)) ??
-    largest(texts)
+    (page && !isCutUp(page, text) ? page : text)
   );
 }
 
@@ -387,6 +393,7 @@ export function mapDetail(
 /* ---- Playing ---- */
 
 const kindOf = (file: BookFile) => `${file.extension}/${file.format}`;
+const soundOf = (file: BookFile) => `${withoutExtension(file.name).replace(/_(?:\d+kb|vbr)$/i, '')}/`;
 const weightOf = (files: readonly BookFile[]) => files.reduce((sum, file) => sum + file.size, 0);
 const rankOf = ([file]: readonly BookFile[]) => AUDIO_EXTENSIONS.indexOf(file.extension);
 
@@ -406,11 +413,12 @@ export function playableFiles(files: readonly BookFile[]): BookFile[] {
     .map(parts => [...parts.values()])
     .sort((a, b) => b.length - a.length || rankOf(a) - rankOf(b) || weightOf(a) - weightOf(b));
   if (!chosen) return [];
-  // Someone who uploads a book over several weeks may have changed the quality halfway.
-  const titles = new Set(chosen.map(file => file.title));
+  // Someone who uploads a book over several weeks may have changed the quality halfway. The same part in another quality
+  // can have another title, but not another name.
+  const known = new Set(chosen.flatMap(file => [file.title, soundOf(file)]));
   for (const file of others.flat()) {
-    if (file.extension !== chosen[0].extension || titles.has(file.title)) continue;
-    titles.add(file.title);
+    if (file.extension !== chosen[0].extension || known.has(file.title) || known.has(soundOf(file))) continue;
+    known.add(file.title);
     chosen.push(file);
   }
   return inOrder(chosen);

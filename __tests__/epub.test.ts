@@ -204,6 +204,15 @@ describe('books that are one file', () => {
     expect(whole.blocks[11]).toEqual({ type: 'text', text: 'Produced by A. Typist' });
   });
 
+  test('a web page that is one long paragraph is cut where its lines begin', () => {
+    const line = 'It was a long line that went on for quite a while, as they do in novels of that time. '
+      .repeat(4)
+      .trim();
+    const { blocks } = parseWebBook('x.htm', `<p>${Array.from({ length: 90 }, () => line).join('<br>')}</p>`);
+    expect(blocks).toHaveLength(90);
+    expect(blocks[0]).toEqual({ type: 'text', text: line });
+  });
+
   test('a list of a hundred thousand words comes in pieces', () => {
     const words = Array.from({ length: 1000 }, (_, i) => `word${i}`).join('\n');
     expect(parsePlainText(words).blocks).toHaveLength(13);
