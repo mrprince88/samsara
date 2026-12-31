@@ -3,6 +3,7 @@ import { Image, StyleSheet, View, type ViewInstance } from 'react-native';
 import { isAudioType } from '../data/mappers';
 import { radius, useColors } from '../theme';
 import { lookAt, useLook } from '../theme/looks';
+import { Icon } from './icon';
 import { DrawnCover } from './Jacket';
 
 /** The archive is too busy at times. A picture that failed is asked for once more after this long. */
@@ -24,6 +25,7 @@ export function Cover({
   onShape,
   onFail,
   plainToo,
+  signed,
 }: {
   uri: string | null;
   width: number;
@@ -43,6 +45,8 @@ export function Cover({
   onFail?: () => boolean;
   /** Shows the picture even if it looks as if there's nothing on it. A page of manga is mostly white. */
   plainToo?: boolean;
+  /** Where books and recordings are side by side, a recording has headphones on it. */
+  signed?: boolean;
   /** For a picture that's already on the screen somewhere else. */
   instant?: boolean;
 }) {
@@ -102,6 +106,11 @@ export function Cover({
           />
         )}
       </View>
+      {signed && isAudioType(mediaType) ? (
+        <View style={styles.sign}>
+          <Icon name="audio" size={17} color="#FFFFFF" />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -109,4 +118,16 @@ export function Cover({
 const styles = StyleSheet.create({
   // The hairline keeps a dark cover from dissolving into the page.
   cover: { flex: 1, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  // Dark enough to be seen on a white cover.
+  sign: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    width: 30,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: '#141210D9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

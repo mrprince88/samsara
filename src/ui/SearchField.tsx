@@ -9,7 +9,6 @@ import {
   type TextInputInstance,
   type ViewStyle,
 } from 'react-native';
-import type { SearchSide } from '../data/types';
 import { Device } from '../native';
 import { showMessage } from '../state/messages';
 import { clearSearch, runSearch, setKeyword, useSearch } from '../state/search';
@@ -19,29 +18,20 @@ import { TAB_BAR } from './dock';
 import { glideTo, useStill } from './motion';
 import { useScreenReader } from './voice';
 
-const IDEAS: Record<SearchSide, readonly string[]> = {
-  read: ['Title or author', '“Dostoevsky”', '“ghost stories”', '“Tolstoy”', '“old maps”', '“Persuasion”'],
-  listen: ['Title or author', '“Sherlock Holmes”', '“fairy tales”', '“Poe”', '“Greek myths”', '“Dracula”'],
-  articles: ['A word or a name', '“Jane Austen”', '“memory”', '“the sea”', '“Aeon”', '“language”'],
-};
-const NAMES: Record<SearchSide, string> = {
-  read: 'Search books',
-  listen: 'Search audiobooks',
-  articles: 'Search articles',
-};
+const IDEAS = [
+  'Books, authors, articles',
+  '“Sherlock Holmes”',
+  '“ghost stories”',
+  '“प्रेमचंद”',
+  '“Jane Austen”',
+  '“fairy tales”',
+  '“the sea”',
+];
 
 /** The field, to type in or to speak to. */
-export function SearchField({
-  tight,
-  style,
-}: {
-  /** There's little room, so the words get all of it. */
-  tight?: boolean;
-  style?: StyleProp<ViewStyle>;
-}) {
+export function SearchField({ style }: { style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
   const keyword = useSearch(s => s.keyword);
-  const side = useSearch(s => s.side);
   const search = useSearch(s => s.search);
   const input = useRef<TextInputInstance>(null);
   // The keyboard steps aside for what was found, wherever the search was started.
@@ -58,19 +48,22 @@ export function SearchField({
 
   return (
     <View style={[styles.field, { backgroundColor: colors.raised, borderColor: colors.border }, style]}>
-      {tight ? null : <Icon name="search" size={22} color={colors.text} />}
+      <Icon name="search" size={22} color={colors.text} />
       <View style={styles.flex}>
-        {keyword ? null : <Ideas key={side} ideas={IDEAS[side]} />}
+        {keyword ? null : <Ideas ideas={IDEAS} />}
         <TextInput
           ref={input}
-          accessibilityHint={side === 'articles' ? 'Titles, subjects, publishers' : 'Titles, authors, subjects'}
-          accessibilityLabel={NAMES[side]}
+          accessibilityHint="Titles, authors, subjects"
+          accessibilityLabel="Search books, audiobooks, comics and articles"
           autoCapitalize="none"
           autoCorrect={false}
           cursorColor={colors.primary}
           maxFontSizeMultiplier={1.6}
           onChangeText={setKeyword}
-          onSubmitEditing={() => runSearch(keyword)}
+          onSubmitEditing={() => {
+            runSearch(keyword);
+            input.current?.blur();
+          }}
           returnKeyType="search"
           selectionColor={colors.primarySoft}
           style={[type.body, styles.input, { color: colors.text }]}

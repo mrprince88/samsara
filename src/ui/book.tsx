@@ -1,6 +1,7 @@
 import React, { memo, useRef } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { isAudioType } from '../data/mappers';
+import { isComicItem } from '../data/found';
 import { partOf } from '../data/issues';
 import { isOwnComic, showOf } from '../data/ours';
 import type { Item } from '../data/types';
@@ -13,6 +14,10 @@ import { Pile } from './Pile';
 
 export const mediaName = (mediaType: string | null | undefined) => (isAudioType(mediaType) ? 'Audiobook' : 'Book');
 
+/** What someone gets: something to read, or something to hear. */
+export const kindName = (item: Item) =>
+  showOf(item.itemId)?.collection === 'radio' ? 'Radio show' : isComicItem(item) ? 'Comic' : mediaName(item.mediaType);
+
 const SHOW = { radio: 'Radio show', hindi: 'Recordings in Hindi' };
 
 /** What a screen reader says for a book. */
@@ -24,10 +29,14 @@ export function bookLabel(item: Item): string {
 }
 
 /** Under a comic's name. Of some it's only known that there's more than one. */
-const countOf = (item: Item) => (item.issues ? `${item.issues} ${partOf(item)}s` : 'Several issues');
+export const countOf = (item: Item) => (item.issues ? `${item.issues} ${partOf(item)}s` : 'Several issues');
 
 /** What stands under a title: who made it, or how many issues of it there are. */
-const lineOf = (item: Item) => (item.issues === undefined ? item.creator : countOf(item));
+export const lineOf = (item: Item) => (item.issues === undefined ? item.creator : countOf(item));
+
+/** Where they're on one page, books have the corners of a book, and recordings those of an app. */
+export const SHARP = 7;
+export const SOFT = 20;
 
 const BOOK = { width: 136, height: 198 };
 const AUDIO = 164;
@@ -41,12 +50,15 @@ export const BookCard = memo(function BookCard({
   item,
   width,
   square,
+  mixed,
 }: {
   item: Item;
   /** For a grid, where every column is the same. */
   width?: number;
   /** Everything in the grid is a recording, so no room is needed for taller books. */
   square?: boolean;
+  /** Books and recordings are on the same page, so they look less alike. */
+  mixed?: boolean;
 }) {
   const cover = useRef<ViewInstance>(null);
   const { fontScale } = useLayout();
@@ -62,7 +74,9 @@ export const BookCard = memo(function BookCard({
       style={{ width: across, height: cardHeight(fontScale, tallest) }}
     >
       <View style={[styles.stand, { height: tallest }]}>
-        {item.issues === undefined ? null : <Pile uri={item.coverArt} width={across} round={radius.m} />}
+        {item.issues === undefined ? null : (
+          <Pile uri={item.coverArt} width={across} round={mixed ? SHARP : radius.m} />
+        )}
         <Cover
           box={cover}
           uri={item.coverArt}
@@ -71,7 +85,8 @@ export const BookCard = memo(function BookCard({
           mediaType={item.mediaType}
           title={item.title}
           creator={item.creator}
-          round={radius.m}
+          round={mixed ? (audio ? SOFT : SHARP) : radius.m}
+          signed={mixed}
         />
       </View>
       <Txt kind="item" numberOfLines={2} style={styles.cardTitle}>

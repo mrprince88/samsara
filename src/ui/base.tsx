@@ -176,10 +176,13 @@ export function Chip({
   title,
   onPress,
   selected,
+  empty,
   label,
   testID,
 }: {
   title: string;
+  /** There's nothing behind it. */
+  empty?: boolean;
   /** What a screen reader says, where that isn't the title. */
   label?: string;
   onPress?: () => void;
@@ -192,12 +195,12 @@ export function Chip({
     <Press
       accessibilityLabel={label}
       accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityState={selected === undefined ? undefined : { selected }}
-      disabled={!onPress}
+      accessibilityState={selected === undefined ? undefined : { selected, disabled: empty }}
+      disabled={!onPress || empty}
       // Drawn at 40, and pressed at 48.
       hitSlop={4}
       onPress={onPress}
-      style={[styles.chip, { backgroundColor: selected ? colors.primary : colors.raised }]}
+      style={[styles.chip, { backgroundColor: selected ? colors.primary : colors.raised }, empty && styles.empty]}
       testID={testID}
     >
       <Txt kind="label" style={[styles.chipText, { color: selected ? colors.onPrimary : colors.text }]}>
@@ -468,6 +471,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.pill,
   },
+  empty: { opacity: 0.4 },
   chip: {
     minHeight: 40,
     paddingHorizontal: space.gutter,

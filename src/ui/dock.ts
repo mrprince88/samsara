@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePlayer } from '../state/player';
@@ -38,23 +38,29 @@ export function useDockSpace() {
   return (useScreenReader() ? 0 : height) + space.l;
 }
 
-/** Raises the bar over the keyboard while there's a field in it. */
+/** Raises the bar over the keyboard while there's a field in it, and says whether it's up there. */
 export function useKeyboardLift(on: boolean) {
   const insets = useSafeAreaInsets();
   const lift = useRef(new Animated.Value(0)).current;
+  const [isUp, setIsUp] = useState(false);
   useEffect(() => {
     if (!on) {
       lift.setValue(0);
+      setIsUp(false);
       return;
     }
-    const shown = Keyboard.addListener('keyboardDidShow', ({ endCoordinates }) =>
-      glideTo(lift, Math.min(0, endCoordinates.screenY - Dimensions.get('window').height + insets.bottom), 160),
-    );
-    const hidden = Keyboard.addListener('keyboardDidHide', () => glideTo(lift, 0, 160));
+    const shown = Keyboard.addListener('keyboardDidShow', ({ endCoordinates }) => {
+      setIsUp(true);
+      glideTo(lift, Math.min(0, endCoordinates.screenY - Dimensions.get('window').height + insets.bottom), 160);
+    });
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      setIsUp(false);
+      glideTo(lift, 0, 160);
+    });
     return () => {
       shown.remove();
       hidden.remove();
     };
   }, [insets.bottom, lift, on]);
-  return lift;
+  return [lift, isUp] as const;
 }

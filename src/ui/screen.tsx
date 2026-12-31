@@ -135,7 +135,21 @@ export function Screen({
   );
 }
 
+/** One of the pages that lie on top of each other. Those under the one that's shown keep their place. */
+export function Layer({ shown, children }: { shown: boolean; children: ReactNode }) {
+  return (
+    <View
+      importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+      pointerEvents={shown ? 'auto' : 'none'}
+      style={[StyleSheet.absoluteFill, !shown && styles.under]}
+    >
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  under: { opacity: 0 },
   flex: { flex: 1 },
   floating: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
   bar: {

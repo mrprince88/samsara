@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showOf, showsIn, type Collection, type Show } from '../data/ours';
 import { COMICS, HINDI } from '../data/query';
-import type { Item } from '../data/types';
+import type { Item, Side } from '../data/types';
 import type { Route } from '../nav/types';
 import { useSubject } from '../state/browse';
 import { useOwnShelf } from '../state/week';
@@ -23,7 +23,8 @@ const MARGIN = space.l - GAP / 2;
 
 /** Everything on one of the shelves the app put together itself. */
 export function AllScreen() {
-  const { shelf } = useRoute<Route<'All'>>().params;
+  const { shelf, sides } = useRoute<Route<'All'>>().params;
+  if (sides) return <InHindi />;
   if (shelf === 'comics') return <Comics />;
   return shelf === 'hindiBooks' ? <HindiBooks /> : <Shows shelf={shelf} />;
 }
@@ -64,6 +65,28 @@ function HindiBooks() {
   );
 }
 
+/** Everything in Hindi, to read or to hear. */
+function InHindi() {
+  const [side, setSide] = useState<Side>('read');
+  const browsed = useSubject('read', HINDI);
+  const recordings = useOwnShelf('hindi');
+  const read = side === 'read';
+  return (
+    <Grid
+      items={read ? browsed.items ?? [] : recordings}
+      shelf={read ? 'hindiBooks' : 'hindi'}
+      name="In Hindi"
+      end={read ? <SubjectEnd browsed={browsed} /> : undefined}
+      onEnd={read ? browsed.more : undefined}
+    >
+      <View accessibilityRole="tablist" style={[styles.kinds, styles.languages]}>
+        <Chip title="Books" selected={read} onPress={() => setSide('read')} testID="hindi_read" />
+        <Chip title="Audiobooks" selected={!read} onPress={() => setSide('listen')} testID="hindi_listen" />
+      </View>
+    </Grid>
+  );
+}
+
 const LANGUAGES = [
   { of: COMICS.all, title: 'All' },
   { of: COMICS.hin, title: 'Hindi' },
@@ -87,6 +110,7 @@ function Comics() {
 function Grid({
   items,
   shelf,
+  name = SHELF_NAME[shelf],
   wall = false,
   end,
   onEnd,
@@ -94,6 +118,7 @@ function Grid({
 }: {
   items: Item[];
   shelf: Collection;
+  name?: string;
   /** Every second column starts further down. */
   wall?: boolean;
   end?: React.ReactElement;
@@ -137,7 +162,7 @@ function Grid({
               <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
                 <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
                 <Txt accessibilityRole="header" kind="page" style={styles.flex}>
-                  {SHELF_NAME[shelf]}
+                  {name}
                 </Txt>
               </View>
               {children}
