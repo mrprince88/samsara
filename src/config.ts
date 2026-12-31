@@ -32,4 +32,4 @@ export const features = { ...everything, ...local.features };
 
 export const APP_VERSION = '1.3.0';
 /** Keep in step with versionCode in android/app/build.gradle. */
-export const APP_VERSION_CODE = 17;
+export const APP_VERSION_CODE = 18;
