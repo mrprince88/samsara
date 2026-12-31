@@ -159,6 +159,12 @@ test('a recording is matched with its book, whatever else was written into its t
   const inEnglish = heard('Rich Dad Poor Dad Robert Kiyosaki Audiobook Unabridged');
   expect(listenTo(dad, inHindi, inEnglish)).toBe(inEnglish.title);
   expect(listenTo(dad, inHindi)).toBe(inHindi.title);
+  // Its author may be misspelt there, and right with a recording.
+  expect(listenTo([item('e', 'Rich Dad Poor Dad', 'Robert Kiosaky')], inHindi, inEnglish)).toBe(inEnglish.title);
+  // A radio show by the same name is something else.
+  const holmes = item('d', 'Sherlock Holmes', 'Arthur Conan Doyle');
+  expect(listenTo([holmes], { ...heard('Sherlock Holmes'), itemId: 'sherlockholmes_otr' })).toBeUndefined();
+  expect(listenTo([holmes], heard('Sherlock Holmes'))).toBe('Sherlock Holmes');
 });
 
 test('music and podcasts are no audiobooks, and are asked for only when someone wants them', async () => {

@@ -1,5 +1,5 @@
 import { bookKey, type Edition } from './library';
-import { finder, isOwnComic, otherNames } from './ours';
+import { finder, isOwnComic, otherNames, showOf } from './ours';
 import { recordingOf } from './twins';
 import { oneSpelling } from './spellings';
 import { plainTitle } from './text';
@@ -131,11 +131,15 @@ function isReadingOf(text: Item, recording: Item, authors: string): boolean {
 
 const isHindi = ({ title, creator }: Item) => /(?<![a-z])hindi(?![a-z])|[\u0900-\u097f]/i.test(`${title} ${creator}`);
 
+/** A radio show has the name of a book at times, but nobody reads it there. */
+const isRadio = ({ itemId }: Item) => showOf(itemId)?.collection === 'radio';
+
 /** Whether a text and a recording are of the same book. */
 const areOne = (text: Edition, recording: Edition, authors: string) =>
-  bookKey(text.item) === bookKey(recording.item) ||
-  (plainTitle(text.item.title) === plainTitle(recording.item.title) && areByOne(text.item, recording.item)) ||
-  isReadingOf(text.item, recording.item, authors) ||
+  (!isRadio(recording.item) &&
+    (bookKey(text.item) === bookKey(recording.item) ||
+      (plainTitle(text.item.title) === plainTitle(recording.item.title) && areByOne(text.item, recording.item)) ||
+      isReadingOf(text.item, recording.item, authors))) ||
   [text.item, ...text.others].some(({ itemId }) => {
     const read = recordingOf(itemId);
     return read !== undefined && [recording.item, ...recording.others].some(other => other.itemId === read);
@@ -158,7 +162,7 @@ export function bestOf(
   const [recording] = listen;
   if (!text || !recording) return text || recording ? { read: text?.item, listen: recording?.item } : null;
   const authorsOf = ({ item }: Edition) =>
-    read
+    [...read, ...listen]
       .filter(other => plainTitle(other.item.title) === plainTitle(item.title))
       .map(other => other.item.creator)
       .join(' ');

@@ -89,6 +89,15 @@ const store = (items: readonly ItemRecord[], aloud = true) =>
   );
 const READ_ALOUD = "(mediaType IS NOT 'audio' OR aloud = 1)";
 
+/**
+ * The archive is only asked for what's in English or Hindi, and for what doesn't say. Some of those say it in their title:
+ * "Sherlock Holmes [Dutch]".
+ */
+const IN_ANOTHER =
+  /[[(](?:in )?(?:arabic|bengali|bulgarian|chinese|czech|danish|dutch|finnish|french|german|greek|gujarati|hebrew|hungarian|indonesian|italian|japanese|kannada|korean|malayalam|marathi|norwegian|persian|polish|portuguese|punjabi|romanian|russian|serbian|spanish|swedish|tamil|telugu|turkish|ukrainian|urdu|vietnamese)(?: (?:edition|version|audiobook|translation))?[\])]/i;
+const suits = (hideAdult: boolean) => (item: Pick<ItemRecord, 'title'> & { adult?: boolean }) =>
+  !(hideAdult && item.adult) && !IN_ANOTHER.test(item.title);
+
 /** The best-loved books a search finds, or audiobooks, or whatever else can be heard. */
 export async function findBooks(
   keyword: string,
@@ -102,7 +111,7 @@ export async function findBooks(
   const { items } = await searchPage(query, signal);
   // Whoever is waiting for these gets them first.
   setTimeout(() => store(items, wanted !== 'recordings').catch(() => {}), 0);
-  return hideAdult ? items.filter(item => !item.adult) : items;
+  return items.filter(suits(hideAdult));
 }
 
 /** As many as fit on a page of suggestions, once editions of the same book have been put together. */
@@ -114,7 +123,7 @@ export async function suggestBooks(typed: string, hideAdult: boolean, signal?: A
   if (!query) return [];
   const { items } = await searchPage(query, signal, SUGGESTED);
   setTimeout(() => store(items).catch(() => {}), 0);
-  return hideAdult ? items.filter(item => !item.adult) : items;
+  return items.filter(suits(hideAdult));
 }
 
 /** The comics the archive has with these words, apart from the app's own. */
@@ -186,12 +195,13 @@ export function booksWith(words: readonly string[], hideAdult: boolean, limit: n
   const ways = parts.map(part => [part, ...otherSpellings(part, true)]);
   const anyOf = (some: readonly string[]) =>
     `(${some.map(() => 'title LIKE ? OR plain LIKE ? OR people LIKE ?').join(' OR ')})`;
-  return booksFrom(
+  const known = booksFrom(
     `SELECT ${ITEM} FROM books WHERE ${READ_ALOUD} AND ${ways.map(anyOf).join(' AND ')} ${
       hideAdult ? 'AND adult = 0' : ''
     } ORDER BY downloads DESC LIMIT ?`,
     [...ways.flat().flatMap(way => [`%${way}%`, `%${plainTitle(way) || way}%`, `%${nameKey(way) || way}%`]), limit],
   );
+  return known.filter(suits(false));
 }
 
 /* ---- By length ---- */

@@ -605,10 +605,13 @@ describe('more of the same', () => {
     await library.fetchMoreBy('Dracula');
     const known = () => library.booksWith(['dracula'], false, 9).map(({ itemId }) => itemId);
     expect(known().sort()).toEqual(['dracula_librivox', 'text']);
+    // Nor is anything in a language nobody asked for.
+    await library.addBooks([sound('dutch', 'Dracula [Dutch]'), sound('hindi', 'Dracula (Hindi Edition)')]);
+    expect(known().sort()).toEqual(['dracula_librivox', 'hindi', 'text']);
     // Once a list of audiobooks has it, it stays one.
     await library.addBooks([sound('dance', 'Dracula Dance')]);
     await library.fetchMoreBy('Dracula');
-    expect(known().sort()).toEqual(['dance', 'dracula_librivox', 'text']);
+    expect(known().sort()).toEqual(['dance', 'dracula_librivox', 'hindi', 'text']);
   });
   test('to hear instead of read, and the other way round', async () => {
     const emma = { title: 'Emma', creator: 'Austen, Jane' };
