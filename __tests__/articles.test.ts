@@ -1,4 +1,6 @@
 import {
+  asksReaders,
+  keepAsking,
   A_DAY,
   allArticles,
   chooseToday,
@@ -215,4 +217,16 @@ test('the people an article keeps coming back to are found, and its author is no
     'Mary Shelley is mentioned once. Ann Smith, Smith and Smith again.',
   ].map(text => ({ type: 'text' as const, text }));
   expect(peopleIn('Walking', { author: 'Ann Smith', blocks })).toEqual(['Henry David Thoreau']);
+});
+
+test('a website counts as one that asks its readers to subscribe if it did the last time', () => {
+  const [aeon, newYorker] = ['https://aeon.co/essays/x', 'https://www.newyorker.com/culture/x'];
+  expect([aeon, newYorker].map(asksReaders)).toEqual([false, true]);
+  keepAsking(aeon, true);
+  keepAsking(aeon, true);
+  keepAsking(newYorker, false);
+  expect([aeon, newYorker, 'https://aeon.co/videos/y'].map(asksReaders)).toEqual([true, false, true]);
+  keepAsking(aeon, false);
+  keepAsking(newYorker, true);
+  expect([aeon, newYorker].map(asksReaders)).toEqual([false, true]);
 });

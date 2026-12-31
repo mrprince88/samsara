@@ -1,7 +1,7 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 import { articlesApi } from '../config';
 import { isSubject, SUBJECTS, type Subject } from '../theme/subjects';
-import { all, first, useLive, write, writeBatch } from './db';
+import { all, first, getValue, setValue, useLive, write, writeBatch } from './db';
 import { readArticle, type Block } from './epub';
 import { getJson } from './http';
 import { decodeEntities, MONTHS } from './text';
@@ -311,6 +311,19 @@ export const sourceOf = (article: Article) => (isFilm(article) ? `${article.sour
 
 /** "theatlantic.com" */
 export const siteOf = (link: string) => /^https?:\/\/(?:www\.)?([^/:?#]+)/i.exec(link)?.[1].toLowerCase() ?? '';
+
+const ASKING = 'articles/asking';
+
+/** Does this website ask its readers to subscribe? It counts as one that does if it did the last time. */
+export const asksReaders = (link: string) => asking().includes(siteOf(link));
+
+const asking = () => getValue<string[]>(ASKING, ['newyorker.com', 'theatlantic.com']);
+
+export function keepAsking(link: string, asks: boolean): void {
+  const site = siteOf(link);
+  const sites = asking();
+  if (sites.includes(site) !== asks) setValue(ASKING, asks ? [...sites, site] : sites.filter(other => other !== site));
+}
 
 /* ---- Its picture ---- */
 

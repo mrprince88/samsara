@@ -5,9 +5,11 @@ import { Animated, Share, StyleSheet, View, type NativeScrollEvent, type NativeS
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   articleAfter,
+  asksReaders,
   BEGUN,
   FINISHED,
   isFilm,
+  keepAsking,
   keepPart,
   keepText,
   keptText,
@@ -34,7 +36,7 @@ import { usePrefs } from '../state/prefs';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { subjectLook } from '../theme/subjects';
 import { ArticleActions, openNext, openWebsite, setBarsAway, useBarsAway, useReading } from '../ui/ArticleActions';
-import { FullMessage, Icon, Skeleton, Txt } from '../ui/base';
+import { Button, FullMessage, Icon, Skeleton, Txt } from '../ui/base';
 import { BlockView } from '../ui/BookBlock';
 import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
@@ -89,17 +91,27 @@ function useText(article: Article) {
   const [status, setStatus] = useState<Status>(text ? 'text' : isFilm(article) ? 'website' : 'waiting');
   // The page stays open behind the text until it's certain that everyone gets it.
   const [asking, setAsking] = useState(status === 'waiting' ? 1 : 0);
+  // Someone who has begun to read shouldn't have it taken away: where that's likely, the text waits until it's certain.
+  const [unsure] = useState(() => asksReaders(article.link));
   const got = useRef<ArticleText | null>(null);
+  const show = () => {
+    setText(got.current);
+    setStatus('text');
+  };
   const onOutcome = (outcome: Outcome) => {
     switch (outcome.type) {
       case 'text':
         got.current = textOf(outcome.html, outcome.author, article.title);
-        setText(got.current);
-        return setStatus('text');
+        return unsure ? undefined : show();
       case 'settled':
-        if (got.current) keepText(article.id, got.current);
+        if (got.current) {
+          keepText(article.id, got.current);
+          keepAsking(article.link, false);
+          show();
+        }
         return setAsking(0);
       case 'website':
+        if (outcome.asks) keepAsking(article.link, true);
         got.current = null;
         setText(null);
         setStatus('website');
@@ -115,7 +127,7 @@ function useText(article: Article) {
     setAsking(n => n + 1);
   };
   const page = asking ? <PageReader key={asking} link={article.link} onOutcome={onOutcome} /> : null;
-  return { text, status, page, again };
+  return { text, status, unsure, page, again };
 }
 
 const NO_BLOCKS: Block[] = [];
@@ -126,7 +138,7 @@ const TURN = 12;
 
 function Page({ article }: { article: Article }) {
   const { id } = article;
-  const { text, status, page, again } = useText(article);
+  const { text, status, unsure, page, again } = useText(article);
   const insets = useSafeAreaInsets();
   const { wide } = useLayout();
   const width = usePane();
@@ -219,7 +231,11 @@ function Page({ article }: { article: Article }) {
   };
 
   const website = () => openWebsite(article.link, paper.dark ? DARK_BAR : LIGHT_BAR);
-  useInstead(id, status, website, again);
+  useInstead(id, unsure && status === 'waiting' ? 'website' : status, website, again);
+  // They may have stepped aside for a text that isn't there any more.
+  useEffect(() => {
+    if (status !== 'text') setBarsAway(false);
+  }, [status]);
   const bar = <TopButtons article={article} over={overHero} onWebsite={website} />;
   return (
     <View style={[styles.flex, { backgroundColor: paper.color }]}>
@@ -240,7 +256,9 @@ function Page({ article }: { article: Article }) {
               <View style={{ paddingHorizontal: margin }}>
                 <Byline article={article} text={text} minutes={sums[sums.length - 1]} />
                 {wide ? <ArticleActions id={id} style={styles.inPage} /> : null}
-                {status === 'text' ? null : <Instead article={article} status={status} />}
+                {status === 'text' ? null : (
+                  <Instead article={article} status={status} onPress={status === 'failed' ? again : website} />
+                )}
               </View>
             </>
           }
@@ -374,7 +392,7 @@ function Byline({ article, text, minutes }: { article: Article; text: ArticleTex
 }
 
 /** What stands where the text would be. */
-function Instead({ article, status }: { article: Article; status: Status }) {
+function Instead({ article, status, onPress }: { article: Article; status: Status; onPress: () => void }) {
   const colors = useColors();
   const { ink } = usePaper();
   const type = useReadingType();
@@ -404,6 +422,14 @@ function Instead({ article, status }: { article: Article; status: Status }) {
               ? `It plays on ${site}, in your browser.`
               : 'This article can’t be shown here. It opens in your browser.'}
           </Txt>
+          <Button
+            quiet
+            icon={status === 'failed' ? undefined : 'browser'}
+            onPress={onPress}
+            style={styles.websiteButton}
+            testID="article_instead"
+            title={status === 'failed' ? 'Try again' : 'Open in browser'}
+          />
         </Appear>
       )}
     </View>
@@ -660,6 +686,7 @@ const styles = StyleSheet.create({
   lines: { gap: 18 },
   line: { height: 11, borderRadius: 6 },
   website: { padding: 20, gap: space.s, borderRadius: radius.l },
+  websiteButton: { marginTop: space.s },
   after: { paddingTop: 34, gap: space.m },
   card: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: space.m, borderRadius: radius.l },
   cardWords: { flex: 1, gap: space.xs },

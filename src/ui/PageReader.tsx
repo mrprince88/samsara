@@ -9,8 +9,8 @@ export type Outcome =
   | { type: 'text'; html: string; author: string }
   /** The text is what everyone gets. */
   | { type: 'settled' }
-  /** Its website has to show it. */
-  | { type: 'website' }
+  /** Its website has to show it, and may have asked its reader to subscribe. */
+  | { type: 'website'; asks?: boolean }
   | { type: 'failed' };
 
 /** How long a page has to arrive, and then to give its text. Longer than this nobody waits, and the website can still be opened. */
@@ -95,6 +95,8 @@ export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outc
               answer({ type: 'settled' });
               break;
             case 'notice':
+              answer({ type: 'website', asks: true });
+              break;
             case 'nothing':
               answer({ type: 'website' });
           }
