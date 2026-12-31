@@ -112,6 +112,9 @@ export function tidyNames(raw: readonly string[]): string[] {
 const FORMAT =
   /\s*[[(]\s*(?:pdf\w*(?: mirror)?|epub|mobi|djvu|e-?book|audio ?book|mp3|full|complete|hq|scan(?:s|ned)?|cd[^\])]*|\d+ ?kbps[^\])]*)\s*[\])]\s*/gi;
 
+/** What an uploader put around the name: "2020 Or Before -Shrimad Valmiki Ramayan", "the handmaids tale full pdf". */
+const AROUND = /^(?:19|20)\d\d(?: or before)? -(?=\S)|^oceanof ?pdf\.com\s+|(?<=\S{3}) full (?:pdf|text)$/gi;
+
 /** Whoever scanned it signed the title. */
 const ADDRESS = /[\s([-]*(?:https?:\/\/\S+|\bwww\.\S+|\b[\p{L}\d-]{4,}\.(?:com|net|org|blogspot\.\w+)\b)[\s)\]]*/giu;
 
@@ -160,6 +163,7 @@ export function tidyTitle(raw: string, by: readonly string[] = [], language?: st
   const start = title;
   title = title
     .replace(FORMAT, ' ')
+    .replace(AROUND, '')
     // At the front it may be the name itself.
     .replace(ADDRESS, (address, at: number) => (at === 0 ? address : ' '))
     .replace(/\.(?:pdf|epub|mobi|djvu|mp3|txt|docx?)\b/gi, ' ')
