@@ -1,7 +1,7 @@
 import { argbFromHex, Hct, hexFromArgb } from '@material/material-color-utilities';
 import { JACKETS } from '../src/theme/jackets';
 import { chooseColor, colorsFromCover, darkColors, lightColors, type Colors } from '../src/theme/colors';
-import { voiceColors } from '../src/theme/voices';
+import { VOICES } from '../src/theme/voices';
 
 /** The WCAG contrast ratio between two colours, from 1 to 21. */
 function contrast(a: string, b: string): number {
@@ -171,15 +171,12 @@ describe('drawn covers', () => {
   });
 });
 
-describe.each([
-  ['light', lightColors],
-  ['dark', darkColors],
-])('the voices on the dial of the %s theme', (theme, { raised }) => {
+describe('the voices on the dial', () => {
   it('can be read, chosen or not', () => {
-    for (const { color, ink } of voiceColors(theme === 'dark')) {
-      expect(contrast(color, raised)).toBeGreaterThanOrEqual(4.5);
+    for (const { color, ink } of VOICES) {
+      expect(contrast(color, darkColors.raised)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(ink, color)).toBeGreaterThanOrEqual(4.5);
     }
   });
-  it('are never green', () => expect(voiceColors(theme === 'dark').filter(({ color }) => isGreen(color))).toEqual([]));
+  it('are never green', () => expect(VOICES.filter(({ color }) => isGreen(color))).toEqual([]));
 });

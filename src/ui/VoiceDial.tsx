@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Animated, Image, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import GlideView from '../native/GlideNativeComponent';
 import { useColors } from '../theme';
-import { voiceColors } from '../theme/voices';
+import { VOICES } from '../theme/voices';
 import { Icon, Txt } from './base';
 import { useFront } from './Lights';
 import { Touch } from './motion';
@@ -150,7 +150,7 @@ const OnRing = React.memo(function OnRing({
   left: number;
 }) {
   const colors = useColors();
-  const own = stop.color === null ? null : voiceColors(colors.dark)[stop.color];
+  const own = stop.color === null ? null : VOICES[stop.color];
   const color = stop.away ? colors.muted : own?.color ?? colors.text;
   const at = (points: number[], values: number[]) =>
     x.interpolate({ inputRange: points.map(d => (index + d) * STEP), outputRange: values, extrapolate: 'clamp' });

@@ -11,6 +11,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sayMinutes } from '../data/place';
 import { formatClock, sayClock } from '../data/text';
 import { Player } from '../native';
 import { openItem, openSearch } from '../nav/actions';
@@ -20,7 +21,7 @@ import { setPrefs, usePrefs } from '../state/prefs';
 import { openAloud, readFromHere, textOf } from '../state/together';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { IconButton, Txt } from '../ui/base';
-import { BookLeft, Chapters, ChaptersSheet } from '../ui/Chapters';
+import { Chapters, ChaptersSheet } from '../ui/Chapters';
 import { Cover } from '../ui/Cover';
 import { PAGE_BAR } from '../ui/flight';
 import { FromHere } from '../ui/FromHere';
@@ -44,15 +45,15 @@ export function PlayerScreen() {
     <CoverTheme itemId={track.itemId} cover={track.cover} dark>
       <Screen glow={height * 0.82}>
         {wide ? null : <Light />}
-        <Head title={track.album} />
+        <Head title={track.album} twice={track.album === track.title} />
         <Layout />
       </Screen>
     </CoverTheme>
   );
 }
 
-/** The same bar as over a book: two round buttons, and what it's called between them. */
-function Head({ title }: { title: string }) {
+/** The same bar as over a book: two round buttons, and what it's called between them, if that isn't `twice` in sight. */
+function Head({ title, twice }: { title: string; twice: boolean }) {
   const navigation = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
   const { wide } = useLayout();
@@ -75,7 +76,7 @@ function Head({ title }: { title: string }) {
         kind="item"
         maxFontSizeMultiplier={1.4}
         numberOfLines={1}
-        style={[styles.flex, styles.center]}
+        style={[styles.flex, styles.center, twice && styles.unseen]}
       >
         {title}
       </Txt>
@@ -325,6 +326,7 @@ function SeekBar() {
   const position = usePosition(500);
   const track = useCurrentTrack();
   const buffered = usePlayer(s => s.bufferedMs);
+  const speed = usePlayer(s => s.speed);
   const duration = usePlayer(s => s.durationMs) || (track?.seconds ?? 0) * 1000;
   const [width, setWidth] = useState(1);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -408,9 +410,13 @@ function SeekBar() {
         <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={styles.clock} testID="player_position">
           {formatClock(shown / 1000)}
         </Txt>
-        <BookLeft />
-        <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={[styles.clock, styles.clockLeft]}>
-          −{formatClock(Math.max(0, duration - shown) / 1000)}
+        {duration > 0 ? (
+          <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" testID="player_left">
+            {sayMinutes(Math.max(0, duration - shown) / 60_000 / speed)} left
+          </Txt>
+        ) : null}
+        <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={[styles.clock, styles.length]}>
+          {formatClock(duration / 1000)}
         </Txt>
       </View>
     </View>
@@ -489,6 +495,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.m, gap: space.xs },
   chapters: { flex: 1, paddingHorizontal: SHEET_SIDE },
   noButton: { width: 48 },
+  unseen: { opacity: 0 },
   // What room there is goes between the cover, the names, the line, the buttons and the settings.
   playing: { flexGrow: 1, justifyContent: 'space-between', width: '100%', maxWidth: 640, alignSelf: 'center' },
   settings: { gap: space.s, marginTop: 20 },
@@ -507,7 +514,7 @@ const styles = StyleSheet.create({
   thumb: { position: 'absolute', width: 12, height: 12, borderRadius: 6 },
   // As wide as each other, however long they are, so that what's between them is right over the Play button.
   clock: { flex: 1, fontVariant: ['tabular-nums'] },
-  clockLeft: { textAlign: 'right' },
+  length: { textAlign: 'right' },
   times: { flexDirection: 'row', marginTop: -space.s },
   // Everything on the page keeps to the same two edges: here it's the outer signs that do, and not their buttons.
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },

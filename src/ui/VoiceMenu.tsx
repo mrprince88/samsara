@@ -6,7 +6,7 @@ import { Player } from '../native';
 import SoundView from '../native/SoundNativeComponent';
 import { showMessage } from '../state/messages';
 import { radius, space, useColors } from '../theme';
-import { voiceColors } from '../theme/voices';
+import { VOICES } from '../theme/voices';
 import { Icon, Loading, TextButton, Txt } from './base';
 import { usePane } from './dock';
 import { Press } from './motion';
@@ -111,7 +111,7 @@ function stopsOf(voices: readonly Voice[], language: string, order: readonly str
         key: name,
         title,
         accent: accent.title,
-        color: i % voiceColors(true).length,
+        color: i % VOICES.length,
         away: !here,
       })),
     ]);
@@ -159,7 +159,7 @@ function Choice({
   }, [away, key, now, onChoose]);
 
   const below = useSafeAreaInsets().bottom + space.l;
-  const own = stop.color === null ? colors.text : voiceColors(colors.dark)[stop.color].color;
+  const own = stop.color === null ? colors.text : VOICES[stop.color].color;
   return (
     <>
       <View style={[styles.stage, { height: short ? 84 : 136 }]}>

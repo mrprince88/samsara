@@ -26,6 +26,7 @@ export function ChaptersSheet({ visible, onClose }: { visible: boolean; onClose:
         <SheetTitle>{episodes ? 'Episodes' : 'Chapters'}</SheetTitle>
         <Txt kind="label" tone="muted">
           {index + 1} of {count}
+          {count > 0 ? <BookLeft /> : null}
         </Txt>
       </View>
       <Chapters onChosen={onClose} scrolls={count > LONG} />
@@ -37,6 +38,7 @@ export function Chapters({ onChosen, scrolls }: { onChosen?: () => void; scrolls
   const insets = useSafeAreaInsets();
   const tracks = usePlayer(s => s.queue.tracks);
   const index = usePlayer(s => s.index);
+  const speed = usePlayer(s => s.speed);
   const position = usePosition(15_000);
   const [first] = tracks;
   // It's looked up when the list opens, and nothing in it is heard to its end while it's open but the one playing.
@@ -46,7 +48,7 @@ export function Chapters({ onChosen, scrolls }: { onChosen?: () => void; scrolls
       key={track.id}
       track={track}
       index={i}
-      left={i === index ? Math.max(0, track.seconds - position / 1000) : null}
+      left={i === index ? Math.max(0, track.seconds - position / 1000) / speed : null}
       // A book is heard from its beginning. Episodes are heard in any order, and marked one by one.
       heard={heard ? heard.get(track.id) === -1 : i < index}
       onPress={() => {
@@ -79,7 +81,7 @@ function Chapter({
 }: {
   track: Track;
   index: number;
-  /** Seconds to go in the one that's playing. */
+  /** Seconds to go in the one that's playing, at this speed. */
   left: number | null;
   heard: boolean;
   onPress: () => void;
@@ -124,18 +126,14 @@ function Chapter({
 }
 
 /** How long the whole book still takes at this speed. Not for a show, which nobody hears in one go. */
-export function BookLeft() {
+function BookLeft() {
   const tracks = usePlayer(s => s.queue.tracks);
   const index = usePlayer(s => s.index);
   const speed = usePlayer(s => s.speed);
-  const position = usePosition(5000);
-  if (tracks.length < 2 || tracks[0].episode || tracks.some(track => track.seconds <= 0)) return null;
+  const position = usePosition(15_000);
+  if (tracks[0].episode || tracks.some(track => track.seconds <= 0)) return null;
   const rest = tracks.slice(index).reduce((sum, track) => sum + track.seconds, 0) - position / 1000;
-  return (
-    <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" testID="book_left">
-      {sayMinutes(Math.max(0, rest) / 60 / speed)} left
-    </Txt>
-  );
+  return ` · ${sayMinutes(Math.max(0, rest) / 60 / speed)} left`;
 }
 
 const styles = StyleSheet.create({
