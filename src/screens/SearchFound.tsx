@@ -605,6 +605,7 @@ function More({ book, open, onOpen, what }: FoundProps & { what: string }) {
 
 const BookFound = memo(function BookFound(props: FoundProps) {
   const { item } = props.book;
+  const about = aboutBook(item, props.author);
   const cover = useRef<ViewInstance>(null);
   return (
     <Press
@@ -620,9 +621,11 @@ const BookFound = memo(function BookFound(props: FoundProps) {
         <Txt kind="item" numberOfLines={2}>
           {item.title}
         </Txt>
-        <Txt kind="label" tone="muted" numberOfLines={1}>
-          {aboutBook(item, props.author)}
-        </Txt>
+        {about ? (
+          <Txt kind="label" tone="muted" numberOfLines={1}>
+            {about}
+          </Txt>
+        ) : null}
         <More {...props} what="edition" />
       </View>
       <Heart item={item} />
