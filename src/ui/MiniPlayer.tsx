@@ -72,7 +72,7 @@ function Bar() {
     >
       <Touch
         accessibilityActions={[{ name: 'dismiss', label: 'Stop' }]}
-        accessibilityLabel={`${track.title}, ${track.album}. Open player`}
+        accessibilityLabel={`${track.title === track.album ? track.title : `${track.title}, ${track.album}`}. Open player`}
         accessibilityRole="button"
         onAccessibilityAction={() => Player.stop()}
         onPress={openPlayer}
