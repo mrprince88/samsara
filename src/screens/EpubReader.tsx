@@ -1,10 +1,20 @@
 import { FlashList, type FlashListRef, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useNavigation } from '@react-navigation/native';
-import React, { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import React, { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  BackHandler,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type GestureResponderEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Block, Book, Contents } from '../data/epub';
+import { wordsToFind, type Find } from '../data/find';
 import { getDetail, pageOf, keepPage } from '../data/library';
+import type { Mark } from '../data/marks';
 import { loadBeginning, loadBook } from '../data/openBook';
 import { recordingOf } from '../data/twins';
 import { chapterAt, chapterName, minutesInto, minutesLeft, sayMinutes } from '../data/place';
@@ -18,18 +28,22 @@ import { aloudOf, blockHeard, listenFrom, type HeardAt } from '../state/together
 import { radius, space, useColors } from '../theme';
 import { FullMessage, Icon, IconButton, Loading, Txt } from '../ui/base';
 import { BlockView, Heard } from '../ui/BookBlock';
+import { BookSheet } from '../ui/BookSheet';
 import { PLAYER_BAR } from '../ui/dock';
 import { followDown } from '../ui/follow';
 import { FromHere } from '../ui/FromHere';
+import { MarkBar, NotePage, useMarking } from '../ui/Marking';
 import { MiniPlayer } from '../ui/MiniPlayer';
-import { Appear, glideTo, springTo, Touch } from '../ui/motion';
+import { glideTo, HELD, springTo, Touch } from '../ui/motion';
 import { Opening } from '../ui/Opening';
 import { Sheet, SheetTitle } from '../ui/overlay';
 import { PageTurner, type Turner } from '../ui/PageTurner';
 import { TextOptions, TextSettingsButton, usePaper } from '../ui/reading';
 import { Screen, TopBar } from '../ui/screen';
+import { SearchInside, useLit } from '../ui/SearchInside';
 import { Slide } from '../ui/Slide';
-import { useReadFirst, useScreenReader } from '../ui/voice';
+import { say, useReadFirst, useScreenReader } from '../ui/voice';
+import type { Wash } from '../ui/Washed';
 
 type State = { status: 'loading' | 'failed' } | { status: 'ready'; dir: string; book: Book; whole: boolean };
 
@@ -79,6 +93,12 @@ export function EpubReader({
   // The bar is there to begin with, and goes once reading does.
   const [around, setAround] = useState<Around>('bar');
   const [listing, setListing] = useState(false);
+  /** Not there until it's first asked for, and kept from then on. */
+  const [searching, setSearching] = useState<boolean | null>(null);
+  /** What was found last, for as long as it's on the page. */
+  const [lit, setLit] = useState<Find | null>(null);
+  /** Looking something up isn't reading on. Meanwhile the place someone was at is kept, and there's a way back to it. */
+  const [glance, setGlance] = useState<{ block: number; before: number } | null>(null);
   const [start] = useState(() => pageOf(fileId) - 1);
   const [place, setPlace] = useState(Math.max(start, 0));
   const paper = usePaper();
@@ -86,7 +106,7 @@ export function EpubReader({
   const insets = useSafeAreaInsets();
   const list = useRef<FlashListRef<Block>>(null);
   const turner = useRef<Turner>(null);
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   // A screen reader goes from one paragraph to the next by itself, and pages would only be in its way.
   const sideways = usePrefs(s => s.readerWay) === 'horizontal' && !reader;
   // Whoever turns the book the other way stays where they were.
@@ -153,11 +173,15 @@ export function EpubReader({
   // While it's read aloud the page goes along with the voice, until someone turns to another one.
   const led = useRef(true);
   const byHand = useRef(false);
-  const goTo = (index: number) => {
+  /** `part` is how far into the paragraph, from 0 to 1. A long one doesn't fit on the screen. */
+  const goTo = (index: number, part = 0) => {
+    setGlance(null);
     led.current = false;
     setPlace(index);
-    if (sideways) return turner.current?.show(index);
-    list.current?.scrollToIndex({ index, animated: false, viewOffset: reader ? 0 : -(insets.top + BAR) });
+    if (sideways) return turner.current?.show(index, part);
+    const top = reader ? 0 : insets.top + BAR;
+    list.current?.scrollToIndex({ index, animated: false, viewOffset: -top });
+    if (part > 0) setTimeout(() => followDown(list.current, index, part, true, { top, height }), 90);
   };
 
   const jump = useRef(goTo);
@@ -169,7 +193,6 @@ export function EpubReader({
   const isPlayed = usePlayer(s => recording !== undefined && s.queue.tracks[s.index]?.itemId === recording);
   const listening = isAloud || isPlayed;
   const spoken = useSpoken(fileId);
-  const { height } = useWindowDimensions();
   useFollow(fileId, isAloud && ready?.whole ? aloudOf(title, ready.book).words : undefined, (block, part) => {
     if (byHand.current) return;
     led.current = sideways
@@ -200,21 +223,66 @@ export function EpubReader({
     setAround('nothing');
   };
 
+  const texts = useMemo(
+    () => (ready?.whole ? ready.book.blocks.map(block => ('text' in block ? block.text : '')) : null),
+    [ready],
+  );
+  const whereIs = useCallback(
+    (block: number) => {
+      if (contents.length < 2) return `${Math.round((block / Math.max(1, texts?.length ?? 1)) * 100)}%`;
+      const at = chapterAt(contents, block);
+      return at < 0 ? 'The first pages' : chapterName(contents[at].title);
+    },
+    [contents, texts],
+  );
+  const marking = useMarking({ fileId, itemId, texts, chapterOf: whereIs, onOpen: () => setAround('nothing') });
+  const washes = useLit(marking.washes, lit);
+
+  /** Goes to something that was found or marked. */
+  const lookUp = ({ block, from }: Pick<Find, 'block' | 'from'>) => {
+    setListing(false);
+    setSearching(old => old && false);
+    setAround('bar');
+    if (block < 0) return;
+    const before = glance?.before ?? place;
+    goTo(block, from / Math.max(1, texts?.[block].length ?? 1));
+    if (Math.abs(block - before) < 3) return;
+    setGlance({ block, before });
+    say(`You’re ${contents.length < 2 ? 'at' : 'in'} ${whereIs(block)}`);
+  };
+  const goBack = () => {
+    setLit(null);
+    goTo(glance?.before ?? place);
+  };
+  const moved = () => {
+    led.current = false;
+    marking.close();
+    setAround('nothing');
+  };
+  const press = (event: GestureResponderEvent) =>
+    marking.press(event, () => setAround(old => (old === 'all' ? 'nothing' : 'all')));
+
   const open = around === 'all';
   useEffect(() => {
-    if (!open) return;
+    if (!open && !glance) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setAround('nothing');
+      if (open) setAround('nothing');
+      else goBack();
       return true;
     });
     return () => back.remove();
-  }, [open]);
+  });
 
   /** The first block on the screen, and the last. */
   const arrive = (first: number, last: number) => {
     setPlace(first);
     byHand.current = false;
+    if (lit && (lit.block < first - 1 || lit.block > last)) setLit(null);
     if (!ready?.whole) return;
+    // Whoever reads on from there, over more than a screen, has a new place.
+    const screen = last - first + 1;
+    if (glance && glance.block >= first - screen && glance.block <= last + screen) return;
+    setGlance(null);
     // The voice is further on than the top of the page.
     keepPage(fileId, (spoken >= first && spoken <= last ? spoken : first) + 1, ready.book.blocks.length);
     glideTo(read, (last + 1) / ready.book.blocks.length, 500);
@@ -247,26 +315,14 @@ export function EpubReader({
     </>
   ) : null;
 
-  const long = contents.length > LONG_CONTENTS;
-  const rowOf = (entry: Contents, i: number) => (
-    <ContentsRow
-      entry={entry}
-      here={i === chapter}
-      onPress={() => {
-        setListing(false);
-        setAround('nothing');
-        goTo(entry.index);
-      }}
-    />
-  );
-
   // For a screen reader the bar stands above the page and the foot below it, as things are read in that order.
   const bar = (
     <Bar
       shown={around !== 'nothing' || reader}
       title={title}
       author={author}
-      onContents={contents.length > 1 ? () => setListing(true) : undefined}
+      onContents={ready?.whole ? () => setListing(true) : undefined}
+      onSearch={ready?.whole ? () => setSearching(true) : undefined}
       onText={reader ? () => setAround('all') : undefined}
     />
   );
@@ -299,43 +355,48 @@ export function EpubReader({
         {ready ? (
           <>
             {reader ? bar : null}
-            {sideways ? (
-              <PageTurner
-                ref={turner}
-                book={ready.book}
-                // Room for the line at the foot, or for the bar of what's playing.
-                bottom={Math.max(insets.bottom, space.s) + Math.max(PLAYER_BAR + 4, 28 + 18 * Math.min(fontScale, 1.4))}
-                dir={ready.dir}
-                margin={marginOf(width)}
-                onPlace={arrive}
-                onPress={() => setAround(open ? 'nothing' : 'all')}
-                onTurn={() => {
-                  led.current = false;
-                  setAround('nothing');
-                }}
-                resting={open}
-                spoken={spoken}
-                start={Math.min(way.from, ready.book.blocks.length - 1)}
-                top={insets.top + BAR - space.s}
-                whole={ready.whole}
-              />
-            ) : (
-              <Pages
-                book={ready.book}
-                dir={ready.dir}
-                whole={ready.whole}
-                list={list}
-                onDrag={() => {
-                  led.current = false;
-                  byHand.current = true;
-                  setAround('nothing');
-                }}
-                spoken={spoken}
-                onPress={() => setAround(open ? 'nothing' : 'all')}
-                onPlace={arrive}
-                start={Math.min(way.from, ready.book.blocks.length - 1)}
-              />
-            )}
+            <View ref={marking.page} collapsable={false} style={styles.flex}>
+              {sideways ? (
+                <PageTurner
+                  ref={turner}
+                  book={ready.book}
+                  // Room for the line at the foot, or for the bar of what's playing.
+                  bottom={
+                    Math.max(insets.bottom, space.s) + Math.max(PLAYER_BAR + 4, 28 + 18 * Math.min(fontScale, 1.4))
+                  }
+                  dir={ready.dir}
+                  margin={marginOf(width)}
+                  onPlace={arrive}
+                  onHold={marking.hold}
+                  onPress={press}
+                  onTurn={moved}
+                  resting={open}
+                  spoken={spoken}
+                  start={Math.min(way.from, ready.book.blocks.length - 1)}
+                  top={insets.top + BAR - space.s}
+                  washes={washes}
+                  whole={ready.whole}
+                />
+              ) : (
+                <Pages
+                  book={ready.book}
+                  dir={ready.dir}
+                  whole={ready.whole}
+                  list={list}
+                  onDrag={() => {
+                    byHand.current = true;
+                    moved();
+                  }}
+                  spoken={spoken}
+                  onHold={marking.hold}
+                  onMark={marking.markAll}
+                  onPress={press}
+                  washes={washes}
+                  onPlace={arrive}
+                  start={Math.min(way.from, ready.book.blocks.length - 1)}
+                />
+              )}
+            </View>
             {reader ? null : (
               <View
                 pointerEvents="none"
@@ -360,9 +421,20 @@ export function EpubReader({
                   : `${sayMinutes(left)} left in this ${ofBook ? 'book' : 'chapter'}`
               }
               chapter={contents[chapter]?.title}
+              onBack={glance ? goBack : undefined}
             />
             {/* A screen reader keeps to what's in front of it, so for one this is a sheet like any other. */}
             {reader ? null : <Panel shown={open}>{controls}</Panel>}
+            {marking.open ? (
+              <MarkBar
+                key={marking.open.id}
+                at={marking.open}
+                title={title}
+                author={author}
+                onClose={marking.close}
+                onNote={marking.note}
+              />
+            ) : null}
           </>
         ) : null}
       </View>
@@ -372,24 +444,38 @@ export function EpubReader({
           {controls}
         </Sheet>
       ) : null}
-      <Sheet visible={listing} onClose={() => setListing(false)} tall={long}>
-        <SheetTitle>Contents</SheetTitle>
-        {long ? (
-          <FlashList
-            contentContainerStyle={{ paddingBottom: insets.bottom + space.l }}
-            data={contents}
-            initialScrollIndex={Math.max(0, chapter - 3)}
-            keyExtractor={(_, i) => String(i)}
-            renderItem={({ item, index }) => rowOf(item, index)}
-          />
-        ) : (
-          contents.map((entry, i) => (
-            <Appear key={i} delay={Math.min(i, 12) * 28} rise={14}>
-              {rowOf(entry, i)}
-            </Appear>
-          ))
-        )}
-      </Sheet>
+      {ready?.whole && searching !== null ? (
+        <SearchInside
+          shown={searching}
+          onClose={() => setSearching(false)}
+          texts={texts}
+          words={() => wordsToFind(ready.book.blocks)}
+          contents={contents}
+          placeOf={whereIs}
+          onGo={find => {
+            setLit(find);
+            lookUp(find);
+          }}
+        />
+      ) : null}
+      {marking.noted ? (
+        <NotePage key={marking.noted.id} mark={marking.noted} onClose={() => marking.note(null)} />
+      ) : null}
+      <BookSheet
+        visible={listing}
+        onClose={() => setListing(false)}
+        contents={contents}
+        chapter={chapter}
+        onChapter={entry => {
+          setListing(false);
+          setAround('nothing');
+          goTo(entry.index);
+        }}
+        marks={marking.marks}
+        title={title}
+        author={author}
+        onMark={(mark: Mark) => lookUp(mark)}
+      />
     </Screen>
   );
 }
@@ -400,29 +486,8 @@ const NO_CONTENTS: Contents[] = [];
 function OnItsWay({ uri, cover, title }: { uri: string; cover: string; title: string }) {
   return <Opening uri={cover} title={title} arrived={useArrived(uri)} />;
 }
-/** More chapters than this fill the sheet, and only those in sight are drawn. */
-const LONG_CONTENTS = 30;
 /** In minutes. */
 const LONGEST_CHAPTER = 150;
-
-function ContentsRow({ entry, here, onPress }: { entry: Contents; here: boolean; onPress: () => void }) {
-  const colors = useColors();
-  return (
-    <Touch
-      accessibilityRole="button"
-      accessibilityState={{ selected: here }}
-      android_ripple={{ color: colors.border }}
-      onPress={onPress}
-      style={styles.contentsRow}
-      testID="epub_chapter"
-    >
-      <Txt style={[styles.flex, here && styles.strong]} tone={here ? 'accent' : 'text'}>
-        {chapterName(entry.title)}
-      </Txt>
-      {here ? <Icon name="book" size={18} color={colors.accent} /> : null}
-    </Touch>
-  );
-}
 
 /** Slides away while someone's reading. */
 function useAway(shown: boolean) {
@@ -439,12 +504,14 @@ function Bar({
   title,
   author,
   onContents,
+  onSearch,
   onText,
 }: {
   shown: boolean;
   title: string;
   author?: string | null;
   onContents?: () => void;
+  onSearch?: () => void;
   onText?: () => void;
 }) {
   const navigation = useNavigation();
@@ -482,8 +549,11 @@ function Bar({
         ) : null}
       </View>
       {onText ? <TextSettingsButton onPress={onText} /> : null}
+      {onSearch ? (
+        <IconButton name="search" label="Find in this book" filled onPress={onSearch} testID="epub_search" />
+      ) : null}
       {onContents ? (
-        <IconButton name="list" label="Contents" filled onPress={onContents} testID="epub_contents" />
+        <IconButton name="list" label="Chapters and marks" filled onPress={onContents} testID="epub_contents" />
       ) : onText ? null : (
         <View style={styles.noButton} />
       )}
@@ -498,6 +568,7 @@ function Foot({
   read,
   left,
   chapter,
+  onBack,
 }: {
   shown: boolean;
   /** Nothing lies under it that it would have to be told apart from. */
@@ -505,6 +576,8 @@ function Foot({
   read: Animated.Value;
   left: string;
   chapter?: string;
+  /** Leads back to where someone was before they looked something up. */
+  onBack?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const colors = useColors();
@@ -514,7 +587,7 @@ function Foot({
   const reader = useScreenReader();
   return (
     <Animated.View
-      pointerEvents="none"
+      pointerEvents={shown && onBack ? 'box-none' : 'none'}
       style={[
         reader ? styles.footBelow : styles.foot,
         {
@@ -531,9 +604,18 @@ function Foot({
         />
       </View>
       <View style={styles.footWords}>
-        <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} tone="muted" testID="time_left">
-          {left}
-        </Txt>
+        {onBack ? (
+          <Touch accessibilityRole="button" onPress={onBack} style={styles.goBack} testID="go_back">
+            <Icon name="back" size={15} color={colors.accent} />
+            <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} tone="accent" style={styles.strong}>
+              Back to your place
+            </Txt>
+          </Touch>
+        ) : (
+          <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} tone="muted" testID="time_left">
+            {left}
+          </Txt>
+        )}
         <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} style={styles.footChapter} tone="muted">
           {chapter ? chapterName(chapter) : ''}
         </Txt>
@@ -690,8 +772,11 @@ function Pages({
   whole,
   start,
   spoken,
+  washes,
   onPlace,
   onPress,
+  onHold,
+  onMark,
   onDrag,
 }: {
   book: Book;
@@ -702,9 +787,14 @@ function Pages({
   start: number;
   /** The paragraph that's being read aloud, or -1. */
   spoken: number;
+  /** What's marked, or lit up, of each paragraph. */
+  washes: ReadonlyMap<number, readonly Wash[]>;
   /** The first paragraph on the screen, and the last. */
   onPlace: (first: number, last: number) => void;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
+  onHold: (event: GestureResponderEvent) => void;
+  /** Marks a whole paragraph, for a screen reader. */
+  onMark: (block: number) => void;
   onDrag: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -736,6 +826,10 @@ function Pages({
   useEffect(() => {
     latest.current = settled;
   });
+  const look = useMemo(
+    () => [size, font, reader, paper.name, spoken, washes],
+    [size, font, reader, paper, spoken, washes],
+  );
   const wait = () => {
     clearTimeout(settle.current);
     settle.current = setTimeout(() => latest.current(), 250);
@@ -749,7 +843,7 @@ function Pages({
         paddingBottom: reader ? space.l : insets.bottom + 96,
       }}
       data={book.blocks}
-      extraData={`${size}${font}${reader}${paper.name}${spoken}`}
+      extraData={look}
       getItemType={block => block.type}
       initialScrollIndex={start > 0 ? start : undefined}
       initialScrollIndexParams={{ viewOffset: -top }}
@@ -761,13 +855,19 @@ function Pages({
       renderItem={({ item, index }: ListRenderItemInfo<Block>) => {
         const block = (
           <Heard index={index} spoken={spoken}>
-            <BlockView block={item} dir={dir} width={width - margin * 2} />
+            <BlockView
+              block={item}
+              dir={dir}
+              onMark={reader ? () => onMark(index) : undefined}
+              washes={washes.get(index)}
+              width={width - margin * 2}
+            />
           </Heard>
         );
         // A screen reader would offer "double-tap to activate" on every paragraph. The bar has a button for it.
         if (reader) return <View>{block}</View>;
         return (
-          <Touch accessible={false} onPress={onPress}>
+          <Touch accessible={false} delayLongPress={HELD} onLongPress={onHold} onPress={onPress}>
             {block}
           </Touch>
         );
@@ -798,6 +898,8 @@ const styles = StyleSheet.create({
   footBelow: { paddingTop: space.s },
   footWords: { flexDirection: 'row', gap: space.m, marginTop: 9 },
   footChapter: { flex: 1, textAlign: 'right' },
+  /** As high as a finger needs, in a line that's lower than that. */
+  goBack: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 16, marginVertical: -16 },
   line: { height: 3, borderRadius: 2 },
   lineRead: { transformOrigin: 'left' },
   panel: {
@@ -822,11 +924,4 @@ const styles = StyleSheet.create({
   tick: { position: 'absolute', width: 2, height: 9, borderRadius: 1 },
   tenth: { height: 16 },
   needle: { position: 'absolute', left: -1, width: 6, height: 28, borderRadius: 3 },
-  contentsRow: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    paddingVertical: space.s,
-  },
 });

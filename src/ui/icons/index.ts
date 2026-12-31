@@ -40,6 +40,7 @@ export const icons = {
   retry: require('./retry.xml'),
   eye: require('./eye.xml'),
   eye_off: require('./eye_off.xml'),
+  pen: require('./pen.xml'),
   copy: require('./copy.xml'),
   article: require('./article.xml'),
   browser: require('./browser.xml'),

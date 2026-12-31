@@ -44,6 +44,8 @@ export function glideTo(value: Animated.Value, toValue: number, duration = 260, 
 
 /** How far a finger may stray from where it came down before it has changed its mind. */
 const STRAY = 56;
+/** How long a finger rests on something before it's held, in milliseconds. */
+export const HELD = 380;
 const ANYWHERE = 100_000;
 
 /**

@@ -1,6 +1,8 @@
 import { argbFromHex, Hct, hexFromArgb } from '@material/material-color-utilities';
 import { JACKETS } from '../src/theme/jackets';
 import { chooseColor, colorsFromCover, darkColors, lightColors, type Colors } from '../src/theme/colors';
+import { ON_PEN, PENS, washOf } from '../src/theme/marks';
+import { PAPERS } from '../src/theme/papers';
 import { VOICES } from '../src/theme/voices';
 
 /** The WCAG contrast ratio between two colours, from 1 to 21. */
@@ -179,4 +181,30 @@ describe('the voices on the dial', () => {
     }
   });
   it('are never green', () => expect(VOICES.filter(({ color }) => isGreen(color))).toEqual([]));
+});
+
+describe('the pens', () => {
+  /** What a colour looks like over another, given as #aarrggbb. */
+  const over = (wash: string, paper: string) => {
+    const [alpha, ...top] = [1, 3, 5, 7].map(i => parseInt(wash.slice(i, i + 2), 16));
+    const mixed = [1, 3, 5].map((i, n) => (top[n] * alpha + parseInt(paper.slice(i, i + 2), 16) * (255 - alpha)) / 255);
+    return `#${mixed.map(part => Math.round(part).toString(16).padStart(2, '0')).join('')}`;
+  };
+
+  it('leave the words readable on every paper, and can be told from it', () => {
+    for (const { color, ink, dark } of Object.values(PAPERS)) {
+      PENS.forEach((_, i) => {
+        const washed = over(washOf(i, dark), color);
+        expect(contrast(ink, washed)).toBeGreaterThanOrEqual(5.5);
+        expect(contrast(washed, color)).toBeGreaterThanOrEqual(1.25);
+      });
+    }
+  });
+  it('stand out from the bar they lie on, and so does the check on them', () => {
+    for (const { color } of PENS) {
+      expect(contrast(color, darkColors.raised)).toBeGreaterThanOrEqual(3);
+      expect(contrast(ON_PEN, color)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('are never green', () => expect(PENS.filter(({ color }) => isGreen(color))).toEqual([]));
 });

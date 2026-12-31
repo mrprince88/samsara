@@ -48,6 +48,13 @@ const LAYOUTS = [
     `UPDATE books SET aloud = 1 WHERE mediaType = 'audio'
       AND (itemId LIKE '%librivox%' OR title LIKE '%audiobook%' OR title LIKE '%audio book%')`,
   ],
+  [
+    // What someone marked in a book. The id is when they did, and `quote` finds the words again if they have moved.
+    `CREATE TABLE marks (id INTEGER PRIMARY KEY, fileId TEXT NOT NULL, itemId TEXT NOT NULL, block INTEGER NOT NULL,
+      starts INTEGER NOT NULL, ends INTEGER NOT NULL, quote TEXT NOT NULL, note TEXT NOT NULL, color INTEGER NOT NULL,
+      chapter TEXT NOT NULL)`,
+    'CREATE INDEX marks_file ON marks (fileId, block, starts)',
+  ],
 ];
 
 function bringUpToDate(db: DB) {

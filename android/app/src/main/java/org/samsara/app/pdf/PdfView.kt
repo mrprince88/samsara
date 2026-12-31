@@ -25,6 +25,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import org.json.JSONArray
 import org.samsara.app.R
 
 /**
@@ -109,6 +110,8 @@ class PdfView(context: Context) : View(context) {
     strokeCap = Paint.Cap.ROUND
   }
   private val rect = RectF()
+  /** Amber, on paper of any colour. */
+  private val litPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80F0A02C.toInt() }
 
   /** Opens the PDF at `uri`, or the list of scans if there is one. */
   fun open(uri: String, scans: String, page: Int) {
@@ -133,10 +136,58 @@ class PdfView(context: Context) : View(context) {
           ratios = sizes
           layoutPages()
           goToPage(startPage)
+          showLit()
         }
       } catch (error: Exception) {
         main.post { if (source === pages) onFail?.invoke(error.message ?: CANT_OPEN) }
       }
+    }
+  }
+
+  /** What's lit up on a page, each a part of its width and height. */
+  private class Look(val id: Int, val page: Int, val boxes: List<RectF>)
+
+  private var looking: Look? = null
+
+  fun look(value: String) {
+    val before = looking?.id
+    val now = if (value.isEmpty()) null else JSONArray(value).let { look ->
+      val boxes = look.getJSONArray(2)
+      Look(look.getInt(0), look.getInt(1), List(boxes.length()) { i ->
+        boxes.getJSONArray(i).let { RectF(it.at(0), it.at(1), it.at(2), it.at(3)) }
+      })
+    }
+    looking = now
+    if (now == null) return invalidate()
+    if (now.id != before) {
+      scroller.forceFinished(true)
+      startPage = now.page
+      goToPage(now.page)
+    }
+    showLit()
+  }
+
+  private fun JSONArray.at(i: Int) = getDouble(i).toFloat()
+
+  /** Moves what's lit up into sight, if it isn't there. */
+  private fun showLit() {
+    invalidate()
+    val (page, box) = looking?.let { look -> (look.page - 1) to (look.boxes.firstOrNull() ?: return) } ?: return
+    if (page !in tops.indices) return
+    val y = (tops[page] + box.top * ratios[page] * width) * zoom
+    if (y - offsetY in 0f..height * 0.68f) return
+    val to = (y - height * 0.3f).coerceIn(0f, maxY)
+    scroller.startScroll(offsetX.toInt(), offsetY.toInt(), 0, (to - offsetY).toInt(), GLIDE_MS)
+    postInvalidateOnAnimation()
+  }
+
+  private fun drawLit(canvas: Canvas, i: Int) {
+    val look = looking?.takeIf { it.page - 1 == i } ?: return
+    val edge = 3 * density
+    for (box in look.boxes) {
+      val (left, top) = rect.left + box.left * rect.width() to rect.top + box.top * rect.height()
+      val (right, bottom) = rect.left + box.right * rect.width() to rect.top + box.bottom * rect.height()
+      canvas.drawRoundRect(left - edge, top - edge, right + edge, bottom + edge, edge * 1.5f, edge * 1.5f, litPaint)
     }
   }
 
@@ -193,7 +244,10 @@ class PdfView(context: Context) : View(context) {
 
   private fun goToPage(page: Int) {
     if (tops.isEmpty()) return
-    offsetY = tops[(page - 1).coerceIn(tops.indices)] * zoom
+    val i = (page - 1).coerceIn(tops.indices)
+    // A low, wide page goes to the middle of the screen. At its top, the next one would be the one that's read.
+    val spare = height - ratios[i] * width * zoom
+    offsetY = tops[i] * zoom - if (spare > height / 2f) spare / 2 else 0f
     moved()
   }
 
@@ -218,7 +272,7 @@ class PdfView(context: Context) : View(context) {
     if (zoom > 1.05f) main.postDelayed(sharpen, 150)
     if (tops.isNotEmpty()) {
       // The page under the middle of the screen is the one being read.
-      val page = pageAt((offsetY + height / 2f) / zoom) + 1
+      val page = if (offsetY <= 0) 1 else pageAt((offsetY + height / 2f) / zoom) + 1
       if (page != currentPage) {
         currentPage = page
         onPage?.invoke(page, tops.size)
@@ -261,6 +315,12 @@ class PdfView(context: Context) : View(context) {
       bitmapPaint.alpha = 255
     }
     sharp?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+    looking?.let { look ->
+      if (look.page - 1 in seen) {
+        placePage(look.page - 1)
+        drawLit(canvas, look.page - 1)
+      }
+    }
     drawHandle(canvas)
   }
 
@@ -535,6 +595,7 @@ class PdfView(context: Context) : View(context) {
     private const val MAX_ZOOM = 10f
     private const val HANDLE_MS = 1_500L
     private const val FADE_MS = 220L
+    private const val GLIDE_MS = 280
     private const val BREATH_MS = 1_600L
 
     /** Room for about forty small pages, and how many of them to have ready below the one being read. */

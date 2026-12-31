@@ -11,11 +11,14 @@ import { useReadFirst } from './voice';
 
 export function TopBar({
   title,
+  note,
   right,
   close,
   floating,
 }: {
   title?: string;
+  /** Stands under the title, which makes room for it. */
+  note?: string;
   right?: ReactNode;
   /** A cross in place of the arrow, for screens that cover the tabs. */
   close?: boolean;
@@ -50,13 +53,25 @@ export function TopBar({
           <Txt
             ref={first}
             accessibilityRole="header"
-            kind="title"
-            maxFontSizeMultiplier={1.5}
+            kind={note === undefined ? 'title' : 'heading'}
+            maxFontSizeMultiplier={note === undefined ? 1.5 : 1.4}
             numberOfLines={1}
             style={styles.title}
           >
             {title ?? ''}
           </Txt>
+          {note === undefined ? null : (
+            <Txt
+              kind="small"
+              maxFontSizeMultiplier={1.4}
+              numberOfLines={1}
+              style={styles.title}
+              tone="muted"
+              testID="top_note"
+            >
+              {note}
+            </Txt>
+          )}
         </Animated.View>
         {right}
       </View>

@@ -1,15 +1,24 @@
-import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type GestureResponderEvent,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { aloudOfScan, has, pageAt, paragraphsOn, startOf, type ScanText } from '../data/scanText';
 import { useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { space, useColors } from '../theme';
 import { FullMessage, IconButton, Loading, Txt } from '../ui/base';
-import { Heard } from '../ui/BookBlock';
+import { Heard, MARKING } from '../ui/BookBlock';
 import { HIGH, LOW } from '../ui/follow';
-import { Appear } from '../ui/motion';
-import { usePaper, useReadingType } from '../ui/reading';
+import { Appear, HELD, Touch } from '../ui/motion';
+import { TextSettingsButton, usePaper, useReadingType } from '../ui/reading';
 import { useReadFirst } from '../ui/voice';
+import { Washed, type Wash } from '../ui/Washed';
 
 export interface TextOfPage {
   /** How many pages the book has. */
@@ -29,6 +38,15 @@ export function PageText({
   onPage,
   onTop,
   onPicture,
+  area,
+  washes,
+  aim,
+  onHold,
+  onPress,
+  onMark,
+  onMove,
+  onSettings,
+  onMarks,
   children,
 }: {
   fileId: string;
@@ -42,6 +60,19 @@ export function PageText({
   onTop: (paragraph: number) => void;
   /** Goes back to the pages as they were printed. */
   onPicture: () => void;
+  /** The view that a finger's place is looked up in. */
+  area: Ref<ViewInstance>;
+  washes: ReadonlyMap<number, readonly Wash[]>;
+  /** A line to bring into sight: which paragraph of the book, and how far into it. */
+  aim: { block: number; part: number } | null;
+  onHold: (event: GestureResponderEvent) => void;
+  onPress: (event: GestureResponderEvent) => void;
+  /** Marks a whole paragraph, for a screen reader. */
+  onMark: (block: number) => void;
+  /** The page was scrolled or turned by hand. */
+  onMove: () => void;
+  onSettings: () => void;
+  onMarks: () => void;
   /** Stands between the text and the bar at the foot. */
   children?: ReactNode;
 }) {
@@ -87,7 +118,6 @@ export function PageText({
   const ready = shown?.page === page;
   const heading = useReadFirst(ready ? page : undefined);
   const goTo = (to: number) => {
-    boxes.current.clear();
     offset.current = 0;
     scroll.current?.scrollTo({ y: 0, animated: false });
     onTop(0);
@@ -95,6 +125,7 @@ export function PageText({
   };
   const turn = (to: number) => {
     led.current = false;
+    onMove();
     goTo(to);
   };
 
@@ -102,6 +133,7 @@ export function PageText({
   const led = useRef(true);
   const height = useRef(0);
   const offset = useRef(0);
+  /** Where the paragraphs stand. They're numbered through the book, so none is taken for one of another page. */
   const boxes = useRef(new Map<number, { y: number; height: number }>());
   const isAloud = useIsAloud(fileId);
   const spoken = useSpoken(fileId);
@@ -112,7 +144,7 @@ export function PageText({
       if (led.current) goTo(at);
       return;
     }
-    const box = boxes.current.get(block - first);
+    const box = boxes.current.get(block);
     if (!box) return;
     const line = box.y + part * box.height;
     const seen = line - offset.current;
@@ -123,11 +155,28 @@ export function PageText({
   });
   const settle = () => {
     let top = 0;
-    while (boxes.current.has(top + 1) && boxes.current.get(top)!.y + boxes.current.get(top)!.height <= offset.current) {
-      top++;
-    }
+    const isOver = ({ y, height: high }: { y: number; height: number }) => y + high <= offset.current;
+    while (boxes.current.has(first + top + 1) && isOver(boxes.current.get(first + top)!)) top++;
     onTop(top);
   };
+
+  const due = useRef<typeof aim>(null);
+  /** Once the paragraph is there, the page goes to it. */
+  const reach = () => {
+    const box = due.current && boxes.current.get(due.current.block);
+    if (!box || !height.current) return;
+    const line = box.y + due.current!.part * box.height;
+    due.current = null;
+    if (line < height.current * 0.7) scroll.current?.scrollTo({ y: 0, animated: false });
+    else scroll.current?.scrollTo({ y: line - height.current * HIGH, animated: false });
+  };
+  useEffect(() => {
+    due.current = aim;
+    led.current = false;
+    if (aim && pageAt(aim.block) === page) reach();
+    // Only a new aim counts, not the page that's turned to afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aim]);
   // On a page the voice isn't on, nothing steps back.
   const spokenHere = whole && spoken >= 0 && pageAt(spoken) === page ? spoken : -1;
   const place = pages > 0 ? `Page ${page} of ${pages}` : `Page ${page}`;
@@ -159,40 +208,59 @@ export function PageText({
           offset.current = e.nativeEvent.contentOffset.y;
           settle();
         }}
-        onScrollBeginDrag={() => (led.current = false)}
+        onScrollBeginDrag={() => {
+          led.current = false;
+          due.current = null;
+          onMove();
+        }}
         scrollEventThrottle={64}
         style={styles.flex}
         testID="page_text"
       >
-        <Appear key={page}>
-          <Txt ref={heading} accessibilityRole="header" kind="label" tone="muted" style={styles.heading}>
-            {place}
-          </Txt>
-          {shown.text.paragraphs.map((paragraph, i) => (
-            <View key={i} onLayout={e => boxes.current.set(i, e.nativeEvent.layout)} style={styles.paragraph}>
-              <Heard index={first + i} spoken={spokenHere}>
-                <Txt selectable style={[letters, { color: ink }]}>
-                  {paragraph}
-                </Txt>
-              </Heard>
-            </View>
-          ))}
-          {shown.text.paragraphs.length === 0 ? (
-            <Txt tone="muted" style={styles.empty}>
-              Nothing is written on this page.
+        <Touch accessible={false} delayLongPress={HELD} onLongPress={onHold} onPress={onPress} style={styles.fill}>
+          <Appear key={page}>
+            <Txt ref={heading} accessibilityRole="header" kind="label" tone="muted" style={styles.heading}>
+              {place}
             </Txt>
-          ) : shown.text.recognised ? (
-            <Txt kind="small" tone="muted" style={styles.empty}>
-              Read from the scan by a computer, so some words may be wrong.
-            </Txt>
-          ) : null}
-        </Appear>
+            {shown.text.paragraphs.map((paragraph, i) => (
+              <View
+                key={i}
+                onLayout={e => {
+                  boxes.current.set(first + i, e.nativeEvent.layout);
+                  if (due.current?.block === first + i) reach();
+                }}
+                style={styles.paragraph}
+              >
+                <Heard index={first + i} spoken={spokenHere}>
+                  <Txt
+                    accessibilityActions={MARKING}
+                    onAccessibilityAction={() => onMark(first + i)}
+                    style={[styles.washed, letters, { color: ink }]}
+                  >
+                    <Washed text={paragraph} washes={washes.get(first + i)} />
+                  </Txt>
+                </Heard>
+              </View>
+            ))}
+            {shown.text.paragraphs.length === 0 ? (
+              <Txt tone="muted" style={styles.empty}>
+                Nothing is written on this page.
+              </Txt>
+            ) : shown.text.recognised ? (
+              <Txt kind="small" tone="muted" style={styles.empty}>
+                Read from the scan by a computer, so some words may be wrong.
+              </Txt>
+            ) : null}
+          </Appear>
+        </Touch>
       </ScrollView>
     );
   }
   return (
     <View style={styles.flex}>
-      <View style={styles.flex}>{body}</View>
+      <View ref={area} collapsable={false} style={styles.flex}>
+        {body}
+      </View>
       {children}
       <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, space.s), borderColor: colors.border }]}>
         <IconButton
@@ -202,9 +270,8 @@ export function PageText({
           onPress={() => turn(page - 1)}
           testID="text_previous"
         />
-        <Txt importantForAccessibility="no" kind="label" tone="muted" testID="text_place">
-          {pages > 0 ? `${page} / ${pages}` : page}
-        </Txt>
+        <TextSettingsButton onPress={onSettings} />
+        <IconButton name="pen" label="Your marks" onPress={onMarks} testID="text_marks" />
         <IconButton
           name="chevron_right"
           label="Next page"
@@ -219,6 +286,9 @@ export function PageText({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  /** Holding the empty foot of a short page is holding the page. */
+  fill: { flexGrow: 1 },
+  washed: { overflow: 'visible' },
   heading: { marginBottom: space.m },
   paragraph: { marginBottom: space.m },
   empty: { marginTop: space.l },

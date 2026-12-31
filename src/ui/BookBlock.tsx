@@ -6,6 +6,7 @@ import { space, useColors } from '../theme';
 import { Txt } from './base';
 import { glideTo } from './motion';
 import { usePaper, useReadingType } from './reading';
+import { Washed, type Wash } from './Washed';
 
 /** The blank above and below each kind of block. */
 export const BLANK: Record<Block['type'], [above: number, below: number]> = {
@@ -47,30 +48,45 @@ export function BlockView({
   dir,
   width,
   tallest,
+  washes,
+  onMark,
 }: {
   block: Block;
   dir: string;
   width: number;
   tallest?: number;
+  /** What's marked of it. */
+  washes?: readonly Wash[];
+  /** Given with a screen reader on, which can't hold a sentence: marks the whole of it. */
+  onMark?: () => void;
 }) {
   const colors = useColors();
   const { ink } = usePaper();
   const { fontFamily, fontSize, lineHeight } = useReadingType();
+  const marking = onMark && { accessibilityActions: MARKING, onAccessibilityAction: onMark };
   switch (block.type) {
     case 'heading':
       return (
         <Txt
+          {...marking}
           accessibilityRole="header"
           style={[
             styles.heading,
             { fontFamily, color: ink, fontSize: fontSize * 1.35, lineHeight: Math.round(lineHeight * 1.25) },
           ]}
         >
-          {block.text}
+          <Washed text={block.text} washes={washes} />
         </Txt>
       );
     case 'text':
-      return <Txt style={[styles.paragraph, { fontFamily, fontSize, lineHeight, color: ink }]}>{block.text}</Txt>;
+      return (
+        <Txt
+          {...marking}
+          style={[styles.paragraph, washes && styles.washed, { fontFamily, fontSize, lineHeight, color: ink }]}
+        >
+          <Washed text={block.text} washes={washes} />
+        </Txt>
+      );
     case 'image':
       return (
         <>
@@ -87,7 +103,9 @@ export function BlockView({
   }
 }
 
-/** While one block is read aloud, the others step back. */
+export const MARKING = [{ name: 'mark', label: 'Mark this paragraph' }];
+
+/** While one block is read aloud, the others step back. By its number the phone can tell which one a finger is on. */
 export function Heard({ index, spoken, children }: { index: number; spoken: number; children: ReactNode }) {
   const lit = spoken < 0 || spoken === index;
   const light = useRef(new Animated.Value(lit ? 1 : FAINT)).current;
@@ -97,7 +115,11 @@ export function Heard({ index, spoken, children }: { index: number; spoken: numb
     was.current = lit;
     glideTo(light, lit ? 1 : FAINT, 320);
   }, [light, lit]);
-  return <Animated.View style={{ opacity: light }}>{children}</Animated.View>;
+  return (
+    <Animated.View nativeID={String(index)} style={{ opacity: light }}>
+      {children}
+    </Animated.View>
+  );
 }
 const FAINT = 0.4;
 
@@ -162,6 +184,8 @@ const styles = StyleSheet.create({
   heading: { marginTop: BLANK.heading[0], marginBottom: BLANK.heading[1], textAlign: 'center' },
   // An even left edge and even gaps between words are easier to follow than two straight sides.
   paragraph: { marginVertical: BLANK.text[0] },
+  /** A wash reaches a little past its letters. */
+  washed: { overflow: 'visible' },
   picture: { alignSelf: 'center', marginVertical: BLANK.image[0] },
   caption: { marginTop: -space.xs, marginBottom: space.gutter, opacity: 0.8 },
   inkOnDark: { filter: [{ grayscale: 1 }, { invert: 1 }, { sepia: 0.45 }], mixBlendMode: 'screen', opacity: 0.92 },

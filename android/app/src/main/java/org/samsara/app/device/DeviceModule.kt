@@ -46,6 +46,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.samsara.app.pdf.ScannedPages
 import org.samsara.app.specs.NativeDeviceSpec
+import org.samsara.app.front.Washes
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -70,6 +71,7 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
   override fun initialize() {
     super.initialize()
     context.addActivityEventListener(onHeard)
+    Washes.register(context)
   }
 
   override fun invalidate() {
@@ -200,6 +202,16 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     UiThreadUtil.runOnUiThread { keepQuiet(context, view.toInt(), quiet) { promise.resolve(it) } }
   }
 
+  override fun letterAt(view: Double, x: Double, y: Double, held: Boolean, promise: Promise) {
+    UiThreadUtil.runOnUiThread { promise.resolve(Arguments.fromList(letterAt(context, view.toInt(), x, y, held))) }
+  }
+
+  override fun heightsOf(text: Double, from: Double, to: Double, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      promise.resolve(Arguments.fromList(heightsOf(context, text.toInt(), from.toInt(), to.toInt())))
+    }
+  }
+
   override fun readAhead(url: String, width: Double, small: Boolean) =
     fetching.execute { ScannedPages.readAhead(context, url, width.toInt(), small) }
 
@@ -215,6 +227,25 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
         else answer.put("texts", if (said(0) == null) JSONObject.NULL else JSONArray(List(pdf.pageCount, said)))
         promise.resolve(answer.toString())
       }
+    } catch (error: Exception) {
+      promise.reject("pdf", error)
+    }
+  }
+
+  override fun findInPdf(uri: String, page: Double, words: String, promise: Promise) = background.execute {
+    try {
+      val boxes = JSONArray()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        PdfRenderer(context.contentResolver.openFileDescriptor(uri.toUri(), "r")!!).use { pdf ->
+          pdf.openPage(page.toInt() - 1).use { open ->
+            val (across, down) = open.width.toDouble() to open.height.toDouble()
+            for (box in open.searchText(words).flatMap { it.bounds }) {
+              boxes.put(JSONArray(listOf(box.left / across, box.top / down, box.right / across, box.bottom / down)))
+            }
+          }
+        }
+      }
+      promise.resolve(boxes.toString())
     } catch (error: Exception) {
       promise.reject("pdf", error)
     }

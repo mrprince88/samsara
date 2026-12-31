@@ -1,6 +1,7 @@
 import { Image } from 'react-native';
 import { Device } from '../native';
 import { getValue, setValue } from './db';
+import { findIn, fold } from './find';
 import { getJson, HttpError, request } from './http';
 import { keyOf, pageInFile } from './issues';
 import { TEXT_EXTENSIONS } from './mappers';
@@ -271,20 +272,61 @@ export const mapPageText = (xml: string): string[] =>
 
 const texts = new Map<string, Promise<string[]>>();
 
-/** What's written on a scanned page, for reading aloud or in larger type. */
-export function pageText(detail: ItemDetail, number: number): Promise<string[]> {
+function askPage(detail: ItemDetail, number: number): Promise<string> {
   if (!detail.scans || !detail.home) return Promise.reject(new Error('This book has no text.'));
   const { server, dir } = detail.home;
   const path = encodeURIComponent(`${dir}/${detail.scans}_djvu.xml`);
-  const url = `https://${server}/BookReader/BookReaderGetTextWrapper.php?path=${path}&mode=djvu_xml&page=${number}`;
-  const already = texts.get(url);
+  return request(`https://${server}/BookReader/BookReaderGetTextWrapper.php?path=${path}&mode=djvu_xml&page=${number}`);
+}
+
+/** What's written on a scanned page, for reading aloud or in larger type. */
+export function pageText(detail: ItemDetail, number: number): Promise<string[]> {
+  const key = `${detail.home?.dir}/${detail.scans}/${number}`;
+  const already = texts.get(key);
   if (already) return already;
-  const asked = request(url).then(mapPageText);
-  texts.set(url, asked);
+  const asked = askPage(detail, number).then(mapPageText);
+  texts.set(key, asked);
   if (texts.size > 60) texts.delete(texts.keys().next().value!);
-  asked.catch(() => texts.delete(url));
+  asked.catch(() => texts.delete(key));
   return asked;
 }
+
+/** Something on a page: its left, top, right and bottom, as parts of the page's width and height. */
+export type Box = [left: number, top: number, right: number, bottom: number];
+
+/** Where some words stand on a page. Those beside each other on a line are in one box. */
+export function boxesIn(xml: string, asked: string): Box[] {
+  const [, across, down] = (/<OBJECT\b[^>]*? width="(\d+)" height="(\d+)"/.exec(xml) ?? []).map(Number);
+  if (!across || !down) return [];
+  let text = '';
+  const words = xml.split(/<LINE\b/).flatMap((line, row) =>
+    [...line.matchAll(/<WORD\b[^>]*?coords="(\d+),(\d+),(\d+),(\d+)[^"]*"[^>]*>([^<]*)</g)].map(
+      ([, left, bottom, right, top, word]) => {
+        const from = text.length;
+        text += `${decodeEntities(word).trim()} `;
+        const box: Box = [Number(left) / across, Number(top) / down, Number(right) / across, Number(bottom) / down];
+        return { row, from, to: text.length - 1, box };
+      },
+    ),
+  );
+  return findIn([fold(text)], asked).flatMap(({ from, to }) => {
+    const lines = new Map<number, Box>();
+    for (const { row, box, ...word } of words) {
+      if (word.from >= to || word.to <= from) continue;
+      const line = lines.get(row);
+      lines.set(
+        row,
+        line
+          ? [Math.min(line[0], box[0]), Math.min(line[1], box[1]), Math.max(line[2], box[2]), Math.max(line[3], box[3])]
+          : box,
+      );
+    }
+    return [...lines.values()];
+  });
+}
+
+export const boxesOn = async (detail: ItemDetail, number: number, words: string): Promise<Box[]> =>
+  boxesIn(await askPage(detail, number), words);
 
 /** Files whose text is set to fit the screen. */
 export const FLOWING = ['epub', ...TEXT_EXTENSIONS];

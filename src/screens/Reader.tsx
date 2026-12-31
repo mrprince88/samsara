@@ -1,16 +1,21 @@
 import { StackActions, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getValue, setValue } from '../data/db';
+import type { Contents } from '../data/epub';
+import { wordsToFind, type Find } from '../data/find';
 import { getDetail, getFile, getOnlineCopy, keptPage, keepPage } from '../data/library';
+import type { Mark } from '../data/marks';
 import {
+  boxesOn,
   keepScans,
   LentBookError,
   loadScans,
   pageText,
   paragraphsOf,
   streamable,
+  type Box,
   type Scan,
   type Scans,
 } from '../data/scans';
@@ -22,6 +27,7 @@ import {
   inHindi,
   loadTextOfPdf,
   ownWords,
+  pageAt,
   startOf,
   type ScanText,
 } from '../data/scanText';
@@ -32,18 +38,21 @@ import type { Route } from '../nav/types';
 import { Device, Downloads, PdfView } from '../native';
 import { readAloud, readOn, useIsAloud, type AloudBook } from '../state/aloud';
 import { isFlowing, startDownload, useDownload } from '../state/downloads';
-import { showMessage } from '../state/messages';
+import { clearMessage, showMessage } from '../state/messages';
 import { usePlayer } from '../state/player';
 import type { HeardAt } from '../state/together';
 import { CoverTheme, radius, space, useColors } from '../theme';
 import { Button, FullMessage, IconButton, TextButton, Txt } from '../ui/base';
+import { BookSheet, MarkList } from '../ui/BookSheet';
 import { DownloadButton } from '../ui/DownloadButton';
 import { FromHere } from '../ui/FromHere';
+import { MarkBar, NotePage, useMarking } from '../ui/Marking';
 import { MiniPlayer } from '../ui/MiniPlayer';
 import { Opening } from '../ui/Opening';
 import { Dialog } from '../ui/overlay';
-import { TextSettings, TextSettingsButton, usePaper } from '../ui/reading';
+import { TextSettings, usePaper } from '../ui/reading';
 import { Screen, TopBar } from '../ui/screen';
+import { SearchInside, SearchNote, useLit } from '../ui/SearchInside';
 import { isScreenReaderOn } from '../ui/voice';
 import { EpubReader } from './EpubReader';
 import { PageText, type TextOfPage } from './PageText';
@@ -170,6 +179,10 @@ function ScanReader({ detail, fileId, file }: { detail: ItemDetail; fileId: stri
 
   const loadWhole = useCallback(() => loadScanText(detail, scans!), [detail, scans]);
   const loadSome = useCallback((page: number) => loadSomePages(detail, scans!, page), [detail, scans]);
+  const locate = useCallback(
+    async (page: number, words: string) => (scans ? boxesOn(detail, scans.numbers[page - 1], words) : []),
+    [detail, scans],
+  );
 
   return (
     <PagesScreen
@@ -178,6 +191,7 @@ function ScanReader({ detail, fileId, file }: { detail: ItemDetail; fileId: stri
       readText={scans ? readText : undefined}
       loadWhole={loadWhole}
       loadSome={loadSome}
+      locate={locate}
       itemId={itemId}
       scans={scans?.pages}
       right={file ? <DownloadButton fileId={fileId} file={file} title={detail.title} /> : null}
@@ -266,10 +280,23 @@ async function textOfPdf(uri: string, itemId: string, fileId: string, page: numb
   return { pages, paragraphs: [] };
 }
 
+/** Where some words stand on a page of a PDF. Those it doesn't hold itself, the archive may have read off it. */
+async function locateInPdf(uri: string, detail: ItemDetail | null, page: number, words: string): Promise<Box[]> {
+  const own = JSON.parse(await Device.findInPdf(uri, page, words)) as Box[];
+  if (own.length > 0 || !detail?.scans || !detail.home || detail.lent) return own;
+  const scans = await loadScans(detail);
+  const { pages } = JSON.parse(await Device.pdfText(uri, 1)) as { pages: number };
+  return scans.pages.length === pages ? boxesOn(detail, scans.numbers[page - 1], words) : [];
+}
+
 function PdfReader({ fileId, itemId, uri, title }: { fileId: string; itemId: string; uri: string; title: string }) {
   const [failed, setFailed] = useState(false);
   const readText = useCallback((page: number) => textOfPdf(uri, itemId, fileId, page), [uri, itemId, fileId]);
   const loadWhole = useCallback(() => loadTextOfPdf(uri, getDetail(itemId, fileId)), [uri, itemId, fileId]);
+  const locate = useCallback(
+    (page: number, words: string) => locateInPdf(uri, getDetail(itemId, fileId), page, words),
+    [uri, itemId, fileId],
+  );
   return (
     <PagesScreen
       fileId={fileId}
@@ -277,6 +304,7 @@ function PdfReader({ fileId, itemId, uri, title }: { fileId: string; itemId: str
       uri={uri}
       readText={readText}
       loadWhole={loadWhole}
+      locate={locate}
       itemId={itemId}
       onFail={message => {
         setFailed(true);
@@ -311,25 +339,28 @@ const firstOf = <T,>(all: Promise<T>[]) =>
     for (const one of all) one.then(resolve, error => --left === 0 && reject(error));
   });
 
-/** Reads a scan aloud. The first time, it says what to expect. */
-function useVoice({
+/** The words of a scan, and the voice that reads them. The first time, it says what to expect. */
+function useWords({
   fileId,
   itemId,
   title,
-  textual,
+  wanted,
   loadWhole,
   loadSome,
 }: {
   fileId: string;
   itemId: string;
   title: string;
-  textual: boolean;
+  /** Someone looks at its words, or for some of them. */
+  wanted: boolean;
   loadWhole: () => Promise<ScanText>;
   loadSome?: (page: number) => Promise<ScanText>;
 }) {
   const [whole, setWhole] = useState<ScanText | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const [wanted, setWanted] = useState<{ page: number; paragraph: number } | null>(null);
+  const [asked, setAsked] = useState<{ page: number; paragraph: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const here = useRef(true);
   useEffect(() => {
     here.current = true;
@@ -338,17 +369,17 @@ function useVoice({
     };
   }, []);
   useEffect(() => {
-    if (!textual) return;
+    if (!wanted) return;
     let current = true;
     // It's on its way before anyone presses Listen. If it doesn't come, that says so.
     loadWhole().then(
       text => current && setWhole(text),
-      () => {},
+      () => current && setFailed(true),
     );
     return () => {
       current = false;
     };
-  }, [textual, loadWhole]);
+  }, [wanted, loadWhole, attempt]);
 
   const play = async (page: number, paragraph: number) => {
     setWaiting(true);
@@ -387,16 +418,23 @@ function useVoice({
   };
   const ask = (page: number, paragraph: number) => {
     if (getValue<string[]>(TOLD, []).includes(fileId)) play(page, paragraph);
-    else setWanted({ page, paragraph });
+    else setAsked({ page, paragraph });
   };
   const start = () => {
-    if (!wanted) return;
+    if (!asked) return;
     setValue(TOLD, [fileId, ...getValue<string[]>(TOLD, []).filter(id => id !== fileId)].slice(0, 300));
-    setWanted(null);
-    play(wanted.page, wanted.paragraph);
+    setAsked(null);
+    play(asked.page, asked.paragraph);
   };
-  return { whole, waiting, asking: wanted !== null, ask, start, cancel: () => setWanted(null) };
+  const again = () => {
+    setFailed(false);
+    setAttempt(n => n + 1);
+  };
+  return { whole, failed, again, waiting, asking: asked !== null, ask, start, cancel: () => setAsked(null) };
 }
+
+const NO_CONTENTS: Contents[] = [];
+const pageName = (block: number) => `Page ${pageAt(block)}`;
 
 /** The scans someone has been told about, last one first. */
 const TOLD = 'scansTold';
@@ -413,6 +451,7 @@ function PagesScreen({
   readText,
   loadWhole,
   loadSome,
+  locate,
   onFail,
 }: {
   fileId: string;
@@ -428,6 +467,8 @@ function PagesScreen({
   loadWhole: () => Promise<ScanText>;
   /** The text around a page, if that can be had sooner. */
   loadSome?: (page: number) => Promise<ScanText>;
+  /** Where some words stand on the picture of a page. */
+  locate: (page: number, words: string) => Promise<Box[]>;
   onFail?: (message: string) => void;
 }) {
   const [saved] = useState(() => keptPage(fileId));
@@ -446,11 +487,14 @@ function PagesScreen({
   }
   const [settings, setSettings] = useState(false);
   const textual = asText && readText !== undefined;
-  const { whole, waiting, asking, ask, start, cancel } = useVoice({
+  /** Not there until it's first asked for, and kept from then on. */
+  const [searching, setSearching] = useState<boolean | null>(null);
+  const [listing, setListing] = useState(false);
+  const { whole, failed, again, waiting, asking, ask, start, cancel } = useWords({
     fileId,
     itemId,
     title,
-    textual,
+    wanted: textual || searching !== null,
     loadWhole,
     loadSome,
   });
@@ -462,9 +506,75 @@ function PagesScreen({
   const paper = usePaper();
   const insets = useSafeAreaInsets();
   const here = place?.page ?? saved ?? 1;
+
+  const words = whole && !whole.only ? whole.paragraphs : null;
+  const marking = useMarking({
+    fileId,
+    itemId,
+    texts: whole?.paragraphs ?? null,
+    whole: words !== null,
+    chapterOf: pageName,
+  });
+  const [lit, setLit] = useState<Find | null>(null);
+  const washes = useLit(marking.washes, lit);
+  const [aim, setAim] = useState<{ block: number; part: number } | null>(null);
+  /** The page to go to in the pictures, and what to light up there. */
+  const [look, setLook] = useState<{ id: number; page: number; boxes: Box[] } | null>(null);
+  /** Looking something up isn't reading on. The place is kept until someone goes on from there. */
+  const [glance, setGlance] = useState<{ page: number; before: number } | null>(null);
   const arrive = (page: number, pages: number) => {
     setPlace({ page, pages });
+    const isFar = (from: number) => Math.abs(from - page) > 1;
+    if (look && isFar(look.page)) setLook(null);
+    if (lit && isFar(pageAt(lit.block))) setLit(null);
+    if (glance && !isFar(glance.page)) return;
+    setGlance(null);
     keepPage(fileId, page, pages);
+  };
+  const turnTo = (page: number) => {
+    setPlace({ page, pages: place?.pages ?? whole?.pages ?? page });
+    setLook({ id: Date.now(), page, boxes: [] });
+  };
+  const goBack = (page: number) => {
+    setGlance(null);
+    setLit(null);
+    clearMessage();
+    turnTo(page);
+  };
+  const lookUp = (block: number, from: number) => {
+    const page = pageAt(block);
+    const before = glance?.before ?? here;
+    setSearching(old => old && false);
+    setListing(false);
+    turnTo(page);
+    setAim({ block, part: from / Math.max(1, whole?.paragraphs[block]?.length ?? 1) });
+    if (page === before) return setGlance(null);
+    setGlance({ page, before });
+    showMessage(`You’re on page ${page}`, { title: `Back to ${before}`, onPress: () => goBack(before) });
+  };
+  useEffect(() => {
+    if (!glance) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      goBack(glance.before);
+      return true;
+    });
+    return () => back.remove();
+  });
+  const goToFind = (find: Find) => {
+    setLit(find);
+    lookUp(find.block, find.from);
+    if (textual || !whole) return;
+    const page = pageAt(find.block);
+    locate(page, whole.paragraphs[find.block].slice(find.from, find.to)).then(
+      boxes => setLook(old => (old?.page === page ? { ...old, boxes } : old)),
+      // The page is there, only nothing is lit up on it.
+      () => {},
+    );
+  };
+  const goToMark = ({ block, from }: Mark) => {
+    if (block < 0) return setListing(false);
+    setAsText(true);
+    lookUp(block, from);
   };
   const listen = (
     <FromHere
@@ -491,16 +601,17 @@ function PagesScreen({
       <View style={[styles.flex, textual && { backgroundColor: paper.color }]}>
         <TopBar
           title={title}
+          note={message ? undefined : place ? `${place.page} / ${place.pages}` : ' '}
           right={
             <>
-              {place && !message && !textual ? (
-                <Txt kind="label" tone="muted" style={styles.place} testID="pdf_page">
-                  {place.page} / {place.pages}
-                </Txt>
-              ) : null}
               {readText && !message ? (
                 <>
-                  {textual ? <TextSettingsButton onPress={() => setSettings(true)} /> : null}
+                  <IconButton
+                    name="search"
+                    label="Find in this book"
+                    onPress={() => setSearching(true)}
+                    testID="reader_search"
+                  />
                   <IconButton
                     name={textual ? 'files' : 'text'}
                     label={textual ? 'Show the printed page' : 'Show as text'}
@@ -525,6 +636,18 @@ function PagesScreen({
               onPage={arrive}
               onTop={setTop}
               onPicture={() => setAsText(false)}
+              area={marking.page}
+              washes={washes}
+              aim={aim}
+              onHold={marking.hold}
+              onPress={event => marking.press(event, () => {})}
+              onMark={marking.markAll}
+              onMove={() => {
+                marking.close();
+                setAim(null);
+              }}
+              onSettings={() => setSettings(true)}
+              onMarks={() => setListing(true)}
             >
               {playing ?? <View style={styles.listen}>{listen}</View>}
             </PageText>
@@ -534,6 +657,7 @@ function PagesScreen({
                 accessibilityLabel={place ? `Page ${place.page} of ${place.pages}` : 'Pages'}
                 accessible
                 initialPage={here}
+                look={look ? JSON.stringify([look.id, look.page, look.boxes]) : ''}
                 onFail={e => onFail?.(e.nativeEvent.message)}
                 onPageChange={e => arrive(e.nativeEvent.page, e.nativeEvent.pages)}
                 scans={list}
@@ -558,14 +682,79 @@ function PagesScreen({
           onConfirm={start}
           onCancel={cancel}
         />
+        {marking.open ? (
+          <MarkBar
+            key={marking.open.id}
+            at={marking.open}
+            title={title}
+            author={getDetail(itemId, fileId)?.creator}
+            onClose={marking.close}
+            onNote={marking.note}
+          />
+        ) : null}
       </View>
+      {searching !== null ? (
+        <SearchInside
+          shown={searching}
+          onClose={() => setSearching(false)}
+          texts={words}
+          words={() => wordsToFind(words!)}
+          contents={NO_CONTENTS}
+          placeOf={pageName}
+          onGo={goToFind}
+          hint={
+            whole?.recognised
+              ? 'Try another word. These were read from scans by a computer, so some of them may be wrong.'
+              : undefined
+          }
+          waiting={
+            failed ? (
+              <SearchNote
+                title="This book can't be searched"
+                text="Its words couldn't be loaded, or the archive has none for it."
+                action="Try again"
+                onAction={again}
+              />
+            ) : (
+              <SearchNote
+                title="Getting the words"
+                text="You can type already. The first time, this takes a few seconds."
+              />
+            )
+          }
+          empty={
+            marking.marks.length > 0 ? (
+              <View style={styles.marks}>
+                <Txt kind="title" accessibilityRole="header">
+                  Your marks
+                </Txt>
+                <MarkList marks={marking.marks} onMark={goToMark} />
+              </View>
+            ) : null
+          }
+        />
+      ) : null}
+      {marking.noted ? (
+        <NotePage key={marking.noted.id} mark={marking.noted} onClose={() => marking.note(null)} />
+      ) : null}
+      <BookSheet
+        visible={listing}
+        onClose={() => setListing(false)}
+        contents={NO_CONTENTS}
+        chapter={-1}
+        onChapter={() => {}}
+        marks={marking.marks}
+        title={title}
+        author={getDetail(itemId, fileId)?.creator}
+        onMark={goToMark}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  place: { paddingHorizontal: space.s },
+  marks: { flex: 1, paddingHorizontal: space.l, paddingTop: space.s, gap: space.s },
   listen: {
     paddingHorizontal: space.gutter,
     paddingVertical: space.s,

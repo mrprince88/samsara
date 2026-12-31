@@ -1,15 +1,16 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { Animated, PanResponder, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import type { Block, Book } from '../data/epub';
 import { leafOf, leavesOf, stretchesOf, type Laid, type Leaf, type Stretch } from '../data/leaves';
 import { Loading, Txt } from './base';
 import { askSizes, BLANK, BlockView, Heard } from './BookBlock';
-import { glideTo, Touch } from './motion';
+import { glideTo, HELD, Touch } from './motion';
 import { useReadingType } from './reading';
+import type { Wash } from './Washed';
 
 export interface Turner {
-  /** Goes to the page a block begins on. */
-  show: (block: number) => void;
+  /** Goes to the page a block begins on, or the one with the line that's so far into it, from 0 to 1. */
+  show: (block: number, part?: number) => void;
   /**
    * Turns to the page with the line that's so far into a block, from 0 to 1, if it isn't open. True if it is, or will be.
    * Unless it's `led`, nothing turns.
@@ -47,8 +48,10 @@ export function PageTurner({
   margin,
   resting,
   spoken = -1,
+  washes,
   onPlace,
   onPress,
+  onHold,
   onTurn,
 }: {
   ref?: Ref<Turner>;
@@ -66,9 +69,12 @@ export function PageTurner({
   resting: boolean;
   /** The block that's being read aloud, which stands out from the others, or -1. */
   spoken?: number;
+  /** What's marked, or lit up, of each block. */
+  washes?: ReadonlyMap<number, readonly Wash[]>;
   /** The first block of the page, and the last. */
   onPlace: (first: number, last: number) => void;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
+  onHold?: (event: GestureResponderEvent) => void;
   onTurn: () => void;
 }) {
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -86,6 +92,7 @@ export function PageTurner({
   const [at, setAt] = useState({
     turned: 0,
     block: Math.max(0, start),
+    part: 0,
     leaf: null as { id: string; index: number } | null,
   });
   const stretch = Math.max(
@@ -95,7 +102,11 @@ export function PageTurner({
   const find = (index: number) => (stretches[index] ? divided.get(idOf(stretches[index])) : undefined);
   const now = find(stretch);
   const id = now ? `${layout}/${idOf(now)}` : '';
-  const leaf = !now ? 0 : at.leaf?.id === id ? at.leaf.index : leafOf(now.leaves, now.laid, at.block - now.from);
+  const leaf = !now
+    ? 0
+    : at.leaf?.id === id
+    ? at.leaf.index
+    : leafOf(now.leaves, now.laid, at.block - now.from, at.part);
 
   const before = find(stretch - 1);
   const after = find(stretch + 1);
@@ -135,13 +146,14 @@ export function PageTurner({
     setAt({
       turned,
       block: to.of.from + to.of.leaves[to.leaf].place,
+      part: 0,
       leaf: { id: `${layout}/${idOf(to.of)}`, index: to.leaf },
     });
     glideTo(row, turned, byHand ? 260 : 420);
     if (byHand) onTurn();
   };
   useImperativeHandle(ref, () => ({
-    show: block => setAt(old => ({ turned: old.turned, block, leaf: null })),
+    show: (block, part = 0) => setAt(old => ({ turned: old.turned, block, part, leaf: null })),
     follow: (block, part, led) => {
       if (!now) return at.block === block;
       const isOn = (spot: Spot | null) =>
@@ -156,7 +168,7 @@ export function PageTurner({
       else {
         const inside = block >= now.from && block < now.to;
         const index = inside ? leafOf(now.leaves, now.laid, block - now.from, part) : 0;
-        setAt(old => ({ turned: old.turned, block, leaf: inside ? { id, index } : null }));
+        setAt(old => ({ turned: old.turned, block, part, leaf: inside ? { id, index } : null }));
       }
       return true;
     },
@@ -198,9 +210,11 @@ export function PageTurner({
     >
       <Touch
         accessible={false}
+        delayLongPress={HELD}
+        onLongPress={onHold}
         onPress={e => {
           const x = e.nativeEvent.pageX / Math.max(1, box.width);
-          if (resting || (x >= EDGE && x <= 1 - EDGE)) onPress();
+          if (resting || (x >= EDGE && x <= 1 - EDGE)) onPress(e);
           else turn(x < EDGE ? -1 : 1);
         }}
         style={styles.flex}
@@ -216,6 +230,7 @@ export function PageTurner({
                 spoken={spoken}
                 spot={spot}
                 top={top}
+                washes={washes}
                 width={across}
               />
             ) : null,
@@ -262,10 +277,12 @@ function LeafView({
   dir,
   left,
   top,
+  washes,
   width,
 }: {
   spot: Spot;
   spoken: number;
+  washes?: ReadonlyMap<number, readonly Wash[]>;
   blocks: readonly Block[];
   dir: string;
   left: number;
@@ -285,6 +302,7 @@ function LeafView({
               dir={dir}
               // A picture whose size came too late to be counted fits into the room it was given.
               tallest={Math.max(1, one.height - one.before - one.after)}
+              washes={washes?.get(from + leaf.first + i)}
               width={width}
             />
           </Heard>
