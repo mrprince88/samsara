@@ -1,4 +1,4 @@
-import { TurboModuleRegistry, type TurboModule } from 'react-native';
+import { TurboModuleRegistry, type CodegenTypes, type TurboModule } from 'react-native';
 
 export interface Spec extends TurboModule {
   notificationsEnabled(): boolean;
@@ -36,6 +36,8 @@ export interface Spec extends TurboModule {
   quietPage(view: number, hosts: ReadonlyArray<string>): Promise<boolean>;
   /** What a page of a PDF says, as JSON: { pages, text }. `text` is null before Android 15. Pages count from 1. */
   pdfText(uri: string, page: number): Promise<string>;
+  /** How many bytes of a book have come from its address, a few times a second. `total` is 0 if the server doesn't say. */
+  readonly onArriving: CodegenTypes.EventEmitter<{ uri: string; done: number; total: number }>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('SamsaraDevice');

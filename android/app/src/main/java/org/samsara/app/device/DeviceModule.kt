@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import androidx.core.app.NotificationManagerCompat
@@ -23,12 +24,14 @@ import com.facebook.datasource.DataSources
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.imagepipeline.image.CloseableBitmap
 import com.facebook.imagepipeline.request.ImageRequestBuilder
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.UiThreadUtil
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -304,7 +307,30 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
       response.close()
       throw IOException("HTTP ${response.code}")
     }
-    return response.body!!.byteStream()
+    val body = response.body!!
+    return Counted(body.byteStream(), url, maxOf(body.contentLength(), 0))
+  }
+
+  /** Says how much of a book has arrived, but not more often than anyone can read. */
+  private inner class Counted(input: InputStream, private val url: String, private val total: Long) : FilterInputStream(input) {
+    private var done = 0L
+    private var said = 0L
+
+    override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+
+    override fun read(into: ByteArray, from: Int, most: Int): Int = super.read(into, from, most).also { if (it > 0) count(it) }
+
+    private fun count(more: Int) {
+      done += more
+      val now = SystemClock.uptimeMillis()
+      if (now - said < 250) return
+      said = now
+      emitOnArriving(Arguments.createMap().apply {
+        putString("uri", url)
+        putDouble("done", done.toDouble())
+        putDouble("total", total.toDouble())
+      })
+    }
   }
 
   companion object {

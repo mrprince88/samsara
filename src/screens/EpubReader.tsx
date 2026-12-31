@@ -7,7 +7,8 @@ import type { Block, Book, Contents } from '../data/epub';
 import { pageOf, keepPage } from '../data/library';
 import { loadBeginning, loadBook } from '../data/openBook';
 import { chapterAt, chapterName, minutesInto, minutesLeft, sayMinutes } from '../data/place';
-import { Downloads } from '../native';
+import { formatSize } from '../data/text';
+import { Device, Downloads } from '../native';
 import { usePrefs } from '../state/prefs';
 import { radius, space, useColors } from '../theme';
 import { FullMessage, Icon, IconButton, Loading, Txt } from '../ui/base';
@@ -22,6 +23,18 @@ import { Slide } from '../ui/Slide';
 import { useReadFirst, useScreenReader } from '../ui/voice';
 
 type State = { status: 'loading' | 'failed' } | { status: 'ready'; dir: string; book: Book; whole: boolean };
+
+/** "0.4 of 10 MB", once it's clear that a book is large. */
+function useArrived(uri: string): string {
+  const [arrived, setArrived] = useState('');
+  useEffect(() => {
+    const listening = Device.onArriving(({ uri: which, done, total }) => {
+      if (which === uri && total >= 1e6) setArrived(`${(done / 1e6).toFixed(1)} of ${formatSize(total)}`);
+    });
+    return () => listening.remove();
+  }, [uri]);
+  return arrived;
+}
 
 /** Nothing but the page, the page with its bar, or everything. */
 type Around = 'nothing' | 'bar' | 'all';
@@ -169,7 +182,7 @@ export function EpubReader({
     <Screen>
       <View style={[styles.flex, { backgroundColor: paper.color }]}>
         {ready ? null : <TopBar title={title} />}
-        {state.status === 'loading' ? cover ? <Opening uri={cover} title={title} /> : <Loading /> : null}
+        {state.status === 'loading' ? cover ? <OnItsWay uri={uri} cover={cover} title={title} /> : <Loading /> : null}
         {state.status === 'failed' && onOnline ? (
           <FullMessage
             icon="book"
@@ -278,6 +291,11 @@ export function EpubReader({
 }
 
 const NO_CONTENTS: Contents[] = [];
+
+/** Apart from the rest, so that only this is drawn again as a book arrives. */
+function OnItsWay({ uri, cover, title }: { uri: string; cover: string; title: string }) {
+  return <Opening uri={cover} title={title} arrived={useArrived(uri)} />;
+}
 /** More chapters than this fill the sheet, and only those in sight are drawn. */
 const LONG_CONTENTS = 30;
 /** In minutes. */

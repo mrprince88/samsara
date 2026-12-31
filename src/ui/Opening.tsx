@@ -5,11 +5,21 @@ import { Txt } from './base';
 import { Cover } from './Cover';
 import { useBreath } from './motion';
 
-/** A book on its way: its cover, breathing. */
-export function Opening({ uri, title, creator }: { uri: string; title: string; creator?: string | null }) {
+/** A book on its way: its cover, breathing. `arrived` is how much of it is there, for one that takes a while. */
+export function Opening({
+  uri,
+  title,
+  creator,
+  arrived = '',
+}: {
+  uri: string;
+  title: string;
+  creator?: string | null;
+  arrived?: string;
+}) {
   const breath = useBreath(true, 1100);
   return (
-    <View accessibilityLabel={`Opening ${title}`} accessible style={styles.page}>
+    <View accessibilityLabel={`Opening ${title}${arrived && `. ${arrived}`}`} accessible style={styles.page}>
       <Animated.View
         style={{
           opacity: breath.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
@@ -18,8 +28,9 @@ export function Opening({ uri, title, creator }: { uri: string; title: string; c
       >
         <Cover uri={uri} width={168} height={238} title={title} creator={creator} round={radius.m} shadow instant />
       </Animated.View>
+      {/* Two lines from the start, so that nothing moves when the second one has something to say. */}
       <Txt kind="label" tone="muted" style={styles.text}>
-        Opening the book
+        {`Opening the book\n${arrived}`}
       </Txt>
     </View>
   );
