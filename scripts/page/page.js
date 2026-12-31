@@ -13,6 +13,8 @@
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message));
   };
   const all = (selector, within) => Array.from((within || document).querySelectorAll(selector));
+  // Nobody sees this page, so nobody could answer it either.
+  window.alert = window.confirm = window.prompt = () => null;
   const wordsOf = element => (element.innerText || element.textContent || '').replace(/\s+/g, ' ').trim();
 
   /* ---- What the website asks for ---- */
@@ -93,6 +95,10 @@
     return free;
   }
 
+  /** Websites that may ask for something have the means for it in their page from the start, long before they do ask. */
+  const mayAsk = () =>
+    /paywall|regwall|poool|tinypass|piano\.io|zephr|pelcro/i.test(document.documentElement.innerHTML);
+
   /* ---- The text ---- */
 
   const TEXT = 'p, h2, h3, h4, li, blockquote, figure, pre';
@@ -100,6 +106,13 @@
   /** Text the website hides or cuts off isn't there to be read. */
   function markUnseen() {
     const cuts = new Map();
+    // A box that's folded away altogether, like the one about the author, isn't a text that breaks off.
+    const isFolded = element => {
+      for (let e = element.parentElement; e && e !== document.body; e = e.parentElement) {
+        if (/hidden|clip/.test(getComputedStyle(e).overflowY) && e.getBoundingClientRect().height < 2) return true;
+      }
+      return false;
+    };
     const cutAt = element => {
       if (!element || element === document.body || element === document.documentElement) return Infinity;
       if (cuts.has(element)) return cuts.get(element);
@@ -114,7 +127,7 @@
       const gone = element.getClientRects().length === 0;
       const below = !gone && element.getBoundingClientRect().top >= cutAt(element.parentElement) - 1;
       if (gone || below) element.setAttribute('data-samsara-unseen', '');
-      if (below && wordsOf(element).length > 80) cutOff = true;
+      if (below && wordsOf(element).length > 80 && !isFolded(element)) cutOff = true;
     }
     return cutOff;
   }
@@ -161,15 +174,31 @@
     else addEventListener('load', done, { once: true });
   });
 
-  /** How long a page is watched for a notice that comes late, and the least that counts as an article. */
-  const WATCH = 9000;
+  /** The least that counts as an article. */
   const LEAST_WORDS = 250;
+
+  /** What the website asks for until then, or nothing. */
+  async function watch(until) {
+    let over = false;
+    until.then(() => (over = true));
+    let why = asksForMore();
+    while (!why && !over) {
+      await wait(700);
+      why = asksForMore();
+    }
+    return why;
+  }
+  /** This long after the page has loaded, and never longer than `most` in all. */
+  const afterLoad = (time, most) => Promise.race([loaded.then(() => wait(time)), wait(most)]);
 
   async function read() {
     const free = isFree();
-    // A publisher that says an article is free is taken at its word. Any other gets the time to say something.
-    if (free !== true) await Promise.race([loaded.then(() => wait(900)), wait(6000)]);
-    let why = asksForMore();
+    if (free === false) return post({ type: 'notice', why: 'not free' });
+    // Text that's taken away again after a few lines is worse than none. Where that could happen, the website gets its
+    // time first. Any other is taken at its word if it says that an article is free.
+    const late = mayAsk();
+    if (!late && free !== true) await afterLoad(900, 6000);
+    let why = late ? await watch(afterLoad(4000, 10_000)) : asksForMore();
     if (why) return post({ type: 'notice', why });
     let text = null;
     try {
@@ -178,19 +207,16 @@
       return post({ type: 'nothing', why: String(error) });
     }
     if (!text || text.words < LEAST_WORDS) return post({ type: 'nothing', why: 'too short' });
-    if (text.cutOff || free === false) return post({ type: 'notice', why: text.cutOff ? 'cut off' : 'not free' });
+    if (text.cutOff) return post({ type: 'notice', why: 'cut off' });
     post({ type: 'text', html: text.html, words: text.words, author: text.author });
-    const until = Date.now() + WATCH;
-    while (Date.now() < until) {
-      await wait(700);
-      why = asksForMore();
-      if (why) return post({ type: 'notice', why });
-    }
-    post({ type: 'settled' });
+    // Notices can come late, so the page is watched for a while longer.
+    why = await watch(wait(late ? 5000 : 9000));
+    post(why ? { type: 'notice', why } : { type: 'settled' });
   }
 
   window.samsaraPage = { read };
   const begin = () => post({ type: 'ready' });
-  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', begin, { once: true });
+  // The text is there before the scripts that were put off have run, and some websites take half a minute over those.
+  if (document.readyState === 'loading') document.addEventListener('readystatechange', begin, { once: true });
   else begin();
 })();

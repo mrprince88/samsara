@@ -13,7 +13,7 @@ export type Outcome =
   | { type: 'website' }
   | { type: 'failed' };
 
-/** Longer than this nobody waits, and the website can still be opened. */
+/** How long a page has to arrive, and then to give its text. Longer than this nobody waits, and the website can still be opened. */
 const PATIENCE = 20_000;
 
 /** What isn't on this list goes to another app without asking, so `mayGoTo` decides instead. */
@@ -30,6 +30,13 @@ export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outc
   const met = useRef(false);
   const asked = useRef(false);
   const answered = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const beginWait = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (!answered.current) tell.current({ type: 'website' });
+    }, PATIENCE);
+  };
   // The page only starts to load once it's known whom not to ask for anything.
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -41,12 +48,10 @@ export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outc
     const start = () => current && setReady(true);
     if (!view) start();
     else Device.quietPage(view, AD_HOSTS).then(start, start);
-    const timer = setTimeout(() => {
-      if (!answered.current) tell.current({ type: 'website' });
-    }, PATIENCE);
+    beginWait();
     return () => {
       current = false;
-      clearTimeout(timer);
+      clearTimeout(timer.current);
     };
   }, []);
   const answer = (outcome: Outcome) => {
@@ -78,6 +83,7 @@ export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outc
           switch (message?.type) {
             case 'ready':
               met.current = true;
+              if (!answered.current) beginWait();
               // A page that sends its visitors on to another says this twice.
               if (!asked.current) web.current?.injectJavaScript(readPage);
               break;
