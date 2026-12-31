@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import okhttp3.Cache
@@ -152,7 +153,24 @@ class ScannedPages(context: Context, list: String) : Pages {
       response.body!!.bytes()
     }
     val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException("Not a picture")
+    val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException("Not a picture")
+    return framed(picture, scan)
+  }
+
+  /** A page that turns out to have another shape than the list said is put in the middle of one that has it. */
+  private fun framed(picture: Bitmap, scan: Scan): Bitmap {
+    val shape = scan.height.toFloat() / max(1, scan.width)
+    val own = picture.height.toFloat() / picture.width
+    if (abs(own - shape) <= shape * 0.04f) return picture
+    val width = if (own > shape) (picture.height / shape).roundToInt() else picture.width
+    val height = if (own > shape) picture.height else (picture.width * shape).roundToInt()
+    val page = Bitmap.createBitmap(max(1, width), max(1, height), Bitmap.Config.RGB_565)
+    Canvas(page).apply {
+      drawColor(Color.WHITE)
+      drawBitmap(picture, (width - picture.width) / 2f, (height - picture.height) / 2f, paint)
+    }
+    picture.recycle()
+    return page
   }
 
   override fun small(page: Int, width: Int, errand: Errand, attempt: Int): Bitmap? {
