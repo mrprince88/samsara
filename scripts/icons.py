@@ -43,6 +43,8 @@ ICONS = {
   "retry": "M19,12 a7,7 0 1 1 -2.2,-5.1 M19,3.8 V7.5 H15.3",
   "eye": EYE, "eye_off": EYE + " M4,4 L20,20",
   "copy": "M9,9 H19.5 V19.5 H9 Z M5.5,15 H4.5 V4.5 H15 V5.5",
+  "article": "M6,3.5 H14.5 L19,8 V20.5 H6 Z M9.5,12 H15.5 M9.5,16 H15.5",
+  "browser": "M13.5,4.5 H19.5 V10.5 M19.5,4.5 L11,13 M17.5,13.5 V19.5 H4.5 V6.5 H10.5",
   "sparkle": "M12,4 L13.8,10.2 L20,12 L13.8,13.8 L12,20 L10.2,13.8 L4,12 L10.2,10.2 Z",
 }
 out = pathlib.Path(__file__).parent.parent / "src/ui/icons"

@@ -40,6 +40,8 @@ export const icons = {
   eye: require('./eye.xml'),
   eye_off: require('./eye_off.xml'),
   copy: require('./copy.xml'),
+  article: require('./article.xml'),
+  browser: require('./browser.xml'),
   sparkle: require('./sparkle.xml'),
 } as const;
 
