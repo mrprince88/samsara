@@ -26,6 +26,18 @@ const DAYS = 2;
 /** Whether it's time again for something that was last done then. A clock that was set back doesn't hold it up. */
 export const isTime = (last: number, now: number) => Math.abs(dateOf(now) - dateOf(last)) >= DAYS;
 
+/** How long whoever just got the app finds the books at the front that they saw first. */
+const FIRST_BOOKS = 2 * 60 * 60 * 1000;
+
+/** When the app was first opened on this phone, and the order its books had then. */
+export const whenNew = () => getValue('homepageFirst', { at: 0, seed: 0 });
+
+/** Whether the app is so new on this phone that its first books stay. Whoever had it before has no such time. */
+export function isFirstVisit(now: number): boolean {
+  const since = now - whenNew().at;
+  return since >= 0 && since < FIRST_BOOKS;
+}
+
 const kept = () => getValue<Turn>('turn', { turn: 0, date: 0, ready: 0 });
 
 function turnFor(now: number): Turn {

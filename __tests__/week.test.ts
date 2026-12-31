@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { Image } from 'react-native';
 import { act, create } from 'react-test-renderer';
-import { getValue } from '../src/data/db';
+import { getValue, setValue } from '../src/data/db';
 import { ownHindiBooks, showsIn, type Collection } from '../src/data/ours';
 import { subjectQuery, WEEKLY } from '../src/data/query';
 import type { Item } from '../src/data/types';
@@ -85,6 +85,16 @@ test('an answer goes on the shelves when nobody is looking, and what the app has
   // The app has a copy of it too, under a name with a dot more.
   expect(shelf.map(item => item.itemId)).not.toContain('premchand-gaban');
   expect(shelf.length).toBeGreaterThan(90);
+});
+
+test('whoever just got the app keeps the shelves that came with it for two hours', () => {
+  const later = idsOn('radio');
+  setValue('homepageFirst', { at: Date.now(), seed: 1 });
+  turnShelves();
+  expect(idsOn('radio')).toEqual(own('radio'));
+  setValue('homepageFirst', { at: Date.now() - 121 * 60_000, seed: 1 });
+  turnShelves();
+  expect(idsOn('radio')).toEqual(later);
 });
 
 test('it is asked every two days', async () => {

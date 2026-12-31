@@ -12,7 +12,7 @@ import { shelvesOf } from '../data/shelves';
 import type { SectionPlan, HomeList, HomeSection } from '../data/types';
 import { isDrawn } from '../theme/jackets';
 import { lookAt } from '../theme/looks';
-import { isTime, setReady, turnPages, useTurn } from './turn';
+import { isFirstVisit, isTime, setReady, turnPages, useTurn, whenNew } from './turn';
 import { refreshWeek, turnShelves } from './week';
 
 /** Long enough for the first covers to have the connection to themselves. */
@@ -30,6 +30,7 @@ const IN_SIGHT = 16;
  */
 function loadLists(): SectionPlan[][] {
   const kept = getValue<SectionPlan[][]>('homepage', []);
+  if (kept.length === 0) setValue('homepageFirst', { at: Date.now(), seed: anySeed() });
   if (getValue<number>('homepageFrom', 0) === APP_VERSION_CODE) return kept;
   // Not at the top of the file: it's long, and each version of the app only reads it once.
   const { sections, books } = require('../data/home.json') as HomeList;
@@ -53,9 +54,15 @@ function orderOf(seed: number) {
 
 const anySeed = () => 1 + Math.floor(Math.random() * 2147483645);
 
-const lists = loadLists();
-const own = lists[lists.length - 1];
-const seedNow = getValue('homepageOrder', 0) || anySeed();
+/** In the order they're shown. The app's own list, otherwise the last, goes first to begin with. */
+export const inOrder = (every: SectionPlan[][], ownFirst: boolean): SectionPlan[][] =>
+  ownFirst ? [...every.slice(-1), ...every.slice(0, -1)] : every;
+
+const all = loadLists();
+const own = all[all.length - 1];
+let firstVisit = isFirstVisit(Date.now());
+const lists = inOrder(all, firstVisit);
+const seedNow = (firstVisit && whenNew().seed) || getValue('homepageOrder', 0) || anySeed();
 const shuffle = orderOf(seedNow);
 
 /** Only the first list for the first frame. The others join at the end of the page, where nothing moves for them. */
@@ -136,12 +143,12 @@ const isDue = (now: number) =>
 
 /**
  * New books are asked for every two days, and join the page someone is looking at below everything that's there. From the next
- * start on they go first, with the app's own after them. If the connection fails, the next start tries again.
+ * start on they go first, with the app's own after them, or two hours after the app came to this phone. If the connection fails, the next start tries again.
  */
 export async function refreshLists(now = Date.now()) {
   const fresh = isDue(now) ? await fetchList().catch(() => null) : null;
   if (fresh) join(fresh.list);
-  const next = fresh ? [fresh.list, own] : getValue('homepage', lists);
+  const next = fresh ? [fresh.list, own] : getValue('homepage', all);
   await getNextReady(next[0]);
   setValue('homepage', next);
   if (!fresh?.whole) return;
@@ -166,7 +173,13 @@ function keepWatch() {
     }
     if (state !== 'active') return;
     // The covers that are here are those of the lists the next start would have had.
-    if (Date.now() - left > AWAY && turnPages()) useShown.setState({ shown: getValue('homepage', lists) });
+    if (Date.now() - left > AWAY) {
+      const wasFirst = firstVisit;
+      firstVisit = isFirstVisit(Date.now());
+      if (turnPages() || wasFirst !== firstVisit) {
+        useShown.setState({ shown: inOrder(getValue('homepage', all), firstVisit) });
+      }
+    }
     if (isDue(Date.now())) refreshLists().catch(() => {});
     refreshWeek().catch(() => {});
   });

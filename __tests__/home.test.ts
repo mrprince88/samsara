@@ -4,8 +4,8 @@ import { getValue, setValue } from '../src/data/db';
 import { itemsById } from '../src/data/library';
 import { shelvesOf } from '../src/data/shelves';
 import type { HomeSection } from '../src/data/types';
-import { refreshLists } from '../src/state/home';
-import { dateOf, turnPages, useTurn } from '../src/state/turn';
+import { inOrder, refreshLists } from '../src/state/home';
+import { dateOf, isFirstVisit, turnPages, useTurn } from '../src/state/turn';
 import { buildSections, makeShuffle } from '../src/data/homepage';
 import type { SectionPlan } from '../src/data/types';
 
@@ -33,6 +33,27 @@ beforeEach(() => jest.spyOn(Image, 'prefetch').mockResolvedValue(true));
 
 test('the app starts with its own list', () => {
   expect(idsOf(kept())).toEqual([own]);
+});
+
+test('whoever just got the app keeps the books they saw first for two hours', () => {
+  const { at, seed } = getValue('homepageFirst', { at: 0, seed: 0 });
+  expect(Math.abs(Date.now() - at)).toBeLessThan(60_000);
+  expect(seed).toBeGreaterThan(0);
+  const minute = 60_000;
+  expect([0, 119, 120, 60 * 24].map(after => isFirstVisit(at + after * minute))).toEqual([true, true, false, false]);
+  // A clock that was set back.
+  expect(isFirstVisit(at - minute)).toBe(false);
+  const [popularList, ownList] = [[{ id: 'popular' }], [{ id: 'own' }]] as unknown as SectionPlan[][];
+  expect(inOrder([popularList, ownList], true)).toEqual([ownList, popularList]);
+  expect(inOrder([popularList, ownList], false)).toEqual([popularList, ownList]);
+  expect(inOrder([ownList], true)).toEqual([ownList]);
+});
+
+test('whoever had the app before has no first two hours', () => {
+  const before = getValue('homepageFirst', {});
+  setValue('homepageFirst', { at: 0, seed: 0 });
+  expect(isFirstVisit(Date.now())).toBe(false);
+  setValue('homepageFirst', before);
 });
 
 test('an answer with nothing in it changes nothing', async () => {

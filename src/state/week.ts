@@ -11,7 +11,7 @@ import type { Item } from '../data/types';
 import { isDrawn } from '../theme/jackets';
 import { lookAt } from '../theme/looks';
 import { usePrefs } from './prefs';
-import { isTime, useTurn } from './turn';
+import { isFirstVisit, isTime, useTurn } from './turn';
 
 /**
  * The shelves the app put together itself: old radio shows, and what there is in Hindi. What's on them comes with the app,
@@ -30,11 +30,14 @@ type Week = Partial<Record<Collection, { ids: string[]; at: number }>>;
 
 const kept = () => getValue<Week>('week', {});
 
+/** Whoever just got the app keeps the shelves as they came with it for a while. */
+const toShow = (): Week => (isFirstVisit(Date.now()) ? {} : kept());
+
 /** What the pages show. It stays as it is while someone is looking. */
-const useWeek = create<{ week: Week }>(() => ({ week: kept() }));
+const useWeek = create<{ week: Week }>(() => ({ week: toShow() }));
 
 /** Puts what has been fetched since on the shelves. For when nobody is looking. */
-export const turnShelves = () => useWeek.setState({ week: kept() });
+export const turnShelves = () => useWeek.setState({ week: toShow() });
 
 /** Recordings that are already in one of the app's own Hindi pages. */
 const inPages = () =>
