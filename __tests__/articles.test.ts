@@ -1,6 +1,10 @@
 import {
   asksReaders,
+  earlyText,
   keepAsking,
+  keepEarly,
+  keepText,
+  keptText,
   A_DAY,
   allArticles,
   chooseToday,
@@ -90,6 +94,38 @@ test('what is no longer listed goes, but not what was saved or is on the page', 
       .sort(),
   ).toEqual(['b', 'saved', 'today']);
   expect(all('SELECT id FROM article_marks')).toEqual([{ id: 'saved' }]);
+});
+
+test('a text is kept for a week, with its article, and for longer if that was saved', async () => {
+  const text = { author: 'Ann Smith', blocks: [{ type: 'text' as const, text: 'Once' }] };
+  const daysAgo = (days: number) => Date.now() - days * 24 * 60 * 60 * 1000;
+  serve(['new', 'old', 'saved', 'asks', 'asked'].map(id => listed(id)));
+  await fetchArticles([]);
+  saveArticle('saved', true);
+  saveArticle('asked', true);
+  keepText('new', text, daysAgo(6));
+  keepText('old', text, daysAgo(8));
+  keepText('saved', text, daysAgo(80));
+  // Its website asked for a subscription, which it may not do next week.
+  keepText('asks', null, daysAgo(6));
+  keepText('asked', null, daysAgo(8));
+  serve([listed('b'), listed('asks')]);
+  await fetchArticles([]);
+  expect(['new', 'old', 'saved', 'asks', 'asked'].map(keptText)).toEqual([text, undefined, text, null, undefined]);
+  expect(['new', 'old', 'saved', 'asks', 'asked'].map(id => Boolean(getArticle(id)))).toEqual([
+    true,
+    false,
+    true,
+    true,
+    true,
+  ]);
+});
+
+test('only the last few texts that nobody is certain of are at hand', () => {
+  const text = { author: '', blocks: [] };
+  ['a', 'b', 'c', 'd', 'e', 'f'].forEach(id => keepEarly(id, text));
+  keepEarly('f', null);
+  expect(['a', 'b', 'e', 'f'].map(earlyText)).toEqual([null, text, text, null]);
 });
 
 test('an empty answer takes nothing away, and a broken entry is left out', async () => {

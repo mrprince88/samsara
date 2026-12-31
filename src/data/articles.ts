@@ -95,7 +95,10 @@ const storing = (article: Article): SQLBatchTuple => [
   ],
 ];
 
-/** Brings the phone's list up to date. What's no longer listed goes, unless someone saved it or it's one of `keep`. */
+/**
+ * Brings the phone's list up to date. What's no longer listed goes, unless someone saved it, the phone still has its text,
+ * or it's one of `keep`.
+ */
 export async function fetchArticles(keep: readonly string[], signal?: AbortSignal): Promise<void> {
   const newest = await askPage(1, signal);
   const articles = readAll(newest);
@@ -108,9 +111,11 @@ export async function fetchArticles(keep: readonly string[], signal?: AbortSigna
     ['articles', 'article_marks', 'article_texts'],
     [
       ...articles.map(storing),
+      dropOldTexts(Date.now()),
       [
         `DELETE FROM articles WHERE id NOT IN (SELECT value FROM json_each(?))
-          AND id NOT IN (SELECT id FROM article_marks WHERE savedAt IS NOT NULL)`,
+          AND id NOT IN (SELECT id FROM article_marks WHERE savedAt IS NOT NULL)
+          AND id NOT IN (SELECT id FROM article_texts WHERE json <> 'null')`,
         [JSON.stringify(ids)],
       ],
       ['DELETE FROM article_marks WHERE id NOT IN (SELECT id FROM articles)'],
@@ -250,23 +255,38 @@ export function textOf(html: string, author: string, title: string): ArticleText
   return { author: author.replace(/^by\s+/i, ''), blocks };
 }
 
-/** An article that has been opened can be read again without a connection. */
-export function keptText(id: string): ArticleText | null {
+/**
+ * An article that has been opened isn't fetched again for a week, and can be read without a connection. Null if its
+ * website asked for a subscription instead, and undefined if the phone has nothing.
+ */
+export function keptText(id: string): ArticleText | null | undefined {
   const kept = first<{ json: string }>('SELECT json FROM article_texts WHERE id = ?', [id]);
-  return kept && (JSON.parse(kept.json) as ArticleText);
+  return kept ? (JSON.parse(kept.json) as ArticleText | null) : undefined;
 }
 
-/** How many texts are kept besides those of saved articles. */
-const MOST_TEXTS = 100;
+/** Null for one that only its website shows. */
+export const keepText = (id: string, text: ArticleText | null, now = Date.now()): void =>
+  write('article_texts', 'INSERT OR REPLACE INTO article_texts VALUES (?,?,?)', [id, JSON.stringify(text), now]);
 
-export function keepText(id: string, text: ArticleText): void {
-  write('article_texts', 'INSERT OR REPLACE INTO article_texts VALUES (?,?,?)', [id, JSON.stringify(text), Date.now()]);
-  write(
-    'article_texts',
-    `DELETE FROM article_texts WHERE id NOT IN (SELECT id FROM article_texts ORDER BY at DESC LIMIT ?)
-       AND id NOT IN (SELECT id FROM article_marks WHERE savedAt IS NOT NULL)`,
-    [MOST_TEXTS],
-  );
+const A_WEEK = 7 * 24 * 60 * 60 * 1000;
+
+/** The text of a saved article stays for as long as it's saved. */
+const dropOldTexts = (now: number): SQLBatchTuple => [
+  `DELETE FROM article_texts WHERE at < ?
+    AND (json = 'null' OR id NOT IN (SELECT id FROM article_marks WHERE savedAt IS NOT NULL))`,
+  [now - A_WEEK],
+];
+
+/** What was read in the last few articles that were left before it was certain that everyone gets it. */
+const early = new Map<string, ArticleText>();
+const MOST_EARLY = 5;
+
+export const earlyText = (id: string): ArticleText | null => early.get(id) ?? null;
+
+export function keepEarly(id: string, text: ArticleText | null): void {
+  early.delete(id);
+  if (text) early.set(id, text);
+  if (early.size > MOST_EARLY) early.delete(early.keys().next().value!);
 }
 
 /** Two to four words that each begin with a capital: "Henry David Thoreau", "Ludwig van Beethoven". */

@@ -6,10 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   articleAfter,
   asksReaders,
+  earlyText,
   BEGUN,
   FINISHED,
   isFilm,
   keepAsking,
+  keepEarly,
   keepPart,
   keepText,
   keptText,
@@ -87,13 +89,18 @@ type Status = 'waiting' | 'text' | 'website' | 'failed';
 
 /** The text of an article: the one the phone has kept, or else the one its website gives everyone. */
 function useText(article: Article) {
-  const [text, setText] = useState<ArticleText | null>(() => keptText(article.id));
-  const [status, setStatus] = useState<Status>(text ? 'text' : isFilm(article) ? 'website' : 'waiting');
+  const { id } = article;
+  const [kept] = useState(() => keptText(id));
+  const [before] = useState(() => (kept === undefined ? earlyText(id) : null));
+  const [text, setText] = useState<ArticleText | null>(kept ?? before);
+  const [status, setStatus] = useState<Status>(
+    text ? 'text' : kept === null || isFilm(article) ? 'website' : 'waiting',
+  );
   // The page stays open behind the text until it's certain that everyone gets it.
-  const [asking, setAsking] = useState(status === 'waiting' ? 1 : 0);
+  const [asking, setAsking] = useState(status === 'waiting' || before ? 1 : 0);
   // Someone who has begun to read shouldn't have it taken away: where that's likely, the text waits until it's certain.
   const [unsure] = useState(() => asksReaders(article.link));
-  const got = useRef<ArticleText | null>(null);
+  const got = useRef(before);
   const show = () => {
     setText(got.current);
     setStatus('text');
@@ -101,17 +108,26 @@ function useText(article: Article) {
   const onOutcome = (outcome: Outcome) => {
     switch (outcome.type) {
       case 'text':
+        // What's being read already stays as it is.
+        if (got.current) return;
         got.current = textOf(outcome.html, outcome.author, article.title);
-        return unsure ? undefined : show();
+        if (unsure) return;
+        keepEarly(id, got.current);
+        return show();
       case 'settled':
         if (got.current) {
-          keepText(article.id, got.current);
+          keepText(id, got.current);
+          keepEarly(id, null);
           keepAsking(article.link, false);
-          show();
+          if (unsure) show();
         }
         return setAsking(0);
       case 'website':
-        if (outcome.asks) keepAsking(article.link, true);
+        keepEarly(id, null);
+        if (outcome.asks) {
+          keepText(id, null);
+          keepAsking(article.link, true);
+        }
         got.current = null;
         setText(null);
         setStatus('website');
