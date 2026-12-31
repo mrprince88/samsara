@@ -27,7 +27,7 @@ import { usePrefs } from '../state/prefs';
 import { aloudOf, blockHeard, listenFrom, type HeardAt } from '../state/together';
 import { radius, space, useColors } from '../theme';
 import { FullMessage, Icon, IconButton, Loading, Txt } from '../ui/base';
-import { BlockView, Heard } from '../ui/BookBlock';
+import { BlockView, Heard, type Landed } from '../ui/BookBlock';
 import { BookSheet } from '../ui/BookSheet';
 import { PLAYER_BAR } from '../ui/dock';
 import { followDown } from '../ui/follow';
@@ -42,7 +42,7 @@ import { TextOptions, TextSettingsButton, usePaper } from '../ui/reading';
 import { Screen, TopBar } from '../ui/screen';
 import { SearchInside, useLit } from '../ui/SearchInside';
 import { Slide } from '../ui/Slide';
-import { say, useReadFirst, useScreenReader } from '../ui/voice';
+import { say, SHEET_CLOSED, useReadFirst, useScreenReader } from '../ui/voice';
 import type { Wash } from '../ui/Washed';
 
 type State = { status: 'loading' | 'failed' } | { status: 'ready'; dir: string; book: Book; whole: boolean };
@@ -97,6 +97,8 @@ export function EpubReader({
   const [searching, setSearching] = useState<boolean | null>(null);
   /** What was found last, for as long as it's on the page. */
   const [lit, setLit] = useState<Find | null>(null);
+  /** Where a screen reader goes on after a jump. */
+  const [landed, setLanded] = useState<Landed | null>(null);
   /** Looking something up isn't reading on. Meanwhile the place someone was at is kept, and there's a way back to it. */
   const [glance, setGlance] = useState<{ block: number; before: number } | null>(null);
   const [start] = useState(() => pageOf(fileId) - 1);
@@ -176,6 +178,7 @@ export function EpubReader({
   /** `part` is how far into the paragraph, from 0 to 1. A long one doesn't fit on the screen. */
   const goTo = (index: number, part = 0) => {
     setGlance(null);
+    if (reader) setLanded({ block: index, time: Date.now(), wait: listing ? SHEET_CLOSED : undefined });
     led.current = false;
     setPlace(index);
     if (sideways) return turner.current?.show(index, part);
@@ -244,6 +247,7 @@ export function EpubReader({
   const lookUp = ({ block, from }: Pick<Find, 'block' | 'from'>) => {
     setListing(false);
     setSearching(old => old && false);
+    marking.close();
     setAround('bar');
     if (block < 0) return;
     const before = glance?.before ?? place;
@@ -400,6 +404,7 @@ export function EpubReader({
                   seen={seen}
                   onHold={marking.hold}
                   onMark={marking.markAll}
+                  landed={landed}
                   onPress={press}
                   washes={washes}
                   onPlace={arrive}
@@ -783,6 +788,7 @@ function Pages({
   start,
   spoken,
   seen,
+  landed,
   washes,
   onPlace,
   onPress,
@@ -806,6 +812,8 @@ function Pages({
   onPlace: (first: number, last: number) => void;
   onPress: (event: GestureResponderEvent) => void;
   onHold: (event: GestureResponderEvent) => void;
+  /** Where a screen reader goes on after a jump. */
+  landed: Landed | null;
   /** Marks a whole paragraph, for a screen reader. */
   onMark: (block: number) => void;
   onDrag: () => void;
@@ -840,8 +848,8 @@ function Pages({
     latest.current = settled;
   });
   const look = useMemo(
-    () => [size, font, reader, paper.name, spoken, seen, washes],
-    [size, font, reader, paper, spoken, seen, washes],
+    () => [size, font, reader, paper.name, spoken, seen, landed, washes],
+    [size, font, reader, paper, spoken, seen, landed, washes],
   );
   const wait = () => {
     clearTimeout(settle.current);
@@ -872,6 +880,7 @@ function Pages({
               block={item}
               dir={dir}
               onMark={reader ? () => onMark(index) : undefined}
+              readFirst={landed?.block === index ? landed : undefined}
               washes={washes.get(index)}
               width={width - margin * 2}
             />

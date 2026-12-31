@@ -6,6 +6,7 @@ import { space, useColors } from '../theme';
 import { Txt } from './base';
 import { glideTo } from './motion';
 import { usePaper, useReadingType } from './reading';
+import { useReadFirst } from './voice';
 import { Washed, type Wash } from './Washed';
 
 /** The blank above and below each kind of block. */
@@ -42,6 +43,13 @@ export async function askSizes(blocks: readonly Block[], dir: string) {
   await Promise.race([Promise.all(asked), new Promise<void>(resolve => setTimeout(resolve, 4000))]);
 }
 
+/** Where someone landed after a jump. Another `time` is another jump, and `wait` is how long until the page is there. */
+export interface Landed {
+  block: number;
+  time: number;
+  wait?: number;
+}
+
 /** A paragraph, a heading, a picture or a line across, as the reader has chosen to see them. */
 export function BlockView({
   block,
@@ -49,6 +57,7 @@ export function BlockView({
   width,
   tallest,
   washes,
+  readFirst,
   onMark,
 }: {
   block: Block;
@@ -57,17 +66,21 @@ export function BlockView({
   tallest?: number;
   /** What's marked of it. */
   washes?: readonly Wash[];
+  /** A screen reader starts here, and again whenever this changes. */
+  readFirst?: Landed;
   /** Given with a screen reader on, which can't hold a sentence: marks the whole of it. */
   onMark?: () => void;
 }) {
   const colors = useColors();
   const { ink } = usePaper();
   const { fontFamily, fontSize, lineHeight } = useReadingType();
+  const first = useReadFirst(readFirst?.time, readFirst?.wait);
   const marking = onMark && { accessibilityActions: MARKING, onAccessibilityAction: onMark };
   switch (block.type) {
     case 'heading':
       return (
         <Txt
+          ref={first}
           {...marking}
           accessibilityRole="header"
           style={[
@@ -81,6 +94,7 @@ export function BlockView({
     case 'text':
       return (
         <Txt
+          ref={first}
           {...marking}
           style={[styles.paragraph, washes && styles.washed, { fontFamily, fontSize, lineHeight, color: ink }]}
         >

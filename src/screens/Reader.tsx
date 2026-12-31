@@ -546,6 +546,7 @@ function PagesScreen({
     const before = glance?.before ?? here;
     setSearching(old => old && false);
     setListing(false);
+    marking.close();
     turnTo(page);
     setAim({ block, part: from / Math.max(1, whole?.paragraphs[block]?.length ?? 1) });
     if (page === before) return setGlance(null);

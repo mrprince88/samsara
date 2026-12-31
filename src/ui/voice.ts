@@ -16,20 +16,22 @@ export function say(text: string) {
 
 /** Long enough for a page to have slid into place. */
 const SETTLED = 450;
+/** Long enough for a sheet to have closed. A screen reader goes back to its button then, and has to be led on after that. */
+export const SHEET_CLOSED = 1300;
 
 /**
  * Give the result to a page's title. A screen reader then starts there, instead of saying nothing about the page
  * having changed. It starts there again whenever `about` changes.
  */
-export function useReadFirst(about: string | number | undefined = '') {
+export function useReadFirst(about: string | number | undefined = '', wait = SETTLED) {
   const title = useRef<TextInstance>(null);
   useEffect(() => {
     if (about === undefined) return;
     const timer = setTimeout(() => {
       if (title.current && isScreenReaderOn()) AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
-    }, SETTLED);
+    }, wait);
     return () => clearTimeout(timer);
-  }, [about]);
+  }, [about, wait]);
   return title;
 }
 
