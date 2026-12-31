@@ -1,9 +1,13 @@
-import React, { useState, type RefObject } from 'react';
+import React, { useEffect, useState, type RefObject } from 'react';
 import { Image, StyleSheet, View, type ViewInstance } from 'react-native';
 import { isAudioType } from '../data/mappers';
 import { radius, useColors } from '../theme';
 import { lookAt, useLook } from '../theme/looks';
 import { DrawnCover } from './Jacket';
+
+/** The archive is too busy at times. A picture that failed is asked for once more after this long. */
+const AGAIN = 4000;
+const askedAgain = new Set<string>();
 
 /** A book's cover, or the jacket drawn for it when its own is missing or has nothing on it. */
 export function Cover({
@@ -46,6 +50,17 @@ export function Cover({
   const look = useLook(uri);
   // Remembering which address failed, not just that one did, keeps recycled rows honest.
   const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!failed || askedAgain.has(failed)) return;
+    const timer = setTimeout(() => {
+      askedAgain.add(failed);
+      Image.prefetch(failed).then(
+        () => setFailed(now => (now === failed ? null : now)),
+        () => {},
+      );
+    }, AGAIN);
+    return () => clearTimeout(timer);
+  }, [failed]);
   const drawn = !uri || failed === uri || (look === 'plain' && !plainToo);
   return (
     <View
