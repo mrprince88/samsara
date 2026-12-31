@@ -1,3 +1,4 @@
+import { oneSpelling } from './spellings';
 import { drawnCover, type Motif } from '../theme/jackets';
 import type { Item } from './types';
 
@@ -153,6 +154,17 @@ const itemsOf = (which: (comic: OwnComic) => boolean): Item[] =>
     .comics.filter(which)
     .map(comic => all().items.get(comic.identifier)!);
 
+/** Whatever else one of the app's own goes by: गोदान is also "Godan". */
+export function otherNames(itemId: string): string[] {
+  const { shows, hindiBooks: books, comics: series } = all();
+  const names = [
+    shows.get(itemId)?.hindi,
+    books.find(book => book.identifier === itemId)?.latin,
+    series.find(comic => comic.identifier === itemId)?.also,
+  ];
+  return names.flatMap(name => name ?? []);
+}
+
 export const isComicOfBook = (itemId: string) => all().comics.some(comic => comic.identifier === itemId && comic.book);
 
 /** How many issues are in one of the app's own comics, if it's a series. */
@@ -180,12 +192,15 @@ export function dressed<T extends Item>(item: T): T {
 
 /**
  * The words of a name as they're compared, without what one writes and another doesn't: ग़बन and गबन, चन्द्रकान्ता and
- * चंद्रकांता, Godaan and Godan.
+ * चंद्रकांता, Godaan and Godan, Brontë and Bronte.
  */
-const wordsIn = (text: string) =>
+const wordsIn = (text: string, alike = false) =>
   text
     .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .normalize('NFC')
+    .replace(/[a-z]{4,}/g, word => (alike ? oneSpelling(word) : word))
     .replace(/\u093c/g, '')
     .replace(/\u0901|[ङञणनम]\u094d(?=[क-ह])/g, '\u0902')
     .replace(/aa/g, 'a')
@@ -196,13 +211,15 @@ const wordsIn = (text: string) =>
 
 const TOO_COMMON = new Set(wordsIn('the and old for show shows stories theatre theater'));
 
-/** Whether a name has every word that was typed, or a word that begins with it. */
-function finder(term: string): (name: string) => boolean {
-  const typed = wordsIn(term).filter(word => !TOO_COMMON.has(word));
-  if (typed.join('').length < 3) return () => false;
+/** Whether a name has every word that was typed, or a word that begins with it, unless `whole`. */
+export function finder(term: string, whole = false): (name: string) => boolean {
+  const typed = wordsIn(term);
+  const meant = wordsIn(term, true);
+  const ways = typed.map((word, i) => [word, meant[i]]).filter(([word]) => !TOO_COMMON.has(word));
+  if (ways.map(([word]) => word).join('').length < 3) return () => false;
   return name => {
-    const words = wordsIn(name);
-    return typed.every(word => words.some(part => part.startsWith(word)));
+    const words = [...wordsIn(name), ...wordsIn(name, true)];
+    return ways.every(way => words.some(part => way.some(word => (whole ? part === word : part.startsWith(word)))));
   };
 }
 

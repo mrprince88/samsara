@@ -68,9 +68,13 @@ const booksOf = (docs: Record<string, unknown>[]) =>
   docs.map(mapSearchDoc).filter((item): item is ItemRecord => item !== null && !looksForeign(item));
 
 /** The most popular books a query finds, and how many there are altogether. */
-export async function searchPage(query: string, signal?: AbortSignal): Promise<{ items: ItemRecord[]; total: number }> {
+export async function searchPage(
+  query: string,
+  signal?: AbortSignal,
+  rows?: number,
+): Promise<{ items: ItemRecord[]; total: number }> {
   const [found, unsuitable] = await Promise.all([
-    answer(query, FIELDS, signal),
+    answer(query, FIELDS, signal, undefined, rows),
     answer(`${query} AND ${UNSUITABLE_QUERY}`, ['identifier'], signal),
   ]);
   const marked = new Set(unsuitable.docs.map(doc => doc.identifier));

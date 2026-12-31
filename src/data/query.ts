@@ -1,5 +1,6 @@
 import { EXPLICIT, MANGA, SAID } from './comicsLeftOut';
 import { inEnglishLetters } from './letters';
+import { otherSpellings } from './spellings';
 import { LOOKUP_FIELDS, type LookupField, type MediaType } from './types';
 
 /** The app is for books in English and Hindi. These are all the ways the archive writes that. */
@@ -41,23 +42,32 @@ const wordsOf = (text: string) =>
     .map(word => word.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, ''))
     .filter(Boolean);
 
-export function searchQuery(keyword: string, filters: readonly LookupField[], kinds: readonly MediaType[]): string {
-  const all = wordsOf(keyword);
-  const telling = all.filter(word => !SMALL.has(word.toLowerCase()));
+/** `unfinished`: someone is still typing, so the last word may be the beginning of one. */
+export function searchQuery(
+  keyword: string,
+  filters: readonly LookupField[],
+  kinds: readonly MediaType[],
+  unfinished = false,
+): string {
+  const typed = wordsOf(keyword);
+  const telling = typed.filter(word => !SMALL.has(word.toLowerCase()));
   const bySubject = filters.length === 1 && filters[0] === 'subject';
-  const words = bySubject && telling.length > 0 ? telling : all;
+  const words = bySubject && telling.length > 0 ? telling : typed;
   if (words.length === 0) return '';
   const fields = (filters.length > 0 ? filters : LOOKUP_FIELDS).map(filter => FIELD[filter]);
   const inAny = (word: string) => `(${fields.map(field => `${field}:${word}`).join(' OR ')})`;
-  const found = words.map(inAny).join(' ');
-  const kind = `mediatype:(${kinds.join(' OR ')})`;
+  const orMore = (ways: readonly string[], i: number) => {
+    const isBegun = unfinished && i === words.length - 1;
+    const all = ways.flatMap(way => [way, ...(isBegun ? [`${way}*`] : []), ...otherSpellings(way, isBegun)]);
+    return all.length > 1 ? `(${[...new Set(all)].join(' OR ')})` : all[0];
+  };
+  const found = words.map((word, i) => inAny(orMore([word], i))).join(' ');
+  const kind = kinds.length > 0 ? ` AND mediatype:(${kinds.join(' OR ')})` : '';
   const spelled = words.map(inEnglishLetters);
-  if (spelled.every(ways => ways.length === 0)) return `${found} AND ${kind}`;
+  if (spelled.every(ways => ways.length === 0)) return `${found}${kind}`;
   // The same words in English letters, but only for books in Hindi: राम isn't what an English book means by "ram".
-  const either = words.map((word, i) =>
-    inAny(spelled[i].length > 0 ? `(${[word, ...spelled[i]].join(' OR ')})` : word),
-  );
-  return `((${found}) OR (${either.join(' ')} AND (${IN_HINDI} OR (*:* AND NOT language:*)))) AND ${kind}`;
+  const either = words.map((word, i) => inAny(orMore([word, ...spelled[i]], i)));
+  return `((${found}) OR (${either.join(' ')} AND (${IN_HINDI} OR (*:* AND NOT language:*))))${kind}`;
 }
 
 /** Everything by one person. Empty for a name without a letter in it. */
@@ -110,6 +120,34 @@ export const WEEKLY = {
     `OR collection:librivoxaudio) AND ${FOR_ADULTS}`,
 };
 
+/* ---- Books and audiobooks ---- */
+
+/** Where recordings are of somebody reading, or of a play. */
+const READ_ALOUD =
+  'collection:(librivoxaudio OR audio_bookspoetry OR oldtimeradio OR hifidelity_audiobooks OR gutenberg)';
+const SAYS_SO = 'audiobook OR audiobooks OR "audio book" OR "audio books"';
+const SUNG = 'song OR songs OR bhajan OR bhajans OR music OR soundtrack OR गीत OR गाना OR गाने OR भजन';
+/**
+ * Most of what can be heard at the archive is music, and much of the rest are podcasts. What's in Hindi seldom says that it's
+ * an audiobook, so there it's enough if it isn't sung.
+ */
+const AUDIOBOOKS =
+  `(${READ_ALOUD} OR ((title:(${SAYS_SO}) OR subject:(${SAYS_SO}) OR ${IN_HINDI}) AND NOT collection:(podcasts OR audio_music ` +
+  'OR hifidelity_soundtracks OR hifidelity_potpourri OR folksoundomy_podfic OR netlabels OR etree OR 78rpm OR ' +
+  `album_recordings OR stream_only) AND NOT subject:(${SUNG} OR podcast OR podcasts OR podfic) AND NOT title:(${SUNG} OR podcast)))`;
+/** Papers that are filed among the books. */
+const PAPERS = 'usfederalcourts OR uspto OR manuals OR strategyguides OR newspapers';
+
+export type Wanted = 'books' | 'audiobooks' | 'recordings';
+
+/** What's found for someone who looks for a book, an audiobook, or whatever else can be heard. */
+export function foundQuery(keyword: string, filters: readonly LookupField[], wanted: Wanted): string {
+  const query = searchQuery(keyword, filters, [wanted === 'books' ? 'texts' : 'audio']);
+  if (!query) return '';
+  if (wanted === 'books') return `${query} AND NOT collection:(${PAPERS})`;
+  return `${query} AND ${wanted === 'audiobooks' ? '' : 'NOT '}${AUDIOBOOKS}`;
+}
+
 /* ---- Comics ---- */
 
 /** What the chips over the comics ask for, as if they were subjects. */
@@ -122,6 +160,22 @@ const HINDI_COMICS = `(${IN_HINDI} AND (collection:comics OR subject:(${NAMED}) 
 /** Of the English ones there are 18,000, so only those that are opened often. */
 const IN_ENGLISH = 'language:(eng OR english OR en)';
 const ENGLISH_COMICS = `(collection:comics AND ${IN_ENGLISH} AND downloads:[5000 TO 999999999])`;
+
+/**
+ * What someone who is still typing may be after: titles and names. Only what can be opened at once, and of what can be heard
+ * only what was read aloud, as most of the archive's audio is music.
+ */
+export function suggestionQuery(typed: string): string {
+  const query = searchQuery(typed, ['title', 'author'], [], true);
+  return query && `${query} AND (mediatype:texts OR collection:(librivoxaudio OR audio_bookspoetry)) AND ${NOT_LENT}`;
+}
+
+/** The comics among what a search for books finds, also those that are seldom opened. */
+export function comicsNamedQuery(keyword: string, filters: readonly LookupField[]): string {
+  const query = searchQuery(keyword, filters, ['texts']);
+  const isComic = `(collection:comics OR subject:(${NAMED}) OR title:(${NAMED}))`;
+  return query && `${query} AND ${isComic} AND ${suitable([...EXPLICIT, ...MANGA])}`;
+}
 
 function comicsQuery(which: Comics): string {
   const kinds = {

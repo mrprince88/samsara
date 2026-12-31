@@ -6,7 +6,16 @@ import { detailOfShow, episodesOf } from './episodes';
 import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf, toReadOnline } from './mappers';
 import { detailOfIssue } from './issues';
 import { dressed, isOwnComic, issuesOf, showOf } from './ours';
-import { creatorQuery, isComics, searchQuery, subjectQuery } from './query';
+import { otherSpellings } from './spellings';
+import {
+  comicsNamedQuery,
+  creatorQuery,
+  foundQuery,
+  isComics,
+  subjectQuery,
+  suggestionQuery,
+  type Wanted,
+} from './query';
 import { nameOfFile, plainTitle } from './text';
 import type { BookFile, Issue, Item, ItemDetail, ItemRecord, LookupField, MediaType, PastSearch, Side } from './types';
 
@@ -38,9 +47,9 @@ function peopleOf(creator: string | null): string {
 const titleKey = ({ title, itemId }: Pick<Item, 'title' | 'itemId'>) => plainTitle(title) || itemId;
 
 const COLUMNS =
-  'itemId, title, creator, mediaType, seconds, year, pages, downloads, rating, adult, language, plain, people';
+  'itemId, title, creator, mediaType, seconds, year, pages, downloads, rating, adult, language, plain, people, aloud';
 /** The list that comes with the app says less than a search does, and mustn't undo what one found. */
-const MAY_BE_MISSING = ['seconds', 'year', 'pages', 'language'];
+const MAY_BE_MISSING = ['seconds', 'year', 'pages', 'language', 'aloud'];
 const STORE = `INSERT INTO books (${COLUMNS}) VALUES (${placeholders(COLUMNS.split(', ').length)})
   ON CONFLICT (itemId) DO UPDATE SET ${COLUMNS.split(', ')
     .slice(1)
@@ -49,7 +58,10 @@ const STORE = `INSERT INTO books (${COLUMNS}) VALUES (${placeholders(COLUMNS.spl
     )
     .join(', ')}`;
 
-const storing = (item: ItemRecord): SQLBatchTuple => [
+/** LibriVox puts its name on everything it reads. */
+const SAYS_ALOUD = /librivox|audio ?book/i;
+
+const storing = (item: ItemRecord, aloud: boolean): SQLBatchTuple => [
   STORE,
   [
     item.itemId,
@@ -65,28 +77,53 @@ const storing = (item: ItemRecord): SQLBatchTuple => [
     item.language,
     titleKey(item),
     peopleOf(item.creator),
+    item.mediaType === 'audio' && (aloud || SAYS_ALOUD.test(`${item.itemId} ${item.title}`)) ? 1 : null,
   ],
 ];
 
-const store = (items: readonly ItemRecord[]) => writeBatch(['books'], items.map(storing));
+/** `aloud` unless there may be music or podcasts among them. */
+const store = (items: readonly ItemRecord[], aloud = true) =>
+  writeBatch(
+    ['books'],
+    items.map(item => storing(item, aloud)),
+  );
+const READ_ALOUD = "(mediaType IS NOT 'audio' OR aloud = 1)";
 
-/** The best-loved books a search finds, and how many there are altogether. */
+/** The best-loved books a search finds, or audiobooks, or whatever else can be heard. */
 export async function findBooks(
   keyword: string,
   filters: readonly LookupField[],
-  side: Side,
+  wanted: Wanted,
   hideAdult: boolean,
   signal?: AbortSignal,
-): Promise<{ items: Item[]; total: number }> {
-  const query = searchQuery(keyword, filters, [KIND[side]]);
-  if (!query) return { items: [], total: 0 };
-  const { items, total } = await searchPage(query, signal);
+): Promise<Item[]> {
+  const query = foundQuery(keyword, filters, wanted);
+  if (!query) return [];
+  const { items } = await searchPage(query, signal);
   // Whoever is waiting for these gets them first.
+  setTimeout(() => store(items, wanted !== 'recordings').catch(() => {}), 0);
+  return hideAdult ? items.filter(item => !item.adult) : items;
+}
+
+/** As many as fit on a page of suggestions, once editions of the same book have been put together. */
+const SUGGESTED = 40;
+
+/** Books and recordings with these words in their title or their author's name, of which the last may be half a word. */
+export async function suggestBooks(typed: string, hideAdult: boolean, signal?: AbortSignal): Promise<Item[]> {
+  const query = suggestionQuery(typed);
+  if (!query) return [];
+  const { items } = await searchPage(query, signal, SUGGESTED);
   setTimeout(() => store(items).catch(() => {}), 0);
-  if (!hideAdult) return { items, total };
-  const suitable = items.filter(item => !item.adult);
-  // What's left out isn't counted either, or an empty page would say it had some.
-  return { items: suitable, total: total - (items.length - suitable.length) };
+  return hideAdult ? items.filter(item => !item.adult) : items;
+}
+
+/** The comics the archive has with these words, apart from the app's own. */
+export async function findComics(term: string, filters: readonly LookupField[], signal?: AbortSignal): Promise<Item[]> {
+  const query = comicsNamedQuery(term, filters);
+  if (!query) return [];
+  const { items } = await searchPage(query, signal);
+  setTimeout(() => store(items).catch(() => {}), 0);
+  return items.filter(item => !item.adult && !isLeftOut(item) && (item.files ?? 0) < TOO_MANY).map(asSeries);
 }
 
 /** What else the archive has on a subject, for whoever has seen what was chosen for it. */
@@ -99,7 +136,7 @@ export async function findOnSubject(
   const query = subjectQuery(subject, KIND[side]);
   if (!query) return [];
   const { items } = await searchPage(query, signal);
-  setTimeout(() => store(items).catch(() => {}), 0);
+  setTimeout(() => store(items, false).catch(() => {}), 0);
   if (isComics(subject))
     return items.filter(item => !item.adult && !isLeftOut(item) && (item.files ?? 0) < TOO_MANY).map(asSeries);
   return hideAdult ? items.filter(item => !item.adult) : items;
@@ -142,6 +179,21 @@ export function itemsById(ids: readonly string[], explicitToo = false): Map<stri
   return new Map(booksFrom(sql, wanted).map(item => [item.itemId, item]));
 }
 
+/** The books the phone knows that have each of these somewhere in their title or their author's name, the best-loved first. */
+export function booksWith(words: readonly string[], hideAdult: boolean, limit: number): Item[] {
+  const parts = words.map(word => word.replace(/[%_\\]/g, '')).filter(Boolean);
+  if (parts.length === 0) return [];
+  const ways = parts.map(part => [part, ...otherSpellings(part, true)]);
+  const anyOf = (some: readonly string[]) =>
+    `(${some.map(() => 'title LIKE ? OR plain LIKE ? OR people LIKE ?').join(' OR ')})`;
+  return booksFrom(
+    `SELECT ${ITEM} FROM books WHERE ${READ_ALOUD} AND ${ways.map(anyOf).join(' AND ')} ${
+      hideAdult ? 'AND adult = 0' : ''
+    } ORDER BY downloads DESC LIMIT ?`,
+    [...ways.flat().flatMap(way => [`%${way}%`, `%${plainTitle(way) || way}%`, `%${nameKey(way) || way}%`]), limit],
+  );
+}
+
 /* ---- By length ---- */
 
 /** The most fetched first, and of every title only the most fetched. SQLite takes the other columns from the same row. */
@@ -153,11 +205,10 @@ export const useListensOfLength = (from: number, to: number, limit: number): Ite
   useLive(
     ['books'],
     () =>
-      booksFrom(`${bestOfEach("mediaType = 'audio' AND adult = 0 AND seconds >= ? AND seconds < ?")} LIMIT ?`, [
-        from,
-        to,
-        limit,
-      ]),
+      booksFrom(
+        `${bestOfEach("mediaType = 'audio' AND aloud = 1 AND adult = 0 AND seconds >= ? AND seconds < ?")} LIMIT ?`,
+        [from, to, limit],
+      ),
     [from, to, limit],
   );
 
@@ -187,13 +238,37 @@ const surnameOf = (creator: string | null | undefined) => {
   return nameKey(words[words.length - 1]);
 };
 
+const AUTHOR_AFTER = /^(.{2,}?)(?:,? by|,| [-–—]) ((?:\p{Lu}[\p{L}.'’]* ?){2,4})$/iu;
+
+/**
+ * Many titles say who wrote the book: "Emma, Jane Austen", "Emma by Jane Austen [microform]". Some of those that do have no
+ * author otherwise.
+ */
+function apart({ title, creator }: Pick<Item, 'title' | 'creator'>): [title: string, creator: string | null] {
+  const bare = title.replace(/\s*\[[^\]]*\]/g, '').trim() || title;
+  const [, name, writer] = AUTHOR_AFTER.exec(bare) ?? [];
+  if (!name) return [bare, creator];
+  const isWriter = creator
+    ? surnameOf(writer.trim()) === surnameOf(creator)
+    : / by$/i.test(bare.slice(0, -writer.length - 1));
+  return isWriter ? [name, creator ?? writer.trim()] : [bare, creator];
+}
+
+/**
+ * What all editions and recordings of a book have in common. A comic has it to itself, as it's no edition of the book it was
+ * made of.
+ */
+export function bookKey(item: Item): string {
+  const [title, creator] = apart(item);
+  const plain = plainTitle(title);
+  return plain && !isOwnComic(item.itemId) ? `${plain}/${surnameOf(creator)}` : item.itemId;
+}
+
 /** One entry for each book, however many times it was found. */
 export function byBook(items: readonly Item[]): Edition[] {
   const books = new Map<string, Edition>();
   for (const item of items) {
-    // A comic is no edition of the book it was made of.
-    const key =
-      plainTitle(item.title) && !isOwnComic(item.itemId) ? `${titleKey(item)}/${surnameOf(item.creator)}` : item.itemId;
+    const key = bookKey(item);
     const book = books.get(key);
     if (book) book.others.push(item);
     else books.set(key, { item, others: [] });
@@ -224,7 +299,7 @@ export function useMoreBy(creator: string | null, exceptId: string, hideAdult: b
 
 export const fetchMoreBy = async (creator: string, signal?: AbortSignal): Promise<void> => {
   const query = creatorQuery(creator);
-  if (query) await store(await search(query, signal));
+  if (query) await store(await search(query, signal), false);
 };
 
 /** The same book on the other side: the recording of what you're about to read, or the text of what you're hearing. */

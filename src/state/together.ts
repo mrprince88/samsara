@@ -4,6 +4,7 @@ import { aloudText, type AloudText } from '../data/aloud';
 import { align, blockAt, secondsAt } from '../data/both';
 import type { Book } from '../data/epub';
 import { getDetail, getPlayable, refreshDetail } from '../data/library';
+import { textOf } from '../data/twins';
 import { partTitle } from '../data/text';
 import type { BookFile } from '../data/types';
 import { Player } from '../native';
@@ -20,23 +21,6 @@ export interface HeardAt {
   track: number;
   positionMs: number;
 }
-
-let known: { texts: Map<string, string>; recordings: Map<string, string> } | null = null;
-
-/** Every recording whose text the archive has, checked chapter by chapter by scripts/both/pairs.mjs. */
-function pairs() {
-  if (!known) {
-    const all = Object.entries(require('../data/pairs.json') as Record<string, string>);
-    // Of several recordings of a text, the one that comes first is heard the most.
-    const byText = all.map(([recording, text]): [string, string] => [text, recording]).reverse();
-    known = { texts: new Map(all), recordings: new Map(byText) };
-  }
-  return known;
-}
-
-/** The recording that was read from this text, and the text a recording was read from. */
-export const recordingOf = (textId: string): string | undefined => pairs().recordings.get(textId);
-export const textOf = (recording: string): string | undefined => pairs().texts.get(recording);
 
 const texts = new WeakMap<Book, AloudText>();
 

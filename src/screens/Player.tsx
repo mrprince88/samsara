@@ -11,6 +11,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { textOf } from '../data/twins';
 import { sayMinutes } from '../data/place';
 import { formatClock, sayClock } from '../data/text';
 import { Player } from '../native';
@@ -18,7 +19,7 @@ import { openItem, openSearch } from '../nav/actions';
 import type { Nav } from '../nav/types';
 import { useCurrentTrack, usePlayer, usePosition, type Track } from '../state/player';
 import { setPrefs, usePrefs } from '../state/prefs';
-import { openAloud, readFromHere, textOf } from '../state/together';
+import { openAloud, readFromHere } from '../state/together';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { IconButton, Txt } from '../ui/base';
 import { Chapters, ChaptersSheet, usePartsName } from '../ui/Chapters';

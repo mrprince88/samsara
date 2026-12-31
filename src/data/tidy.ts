@@ -91,8 +91,12 @@ function isInverted(family: string, given: string): boolean {
 }
 
 /** Everyone in a list, once each. */
+/** A library's stamp for who printed or bound it: "R. & R. Clark, Ltd. bkp CU-BANC". */
+const BINDER = /\b(?:bkp|prt|bnd) [A-Z]+-[A-Z]+\b/;
+
 export function tidyNames(raw: readonly string[]): string[] {
   const names = raw
+    .filter(entry => !BINDER.test(entry))
     .flatMap(entry => entry.split(/\s*;\s*|\s+\/\s+/))
     .flatMap(entry => {
       const people = entry.split(/,\s*/);

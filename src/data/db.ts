@@ -42,6 +42,12 @@ const LAYOUTS = [
     'CREATE TABLE article_marks (id TEXT PRIMARY KEY, savedAt INTEGER, part REAL NOT NULL DEFAULT 0) WITHOUT ROWID',
     'CREATE TABLE article_texts (id TEXT PRIMARY KEY, json TEXT NOT NULL, at INTEGER NOT NULL)',
   ],
+  [
+    // 1 if it's known to be somebody reading, or a play. A search used to bring music and podcasts along.
+    'ALTER TABLE books ADD COLUMN aloud INTEGER',
+    `UPDATE books SET aloud = 1 WHERE mediaType = 'audio'
+      AND (itemId LIKE '%librivox%' OR title LIKE '%audiobook%' OR title LIKE '%audio book%')`,
+  ],
 ];
 
 function bringUpToDate(db: DB) {

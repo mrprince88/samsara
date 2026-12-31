@@ -1,3 +1,4 @@
+import { headline } from './text';
 import { oncePerTitle } from './library';
 import { mapSearchDoc } from './mappers';
 import type { Item, Side } from './types';
@@ -16,6 +17,11 @@ const list = () => require('./genres.json') as GenreList;
 
 /** Every book in the lists, for the phone to know them by length and by author. */
 export const genreBooks = () => list().books;
+
+/** Every kind of book that has a list. */
+export const subjects = () => Object.keys(list().read);
+
+export const isKindOfBook = (term: string) => Object.hasOwn(list().read, headline(term.toLowerCase()));
 
 /** The books that were chosen for a subject, the best-loved first. The same list each time. */
 export function chosenOn(subject: string, side: Side): Item[] {
