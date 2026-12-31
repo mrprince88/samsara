@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { Image } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import { getValue, setValue } from '../src/data/db';
-import { ownComics, ownHindiBooks, showsIn, type Collection } from '../src/data/ours';
+import { ownComics, ownHindiBooks, ownManga, showsIn, type Collection } from '../src/data/ours';
 import { subjectQuery, WEEKLY } from '../src/data/query';
 import type { Item } from '../src/data/types';
 import { setPrefs } from '../src/state/prefs';
@@ -44,11 +44,17 @@ function archive(answers: Record<Exclude<Collection, 'comics'>, object[] | Error
   jest.spyOn(globalThis, 'fetch').mockImplementation(async input => {
     const url = decodeURIComponent(String(input));
     asked.push(url);
-    const answer = url.includes('nagraj')
-      ? comics
-      : answers[url.includes('mediatype:texts') ? 'hindiBooks' : url.includes('mediatype:audio') ? 'hindi' : 'radio'];
+    const named = url.includes('identifier:');
+    const answer =
+      url.includes('addeddate') || (named && !url.includes('OTRR'))
+        ? comics
+        : answers[named ? 'radio' : url.includes('mediatype:texts') ? 'hindiBooks' : 'hindi'];
     if (answer instanceof Error) throw answer;
-    return { ok: true, status: 200, text: async () => JSON.stringify({ response: { docs: answer } }) } as Response;
+    // Asked by name, it only says something of those. What's new among the comics has a test of its own.
+    const docs = (answer as { identifier: string }[]).filter(
+      ({ identifier }) => !url.includes('addeddate') && (!named || url.includes(`"${identifier}"`)),
+    );
+    return { ok: true, status: 200, text: async () => JSON.stringify({ response: { docs } }) } as Response;
   });
   return asked;
 }
@@ -61,13 +67,16 @@ const books = [
   doc('kamuk', 'कामुक कहानियां', 'texts'),
 ];
 
+/** Thirty names at a time for radio and comics, two questions for what's new in comics, and one for each Hindi shelf. */
+const QUESTIONS = Math.ceil(showsIn('radio').length / 30) + Math.ceil(ownComics().length / 30) + 2 + 2;
+
 test('without having asked, the shelves are whole', () => {
   expect(idsOn('radio')).toEqual(own('radio'));
   expect(idsOn('hindi').sort()).toEqual(own('hindi').sort());
   expect(on('hindiBooks')).toEqual(ownHindiBooks());
-  // Hindi and English ones take turns.
-  const [hindi, english] = [ownComics('hin'), ownComics('eng')];
-  expect(on('comics').slice(0, 4)).toEqual([hindi[0], english[0], hindi[1], english[1]]);
+  // Hindi ones, English ones and manga take turns.
+  const [hindi, english, manga] = [ownComics('hin'), ownComics('eng'), ownManga()];
+  expect(on('comics').slice(0, 6)).toEqual([hindi[0], english[0], manga[0], hindi[1], english[1], manga[1]]);
   expect(on('comics')).toHaveLength(ownComics().length);
 });
 
@@ -77,7 +86,7 @@ test('an answer goes on the shelves when nobody is looking, and what the app has
     { identifier: 'chacha-chaudhary' },
   ]);
   await refreshWeek(start);
-  expect(asked).toHaveLength(4);
+  expect(asked).toHaveLength(QUESTIONS);
   expect(asked.every(url => url.includes('sort[]=week desc&sort[]=downloads desc'))).toBe(true);
   expect(idsOn('radio')).toEqual(own('radio'));
 
@@ -113,10 +122,10 @@ test('it is asked every two days', async () => {
   await refreshWeek(start + DAY);
   expect(asked).toHaveLength(0);
   await refreshWeek(start + 2 * DAY);
-  expect(asked).toHaveLength(4);
+  expect(asked).toHaveLength(QUESTIONS);
   // The one that got no answer is asked for again, and keeps what it had.
   await refreshWeek(start + 2 * DAY + 1000);
-  expect(asked).toHaveLength(5);
+  expect(asked).toHaveLength(QUESTIONS + 1);
   expect(getValue<Record<string, { ids: string[] }>>('week', {}).hindi.ids).toEqual(['vikrant']);
 });
 

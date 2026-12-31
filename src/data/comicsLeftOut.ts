@@ -1,6 +1,6 @@
 /**
- * What isn't among the comics: explicit ones, and manga, as explicit manga seldom says what it is. The underground comics of
- * the seventies nearly all call themselves "comix".
+ * What isn't among the comics the archive adds to the app's own: explicit ones, and manga, as explicit manga seldom says what
+ * it is. What there is of manga was chosen by hand. The underground comics of the seventies nearly all call themselves "comix".
  *
  * The archive looks for these words in what an upload is about. It takes no question long enough to ask for the titles as
  * well, or for what has been found by looking, so the phone goes through those itself.
@@ -23,13 +23,18 @@ export const EXPLICIT = [
   ...['futanari', 'ecchi', 'lolicon', 'shotacon', 'xxx', 'nude', 'nudes', 'savita', 'savitahd', 'velamma', 'kirtu'],
   ...['milf', 'bdsm', 'fetish', 'bondage', 'smut', 'incest', 'orgy', 'pervert', 'cuties', 'playboy', 'pinup', 'pin up'],
   ...['yaoi', 'yuri', 'mpreg', 'yiff', 'vore', 'comix', 'underground', 'uncensored', 'heavy metal'],
-  ...['manga', 'mangas', 'doujinshi', 'manhwa', 'webtoon'],
 ];
+
+/** What manga and its like go by. */
+export const MANGA = ['manga', 'mangas', 'doujinshi', 'manhwa', 'webtoon'];
 
 /** The same, in what an upload says of itself. Other words are too common there. */
 export const SAID = ['porn', 'pornographic', 'hentai', 'sexually explicit', 'explicit sexual', 'adults only', 'comix'];
 
-const IN_TITLE = new RegExp(`(?<![a-z])(?:${EXPLICIT.join('|').replaceAll(' ', '[ -]?')})(?![a-z])`, 'i');
+const IN_TITLE = new RegExp(
+  `(?<![a-z])(?:${[...EXPLICIT, ...MANGA].join('|').replaceAll(' ', '[ -]?')})(?![a-z])`,
+  'i',
+);
 
 /** Explicit without saying so, or no comics at all, or nothing that opens. */
 const THESE = new Set([

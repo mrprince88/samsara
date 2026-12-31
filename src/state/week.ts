@@ -4,7 +4,8 @@ import { orderOfWeek } from '../data/archive';
 import { getValue, setValue } from '../data/db';
 import { episodesOf } from '../data/episodes';
 import { fetchPopular, itemsById, oncePerTitle } from '../data/library';
-import { ownComics, ownHindiBooks, showsIn, type Collection } from '../data/ours';
+import { fetchNewSeries, newSeriesAmong } from '../data/newSeries';
+import { ownComics, ownHindiBooks, ownManga, showsIn, type Collection } from '../data/ours';
 import { WEEKLY } from '../data/query';
 import { turned } from '../data/homepage';
 import type { Item } from '../data/types';
@@ -54,8 +55,17 @@ const ASK: Record<Collection, () => Promise<string[]>> = {
     return (await fetchPopular(WEEKLY.hindi, true)).filter(id => !known.has(id)).slice(0, MOST_NEW);
   },
   hindiBooks: () => fetchPopular(WEEKLY.hindiBooks, true),
-  // Only the app's own: what others are like, nobody has looked at.
-  comics: () => orderOfWeek(ownComics().map(comic => comic.itemId)),
+  comics: async () => {
+    const own = new Set(ownComics().map(comic => comic.itemId));
+    const [order, fresh] = await Promise.allSettled([orderOfWeek([...own]), fetchNewSeries()]);
+    if (order.status === 'rejected' && fresh.status === 'rejected') return [];
+    // If only one of the two gets no answer, what it said last time stays.
+    const before = kept().comics?.ids ?? [];
+    return [
+      ...(order.status === 'fulfilled' ? order.value : before.filter(id => own.has(id))),
+      ...(fresh.status === 'fulfilled' ? fresh.value : before.filter(id => !own.has(id))),
+    ];
+  },
 };
 
 function itemsOn(shelf: Collection, week: Week, hideAdult: boolean, turn: number): Item[] {
@@ -66,10 +76,13 @@ function itemsOn(shelf: Collection, week: Week, hideAdult: boolean, turn: number
   const inPlace = (items: Item[]) => items.sort((a, b) => placeOf(a) - placeOf(b));
   if (shelf === 'radio') return turned(inPlace(showsIn('radio').map(show => show.item)), by);
   if (shelf === 'comics') {
-    // Hindi and English ones take turns, so that both are in sight.
-    const [hindi, english] = [inPlace(ownComics('hin')), inPlace(ownComics('eng'))];
-    const both = english.flatMap((item, i) => (hindi[i] ? [hindi[i], item] : [item]));
-    return turned([...both, ...hindi.slice(english.length)], by);
+    // Hindi ones, English ones, manga and what's new take turns, so that there's some of each in sight.
+    const manga = inPlace(ownManga());
+    const others = new Set(manga.map(item => item.itemId));
+    const kinds = [ownComics('hin'), ownComics('eng').filter(item => !others.has(item.itemId))].map(inPlace);
+    const inTurns = [...kinds, manga, newSeriesAmong(ids)];
+    const longest = Math.max(...inTurns.map(items => items.length));
+    return turned(Array.from({ length: longest }, (_, i) => inTurns.flatMap(items => items[i] ?? [])).flat(), by);
   }
   const known = itemsById(ids, !hideAdult);
   const fresh = ids.flatMap(id => known.get(id) ?? []);

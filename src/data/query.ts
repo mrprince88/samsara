@@ -1,4 +1,4 @@
-import { EXPLICIT, SAID } from './comicsLeftOut';
+import { EXPLICIT, MANGA, SAID } from './comicsLeftOut';
 import { inEnglishLetters } from './letters';
 import { LOOKUP_FIELDS, type LookupField, type MediaType } from './types';
 
@@ -120,7 +120,8 @@ export const isComics = (subject: string): subject is Comics => Object.values<st
 const NAMED = 'comic OR comics OR कॉमिक OR कॉमिक्स';
 const HINDI_COMICS = `(${IN_HINDI} AND (collection:comics OR subject:(${NAMED}) OR title:(${NAMED})))`;
 /** Of the English ones there are 18,000, so only those that are opened often. */
-const ENGLISH_COMICS = '(collection:comics AND language:(eng OR english OR en) AND downloads:[5000 TO 999999999])';
+const IN_ENGLISH = 'language:(eng OR english OR en)';
+const ENGLISH_COMICS = `(collection:comics AND ${IN_ENGLISH} AND downloads:[5000 TO 999999999])`;
 
 function comicsQuery(which: Comics): string {
   const kinds = {
@@ -128,12 +129,33 @@ function comicsQuery(which: Comics): string {
     [COMICS.hin]: HINDI_COMICS,
     [COMICS.eng]: ENGLISH_COMICS,
   };
-  return (
-    `mediatype:texts AND ${kinds[which]} AND format:"Single Page Processed JP2 ZIP" AND ` +
-    `NOT subject:(${EXPLICIT.map(quoted).join(' OR ')}) AND NOT description:(${SAID.map(quoted).join(' OR ')}) AND ` +
-    'NOT collection:(manga OR manga_unsorted OR manga_novels OR manga_library OR inlibrary OR printdisabled OR no-preview)'
-  );
+  return `mediatype:texts AND ${kinds[which]} AND ${suitable([
+    ...EXPLICIT,
+    ...MANGA,
+  ])} AND NOT collection:(manga OR manga_unsorted OR manga_library)`;
 }
+
+/** With pages to read, and nothing that says it's explicit. */
+const suitable = (words: readonly string[]) =>
+  `format:"Single Page Processed JP2 ZIP" AND NOT subject:(${words.map(quoted).join(' OR ')}) AND NOT description:(` +
+  `${SAID.map(quoted).join(' OR ')}) AND NOT collection:(manga_novels OR inlibrary OR printdisabled OR no-preview)`;
+
+/**
+ * Series that were uploaded since the app's own were chosen, for the shelf of comics. Asked every two days. Each issue comes
+ * with some thirteen files, and the list of more than 1500 takes a phone too long to go through.
+ */
+const SINCE = 'files_count:[45 TO 1500] AND addeddate:[2026-07-01 TO null]';
+const often = (times: number) => `downloads:[${times} TO 999999999]`;
+export const newSeriesQuery = () => ({
+  comics:
+    `mediatype:texts AND ((${HINDI_COMICS} AND ${often(100)}) OR (collection:comics AND ${IN_ENGLISH} AND ${often(
+      300,
+    )})) ` + `AND ${SINCE} AND ${suitable([...EXPLICIT, ...MANGA])}`,
+  /** Only the ones that are known by name are of use. */
+  manga:
+    `mediatype:texts AND ${IN_ENGLISH} AND (collection:(manga OR manga_unsorted OR manga_library) OR title:manga OR ` +
+    `subject:manga) AND ${often(100)} AND ${SINCE} AND ${suitable(EXPLICIT)}`,
+});
 
 const quoted = (words: string) => (words.includes(' ') ? `"${words}"` : words);
 

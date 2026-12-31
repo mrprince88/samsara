@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { chosenOn } from '../data/chosen';
 import { findOnSubject, oncePerTitle } from '../data/library';
+import { isNewInHindi } from '../data/newSeries';
 import { ownComics } from '../data/ours';
 import { COMICS, HINDI, isComics } from '../data/query';
 import type { Item, Side } from '../data/types';
@@ -20,13 +21,14 @@ export interface Browsed {
   more: () => void;
 }
 
-/** The app's own comics in one language or both, in their order of these days. */
+/** The comics of the shelf in one language or both, in their order of these days. */
 function useComics(subject: string | null): Item[] {
   const all = useOwnShelf('comics');
   return useMemo(() => {
     if (subject !== COMICS.hin && subject !== COMICS.eng) return all;
-    const these = new Set(ownComics(subject === COMICS.hin ? 'hin' : 'eng').map(comic => comic.itemId));
-    return all.filter(comic => these.has(comic.itemId));
+    const hindi = subject === COMICS.hin;
+    const these = new Set(ownComics(hindi ? 'hin' : 'eng').map(comic => comic.itemId));
+    return all.filter(({ itemId }) => these.has(itemId) || isNewInHindi(itemId) === hindi);
   }, [all, subject]);
 }
 
