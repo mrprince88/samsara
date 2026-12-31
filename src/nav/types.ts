@@ -12,8 +12,8 @@ export type TabStackParams = {
   Article: { id: string };
   /** Everything of yours on one side. */
   Mine: { side: Side };
-  /** Everything on one of the shelves the app put together itself. */
-  All: { shelf: Collection };
+  /** Everything on one of the shelves the app put together itself. `sides`: all that's in Hindi, to read or to hear. */
+  All: { shelf: Collection; sides?: true };
   /** Words to look for, and where: anywhere, unless `by` says. `away`: asked from another tab, where back leads. */
   Search: { for?: string; by?: LookupField; side?: SearchSide; at?: number; away?: boolean } | undefined;
   ItemDetail: { itemId: string; known?: Item };

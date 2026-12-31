@@ -152,7 +152,7 @@ describe('questions for the archive', () => {
     const asked = web(url =>
       found(url.includes('no-preview') ? [] : [doc('godan', { title: 'गोदान' }), doc('arab', { title: 'كتاب' })]),
     );
-    const { items } = await library.findBooks('godan', [], 'read', false);
+    const items = await library.findBooks('godan', [], 'books', false);
     expect(asked.every(url => url.includes('NOT (language:*'))).toBe(true);
     expect(ids(items)).toEqual(['godan']);
   });
@@ -467,19 +467,17 @@ describe('what plays', () => {
 describe('finding', () => {
   test('gives the results, and stores them afterwards', async () => {
     web(() => found([doc('a'), doc('b', { collection: ['no-preview'] })]));
-    const { items, total } = await library.findBooks('x', ['title'], 'read', true);
-    // Nor counted, or a page would be empty under a number that says it isn't.
-    expect([ids(items), total]).toEqual([['a'], 1]);
+    expect(ids(await library.findBooks('x', ['title'], 'books', true))).toEqual(['a']);
     expect(library.itemsById(['a']).size).toBe(0);
     await later();
     // What isn't for everyone is known, but not shown on a home page.
     expect([...library.itemsById(['a', 'b']).keys()]).toEqual(['a']);
-    expect(ids((await library.findBooks('x', ['title'], 'read', false)).items)).toEqual(['a', 'b']);
+    expect(ids(await library.findBooks('x', ['title'], 'books', false))).toEqual(['a', 'b']);
     await later();
   });
   test('asks separately which books aren’t for every shelf', async () => {
     const asked = web(() => found([doc('a'), doc('b')]), ['b']);
-    expect(ids((await library.findBooks('x', ['subject'], 'read', true)).items)).toEqual(['a']);
+    expect(ids(await library.findBooks('x', ['subject'], 'books', true))).toEqual(['a']);
     // A title can be harmless, so it goes by what a book is filed under as well.
     const [aside] = jest.mocked(fetch).mock.calls.at(-1)!;
     expect(decodeURIComponent(String(aside))).toMatch(/collection:no-preview OR subject:\(.*"sex story"/);
@@ -490,7 +488,7 @@ describe('finding', () => {
   });
   test('an empty search asks nobody', async () => {
     const asked = web(() => found([]));
-    expect(await library.findBooks(' ?! ', ['title'], 'read', true)).toEqual({ items: [], total: 0 });
+    expect(await library.findBooks(' ?! ', ['title'], 'books', true)).toEqual([]);
     expect(asked).toEqual([]);
   });
   test('a shorter record doesn’t undo what a longer one said', async () => {
@@ -598,6 +596,19 @@ describe('more of the same', () => {
       ['dracula', 4800],
     ]);
     probe.close();
+  });
+  test('music isn’t among the audiobooks, wherever it came from', async () => {
+    const sound = (id: string, title: string) => doc(id, { title, mediatype: 'audio', runtime: '1:30:00' });
+    web(() =>
+      found([sound('dance', 'Dracula Dance'), sound('dracula_librivox', 'Dracula'), doc('text', { title: 'Dracula' })]),
+    );
+    await library.fetchMoreBy('Dracula');
+    const known = () => library.booksWith(['dracula'], false, 9).map(({ itemId }) => itemId);
+    expect(known().sort()).toEqual(['dracula_librivox', 'text']);
+    // Once a list of audiobooks has it, it stays one.
+    await library.addBooks([sound('dance', 'Dracula Dance')]);
+    await library.fetchMoreBy('Dracula');
+    expect(known().sort()).toEqual(['dance', 'dracula_librivox', 'text']);
   });
   test('to hear instead of read, and the other way round', async () => {
     const emma = { title: 'Emma', creator: 'Austen, Jane' };

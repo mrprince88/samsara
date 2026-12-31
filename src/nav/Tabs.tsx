@@ -16,7 +16,7 @@ import { SubjectScreen } from '../screens/Subject';
 import { SummaryScreen } from '../screens/Summary';
 import { useArrivals } from '../state/arrivals';
 import { useOpenBook } from '../state/book';
-import { turnSearch, useSearch } from '../state/search';
+import { setFrom } from '../state/search';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { Txt } from '../ui/base';
 import { DOCK_GAP, DRAWER, RAIL, TAB_BAR, useDockHeight, useKeyboardLift } from '../ui/dock';
@@ -121,7 +121,7 @@ export function TabsScreen() {
 
 const EDGE = 5;
 
-/** What a tab holds, and what a search that starts from it looks for. */
+/** What a tab holds, and what goes first in a search that starts from it. */
 const HOLDS: Partial<Record<string, SearchSide>> = { ReadTab: 'read', ListenTab: 'listen', ArticlesTab: 'articles' };
 
 function TabBar({ state, navigation }: BottomTabBarProps) {
@@ -142,7 +142,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   const top = wide ? undefined : topOf(here);
   const book = bookOn(top);
   const article = top?.name === 'Article' ? (top.params as TabStackParams['Article']).id : null;
-  const lift = useKeyboardLift(typing);
+  const [lift, isLifted] = useKeyboardLift(typing);
   const [away, gone] = useBarsAway(Boolean(article));
   const paper = usePaper();
 
@@ -152,7 +152,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
     const search = route.name === 'SearchTab';
     if (!selected && !event.defaultPrevented) navigation.navigate(route.name, search ? undefined : route.params);
     const side = HOLDS[here.name];
-    if (search && side) turnSearch(side);
+    if (search && side) setFrom(side);
   };
   const tabs = state.routes.map((route, i): OneTab => {
     const side = HOLDS[route.name];
@@ -236,7 +236,8 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
           ]}
         />
       )}
-      <MiniPlayer />
+      {/* Over a keyboard there's little room, and what's being typed needs all of it. */}
+      {isLifted ? null : <MiniPlayer />}
       <View style={{ height: TAB_BAR }}>
         {book ? (
           <Appear key={book.itemId} style={[styles.bar, { width: whole }]}>
@@ -418,73 +419,29 @@ function bookOn(top: TopPage | undefined): Item | null {
   return known ?? { itemId, title: '', creator: null, mediaType: null, coverArt: '' };
 }
 
-const SIDES: readonly { side: SearchSide; title: string; icon: IconName }[] = [
-  { side: 'read', title: 'Books', icon: 'book' },
-  { side: 'listen', title: 'Audiobooks', icon: 'audio' },
-  { side: 'articles', title: 'Articles', icon: 'article' },
-];
-
-const SIDE_BUTTON = 48;
-/** The mark is a circle, and wider than a button. It reaches a little over the next one, short of its icon. */
-const ROUND = TAB_BAR - (EDGE + StyleSheet.hairlineWidth) * 2;
-
-/** What the bar turns into for a search: what to look for draws together, and the round button opens into a field. */
+/** What the bar turns into for a search: the round button opens into a field as wide as all of it. */
 function SearchBar({ whole }: { whole: number }) {
   const colors = useColors();
-  const side = useSearch(s => s.side);
-  const index = SIDES.findIndex(one => one.side === side);
-  const compact = SIDE_BUTTON * (SIDES.length - 1) + TAB_BAR;
-  const field = whole - compact - DOCK_GAP;
   const open = useRef(new Animated.Value(isStill() ? 1 : 0)).current;
-  const at = useRef(new Animated.Value(index)).current;
   useEffect(() => glideTo(open, 1, GLIDE), [open]);
-  useEffect(() => glideTo(at, index, GLIDE), [at, index]);
-  const grows = (from: number) => open.interpolate({ inputRange: [0, 1], outputRange: [from, 1] });
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { width: whole }]}>
       <Animated.View
-        accessibilityLabel="What to search"
-        accessibilityRole="tablist"
         style={[
-          styles.sides,
-          styles.compact,
+          styles.fieldBack,
           {
-            width: compact,
-            backgroundColor: colors.surface,
+            backgroundColor: colors.raised,
             borderColor: colors.border,
-            transformOrigin: 'left',
-            transform: [{ translateX: open.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }],
+            // It grows to the left out of where the button was, and its ends stay round.
+            left: 0,
+            transform: [{ translateX: open.interpolate({ inputRange: [0, 1], outputRange: [whole - TAB_BAR, 0] }) }],
           },
         ]}
-      >
-        <Animated.View
-          style={[
-            styles.mark,
-            {
-              width: ROUND,
-              backgroundColor: colors.primary,
-              transform: [{ translateX: Animated.multiply(at, SIDE_BUTTON) }],
-            },
-          ]}
-        />
-        {SIDES.map(one => (
-          <Touch
-            key={one.side}
-            accessibilityLabel={one.title}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: side === one.side }}
-            onPress={() => turnSearch(one.side)}
-            style={styles.sideButton}
-            testID={`search_${one.side}`}
-          >
-            <Icon name={one.icon} color={side === one.side ? colors.onPrimary : colors.text} />
-          </Touch>
-        ))}
-      </Animated.View>
+      />
       <Animated.View
-        style={{ width: field, transformOrigin: 'right', transform: [{ scaleX: grows(TAB_BAR / field) }] }}
+        style={[styles.flex, { opacity: open.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] }) }]}
       >
-        <SearchField tight={field < 180} />
+        <SearchField style={styles.field} />
       </Animated.View>
     </View>
   );
@@ -552,8 +509,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  // The first and the last icon are in the middle of the circle that marks them.
-  compact: { paddingHorizontal: EDGE + (ROUND - SIDE_BUTTON) / 2 },
   search: {
     width: TAB_BAR,
     height: TAB_BAR,
@@ -563,11 +518,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   mark: { position: 'absolute', left: EDGE, top: EDGE, bottom: EDGE, borderRadius: radius.pill },
+  fieldBack: { ...StyleSheet.absoluteFill, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  field: { backgroundColor: 'transparent', borderColor: 'transparent' },
   place: { position: 'absolute', top: 0, bottom: 0 },
   // Wide enough for any name to be measured in one piece.
   gliding: { position: 'absolute', top: 0, bottom: 0, width: 260, justifyContent: 'center' },
   placeName: { position: 'absolute', left: ICON + space.s },
-  sideButton: { width: SIDE_BUTTON, height: '100%', alignItems: 'center', justifyContent: 'center' },
   selected: { fontWeight: '700' },
   rail: { width: RAIL, gap: space.s, paddingHorizontal: 6, borderRightWidth: StyleSheet.hairlineWidth },
   railTab: {

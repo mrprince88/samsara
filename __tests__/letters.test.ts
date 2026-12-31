@@ -47,7 +47,9 @@ test('a search in Hindi letters asks for both, and one in English letters for no
   // English books about something else that sounds the same stay out.
   expect(asked).toContain('language:(hin OR hindi OR hi) OR (*:* AND NOT language:*)');
   expect(asked.split('(').length).toBe(asked.split(')').length);
-  expect(searchQuery('kabir', ['title'], ['texts'])).toBe('(title:kabir) AND mediatype:(texts)');
+  expect(searchQuery('kamayani', ['title'], ['texts'])).toBe('(title:kamayani) AND mediatype:(texts)');
+  // Unless it's one of those that people write in several ways.
+  expect(searchQuery('kabir', ['title'], ['texts'])).toBe('(title:(kabir OR kabeer)) AND mediatype:(texts)');
   // Six words with every spelling still fit into an address.
   const long = 'प्रेमचंद विवेकानंद चंद्रकांता कहानियाँ मानसरोवर जयशंकर';
   expect(encodeURIComponent(searchQuery(long, [], ['texts'])).length).toBeLessThan(8000);
