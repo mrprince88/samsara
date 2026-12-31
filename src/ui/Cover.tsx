@@ -2,9 +2,8 @@ import React, { useState, type RefObject } from 'react';
 import { Image, StyleSheet, View, type ViewInstance } from 'react-native';
 import { isAudioType } from '../data/mappers';
 import { radius, useColors } from '../theme';
-import { wordsOn } from '../theme/jackets';
 import { lookAt, useLook } from '../theme/looks';
-import { Jacket } from './Jacket';
+import { DrawnCover } from './Jacket';
 
 /** A book's cover, or the jacket drawn for it when its own is missing or has nothing on it. */
 export function Cover({
@@ -39,7 +38,6 @@ export function Cover({
   // Remembering which address failed, not just that one did, keeps recycled rows honest.
   const [failed, setFailed] = useState<string | null>(null);
   const drawn = !uri || failed === uri || look === 'plain';
-  const words = uri ? wordsOn(uri) : undefined;
   return (
     <View
       ref={box}
@@ -53,11 +51,10 @@ export function Cover({
     >
       <View style={[styles.cover, { borderRadius: round, borderColor: colors.dark ? '#FFFFFF1F' : '#0000001F' }]}>
         {drawn ? (
-          <Jacket
-            seed={uri ?? title ?? ''}
-            // A small one has no title, as there's no room for it.
-            title={title && (words ?? title)}
-            creator={words === undefined ? creator : null}
+          <DrawnCover
+            uri={uri}
+            title={title}
+            creator={creator}
             audio={isAudioType(mediaType)}
             width={width}
             height={height}

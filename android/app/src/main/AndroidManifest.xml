@@ -65,6 +65,12 @@
             </intent-filter>
         </service>
 
+        <!-- Only pictures of covers, for the system's playback controls and others that show what's playing. -->
+        <provider
+            android:name=".player.CoverProvider"
+            android:authorities="${applicationId}.covers"
+            android:exported="true" />
+
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true">

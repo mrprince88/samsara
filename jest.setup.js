@@ -12,6 +12,8 @@ jest.mock('./src/native', () => ({
     progressOf: jest.fn(() => ''),
     heardIn: jest.fn(() => ''),
     setQueue: jest.fn(),
+    artOf: jest.fn(() => ''),
+    setArt: jest.fn(),
     play: jest.fn(),
   },
 }));

@@ -93,8 +93,8 @@ class PlayerStore(context: Context) {
         .setTitle(getString("title"))
         .setArtist(optString("artist"))
         .setAlbumTitle(optString("album"))
-        // A cover the app draws is no picture the system could show, so those come with one that is.
-        .setArtworkUri(Uri.parse(optString("art").ifEmpty { getString("cover") }))
+        // A cover the app draws has none until there's a picture of it.
+        .setArtworkUri(optString("art", getString("cover")).takeIf { it.isNotEmpty() }?.let(Uri::parse))
         .setExtras(Bundle().apply {
           putString(ITEM_ID, itemId)
           putString(ONLINE, online)

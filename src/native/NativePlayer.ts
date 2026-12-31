@@ -31,6 +31,12 @@ export interface Spec extends TurboModule {
   heardIn(itemId: string): string;
 
   setQueue(queueJson: string, index: CodegenTypes.Int32, positionMs: number, play: boolean): void;
+  /** The address of the picture that was made of a drawn cover, or an empty string. */
+  artOf(cover: string): string;
+  /** Makes one of what's rendered with this `nativeID`. Resolves to its address, or an empty string if that failed. */
+  makeArt(cover: string, nativeId: string): Promise<string>;
+  /** Shows it with everything in the queue that's from this item, without stopping what plays. */
+  setArt(queueJson: string, itemId: string, art: string): void;
   play(): void;
   pause(): void;
   stop(): void;

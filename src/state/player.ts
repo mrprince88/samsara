@@ -7,6 +7,7 @@ import { showOf } from '../data/ours';
 import { partTitle } from '../data/text';
 import type { BookFile } from '../data/types';
 import { Player, type PlayerSnapshot } from '../native';
+import { knownLook } from '../theme/looks';
 import { localUri } from './downloads';
 import { showMessage } from './messages';
 
@@ -21,7 +22,7 @@ export interface Track {
   /** The archive's own copy, for when `uri` is a download that has since been deleted. */
   url: string;
   seconds: number;
-  /** A picture the system can show, where the app draws the cover. */
+  /** The address of a picture of the cover, where the app draws it. Empty until there is one. */
   art?: string;
   /** One of a show's, which is marked when it has been heard. */
   episode?: boolean;
@@ -76,17 +77,36 @@ export function usePosition(everyMs: number): number {
   return position;
 }
 
+/** Tells a drawn cover from others: what it's drawn from, and in which version of the drawings. */
+const drawingOf = ({ cover, album, artist }: Pick<Track, 'cover' | 'album' | 'artist'>) =>
+  JSON.stringify([1, cover, album, artist]);
+
+/** The picture there is of a drawn cover. */
+export const artOf = (track: Track) => Player.artOf(drawingOf(track));
+
+export const makeArt = (track: Track, nativeId: string) => Player.makeArt(drawingOf(track), nativeId);
+
+/** Gives the system a picture of the cover for its own controls. */
+export function showArt(itemId: string, art: string) {
+  const { queue } = usePlayer.getState();
+  const [first] = queue.tracks;
+  if (!art || first?.itemId !== itemId || first.art === art) return;
+  const next = { ...queue, tracks: queue.tracks.map(track => ({ ...track, art })) };
+  usePlayer.setState({ queue: next });
+  Player.setArt(JSON.stringify(next), itemId, art);
+}
+
 const toTrack = (file: BookFile, place: number): Track => ({
   id: file.fileId,
   itemId: file.itemId,
-  title: file.art ? file.title : partTitle(file.title, file.itemTitle),
+  title: file.episode ? file.title : partTitle(file.title, file.itemTitle),
   artist: file.creator ?? '',
   album: file.itemTitle,
   cover: file.coverArt,
   uri: localUri(file.fileId) ?? file.url,
   url: file.url,
   seconds: file.seconds,
-  ...(file.art && { art: file.art, episode: true, number: place + 1 }),
+  ...(file.episode && { episode: true, number: place + 1 }),
 });
 
 /** Of a show, only so many episodes line up: that's days of listening, and the whole of one can be a thousand. */
@@ -94,10 +114,16 @@ const BEFORE = 5;
 const AFTER = 95;
 
 function playFiles(all: readonly BookFile[], at: number, positionMs: number) {
-  const from = all[at].art ? Math.max(0, at - BEFORE) : 0;
-  const files = all[at].art ? all.slice(from, at + AFTER) : all;
+  const from = all[at].episode ? Math.max(0, at - BEFORE) : 0;
+  const files = all[at].episode ? all.slice(from, at + AFTER) : all;
   const index = at - from;
-  const queue: Queue = { title: files[0].itemTitle, tracks: files.map((file, i) => toTrack(file, from + i)) };
+  const tracks = files.map((file, i) => toTrack(file, from + i));
+  // All of them are from one book, so they have one cover.
+  const art = knownLook(tracks[0].cover) === 'plain' ? artOf(tracks[0]) : undefined;
+  const queue: Queue = {
+    title: files[0].itemTitle,
+    tracks: art === undefined ? tracks : tracks.map(track => ({ ...track, art })),
+  };
   usePlayer.setState({
     queue,
     index,
@@ -211,7 +237,7 @@ export function playEpisode(files: readonly BookFile[], index: number) {
 
 /** Plays one file, followed by the rest of its book in the same format. */
 export function playFile(file: BookFile, siblings: readonly BookFile[]) {
-  if (file.art)
+  if (file.episode)
     return playEpisode(
       siblings,
       siblings.findIndex(other => other.fileId === file.fileId),

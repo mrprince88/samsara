@@ -13,6 +13,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
@@ -35,6 +36,9 @@ class PlayerService : MediaSessionService() {
 
   /** The episode that's on, and how far it had got when that was last looked at. */
   private var episode: PlayerStore.Heard? = null
+
+  /** The picture of the cover that was drawn for an item. It may come before the item does. */
+  private var art: Pair<String, Uri>? = null
 
   private val saveTick = object : Runnable {
     override fun run() {
@@ -123,6 +127,18 @@ class PlayerService : MediaSessionService() {
     session.setSessionExtras(Bundle().apply { putLong(SLEEP_AT, at) })
   }
 
+  /** Only what's told about the tracks changes, so they go on playing. */
+  private fun showArt() {
+    val (itemId, picture) = art ?: return
+    val items = List(player.mediaItemCount, player::getMediaItemAt)
+    val told = items.map {
+      val about = it.mediaMetadata
+      if (about.extras?.getString(PlayerStore.ITEM_ID) != itemId || about.artworkUri == picture) return@map it
+      it.buildUpon().setMediaMetadata(about.buildUpon().setArtworkUri(picture).build()).build()
+    }
+    if (told != items) player.replaceMediaItems(0, items.size, told)
+  }
+
   private fun stopEverything() {
     savePlace()
     setSleepTimer(0.0)
@@ -138,6 +154,10 @@ class PlayerService : MediaSessionService() {
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = savePlace()
+
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+      if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) showArt()
+    }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
       store.speed = playbackParameters.speed
@@ -170,7 +190,7 @@ class PlayerService : MediaSessionService() {
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo) =
       MediaSession.ConnectionResult.AcceptedResultBuilder(session)
         .setAvailableSessionCommands(
-          MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP).add(SLEEP).build(),
+          MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP).add(SLEEP).add(ART).build(),
         )
         .build()
 
@@ -183,6 +203,10 @@ class PlayerService : MediaSessionService() {
       when (customCommand.customAction) {
         STOP.customAction -> stopEverything()
         SLEEP.customAction -> setSleepTimer(args.getDouble(MINUTES))
+        ART.customAction -> {
+          art = args.getString(PlayerStore.ITEM_ID).orEmpty() to Uri.parse(args.getString(PICTURE))
+          showArt()
+        }
       }
       return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
@@ -212,7 +236,9 @@ class PlayerService : MediaSessionService() {
   companion object {
     val STOP = SessionCommand("samsara.STOP", Bundle.EMPTY)
     val SLEEP = SessionCommand("samsara.SLEEP", Bundle.EMPTY)
+    val ART = SessionCommand("samsara.ART", Bundle.EMPTY)
     const val MINUTES = "minutes"
+    const val PICTURE = "picture"
     const val SLEEP_AT = "sleepAt"
 
     private const val SAVE_EVERY_MS = 5_000L

@@ -1,5 +1,4 @@
 import { Device } from '../native';
-import { coverUrl } from './mappers';
 import type { Show } from './ours';
 import { MONTHS } from './text';
 import type { BookFile, ItemDetail } from './types';
@@ -35,7 +34,7 @@ function toEpisode(show: Show, line: string): Episode {
     seconds: Number(seconds),
     url: `https://archive.org/download/${encoded(path)}`,
     coverArt: show.item.coverArt,
-    art: coverUrl(path.split('/')[0]),
+    episode: true,
     date,
     latin,
     group,

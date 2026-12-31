@@ -39,6 +39,9 @@ export function lookAt(picture: string): Promise<string> {
   return search;
 }
 
+/** What's known of a cover by now. An empty string if that's nothing. */
+export const knownLook = (picture: string) => (isDrawn(picture) ? 'plain' : known().get(picture) ?? '');
+
 /** An empty string until it's known. */
 export function useLook(picture: string | null | undefined): string {
   const subscribe = useCallback(
@@ -55,8 +58,7 @@ export function useLook(picture: string | null | undefined): string {
     [picture],
   );
   return useSyncExternalStore(subscribe, () => {
-    if (!picture) return '';
-    return isDrawn(picture) ? 'plain' : known().get(picture) ?? '';
+    return picture ? knownLook(picture) : '';
   });
 }
 

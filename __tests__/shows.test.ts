@@ -9,6 +9,7 @@ import {
   nextEpisode,
   playEpisode,
   playItem,
+  showArt,
   TO_THE_END,
   usePlayer,
   type Track,
@@ -118,7 +119,7 @@ test('a gathered recording plays from the item it belongs to', () => {
   const [first] = getFiles('hindi-premchand');
   expect(first.fileId.startsWith('hindi-premchand/')).toBe(true);
   expect(first.url).not.toContain('hindi-premchand');
-  expect(first.art).toBe(`https://archive.org/services/img/${first.name.split('/')[0]}`);
+  expect(first.episode).toBe(true);
 });
 
 test('shows are found by their name, in either language', () => {
@@ -195,4 +196,27 @@ test('after the last episode it starts again', () => {
   expect(nextEpisode(suspense.id)).toBe(0);
   playItem(suspense.id);
   expect(queued()).toMatchObject({ index: 0, positionMs: 0 });
+});
+
+test('the system gets a picture of a drawn cover, as soon as there is one', () => {
+  const list = getFiles(suspense.id);
+  const sent = () => queued().tracks;
+  jest.mocked(Player.artOf).mockReturnValue('');
+  playEpisode(list, 0);
+  // Empty, and not the picture that archive.org has for it: a sound wave.
+  expect(new Set(sent().map(track => track.art))).toEqual(new Set(['']));
+
+  showArt('another-book', 'content://covers/a.png');
+  expect(Player.setArt).not.toHaveBeenCalled();
+  showArt(suspense.id, 'content://covers/a.png');
+  showArt(suspense.id, 'content://covers/a.png');
+  expect(Player.setArt).toHaveBeenCalledTimes(1);
+  const [json, itemId, art] = jest.mocked(Player.setArt).mock.lastCall!;
+  expect([itemId, art]).toEqual([suspense.id, 'content://covers/a.png']);
+  expect((JSON.parse(json).tracks as Track[]).every(track => track.art === art)).toBe(true);
+
+  // The next time it's there from the start.
+  jest.mocked(Player.artOf).mockReturnValue('content://covers/a.png');
+  playEpisode(list, 3);
+  expect(sent()[0].art).toBe('content://covers/a.png');
 });

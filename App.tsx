@@ -11,6 +11,7 @@ import { useArticlesUpkeep } from './src/state/articles';
 import { useAppBook } from './src/state/book';
 import { checkNotices } from './src/state/notices';
 import { ThemeProvider, useColors, useIsDark } from './src/theme';
+import { CoverForSystem } from './src/ui/CoverForSystem';
 import { useDockHeight } from './src/ui/dock';
 import { FlightHost } from './src/ui/flight';
 import { Notices } from './src/ui/Notices';
@@ -79,6 +80,7 @@ function Screens() {
       <FlightHost />
       <Messages />
       <Notices />
+      <CoverForSystem />
     </>
   );
 }

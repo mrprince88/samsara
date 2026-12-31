@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { TEXT } from '../theme';
-import { jacketOf, motifOf, type Jacket as Colours, type Motif } from '../theme/jackets';
+import { jacketOf, motifOf, wordsOn, type Jacket as Colours, type Motif } from '../theme/jackets';
 
 /** How wide an average letter is, for its size. */
 const LETTER = 0.57;
@@ -98,6 +98,32 @@ export const Jacket = memo(function Jacket({
     </View>
   );
 });
+
+/** The jacket for a cover's address, with the words that are part of that, or else the book's title and author. */
+export function DrawnCover({
+  uri,
+  title,
+  creator,
+  ...rest
+}: {
+  uri: string | null;
+  title?: string;
+  creator?: string | null;
+  audio: boolean;
+  width: number;
+  height: number;
+}) {
+  const words = uri ? wordsOn(uri) : undefined;
+  return (
+    <Jacket
+      {...rest}
+      seed={uri ?? title ?? ''}
+      // A small one has no title, as there's no room for it.
+      title={title && (words ?? title)}
+      creator={words === undefined ? creator : null}
+    />
+  );
+}
 
 /** A disc, by its middle. */
 const disc = (x: number, y: number, across: number, backgroundColor: string) => ({

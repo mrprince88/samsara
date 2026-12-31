@@ -98,7 +98,7 @@ export function startDownload(file: BookFile) {
       itemTitle: file.itemTitle,
       creator: file.creator,
       // Two recordings of a Hindi writer can have the same name, and tell them apart by where they come from.
-      fileName: file.art ? file.name.replace(/\//g, ' - ') : file.name.split('/').pop(),
+      fileName: file.episode ? file.name.replace(/\//g, ' - ') : file.name.split('/').pop(),
       cover: file.coverArt,
     }),
   );

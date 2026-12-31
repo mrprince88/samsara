@@ -1,19 +1,24 @@
 package org.samsara.app.player
 
 import android.content.ComponentName
+import android.graphics.Canvas
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.uimanager.util.ReactFindViewUtil
+import kotlin.concurrent.thread
 import org.samsara.app.specs.NativePlayerSpec
 
 @OptIn(UnstableApi::class)
@@ -89,6 +94,43 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
       it.setMediaItems(store.mediaItems(queueJson), index.toInt(), positionMs.toLong())
       it.prepare()
       it.playWhenReady = play
+    }
+  }
+
+  override fun artOf(cover: String): String = CoverProvider.find(context, cover)
+
+  override fun makeArt(cover: String, nativeId: String, promise: Promise) = takePicture(cover, nativeId, promise, TRIES)
+
+  /** What was just rendered may take a few frames to be there. */
+  private fun takePicture(cover: String, nativeId: String, promise: Promise, tries: Int) {
+    main.postDelayed({
+      val view = context.currentActivity?.window?.decorView?.let { ReactFindViewUtil.findView(it, nativeId) }
+      if (view != null && view.width > 0 && view.height > 0) {
+        val picture = createBitmap(ART_DOTS, ART_DOTS)
+        val canvas = Canvas(picture)
+        canvas.scale(ART_DOTS / view.width.toFloat(), ART_DOTS / view.height.toFloat())
+        view.draw(canvas)
+        thread { promise.resolve(runCatching { CoverProvider.keep(context, cover, picture) }.getOrDefault("")) }
+      } else if (tries > 0) {
+        takePicture(cover, nativeId, promise, tries - 1)
+      } else {
+        promise.resolve("")
+      }
+    }, FRAME_MS)
+  }
+
+  override fun setArt(queueJson: String, itemId: String, art: String) {
+    store.queueJson = queueJson
+    main.post {
+      // What isn't playing gets it from the queue when it does.
+      if (controller == null && !connecting && !PlayerService.running) return@post
+      withController {
+        val picture = Bundle().apply {
+          putString(PlayerStore.ITEM_ID, itemId)
+          putString(PlayerService.PICTURE, art)
+        }
+        it.sendCustomCommand(PlayerService.ART, picture)
+      }
     }
   }
 
@@ -219,5 +261,10 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
 
   companion object {
     const val NAME = NativePlayerSpec.NAME
+
+    /** Sharp on the largest of the system's own players, and still a small file. */
+    private const val ART_DOTS = 640
+    private const val FRAME_MS = 16L
+    private const val TRIES = 30
   }
 }
