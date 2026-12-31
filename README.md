@@ -11,6 +11,8 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 
 - **Read** novels, comics and old illustrated books. Choose the size, the typeface and the colour of the paper, scroll down or turn pages sideways, and see how long is left in the chapter.
 - **Listen** to audiobooks while you do something else. Set the speed or a sleep timer, and every book remembers where you stopped.
+- **Switch between the two.** For about 370 audiobooks the app has the same book to read. Go from listening to reading and back, and you land at about the same place.
+- **Have anything read to you.** Books without a recording and articles are read aloud by your phone's own voice, and the page follows along. Turn the dial to pick a voice, or to download another.
 - **Find something new.** See other well-loved books every two days and the newest recordings, browse handpicked books of 24 kinds, search by title, author or subject, or pick an audiobook by how much time you have.
 - **Keep your books close.** What you've started, loved or downloaded is waiting on the first page.
 - **Tune in to old radio.** 45 shows from the 1930s to the 1960s, from Gunsmoke to X Minus One, with nearly 10,000 episodes sorted by year.

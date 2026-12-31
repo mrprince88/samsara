@@ -79,6 +79,8 @@ The Firebase project needs email and anonymous sign-in switched on, and Firestor
 
 The app shows books in English and Hindi only. `withoutOtherLanguages` in `src/data/query.ts` is added to every question to the archive, and `looksForeign` drops what isn't marked but has a title in another script. To add a language, add it to `OURS` there.
 
+Which recording was read from which text comes with the app too, in `src/data/pairs.json`. `node --experimental-transform-types scripts/both/pairs.mjs` writes it: LibriVox says which of Project Gutenberg's books was read, and a pair only counts if the app can lay the chapters of both side by side. Run it again after changing the recordings in `genres.json` or `home.json`. It downloads some 500 books, so give it a folder to keep them in if you'll run it more than once. Gradle doesn't notice when only a JSON file has changed: delete `android/app/build/generated/assets/react` before you build.
+
 ## How it's built
 
 React Native 0.89 with the new architecture, TypeScript, and Kotlin for the parts that have to be native.
@@ -104,6 +106,13 @@ React Native 0.89 with the new architecture, TypeScript, and Kotlin for the part
 - **Lent-out books** open on archive.org, because only its own page can check that you've borrowed them.
 
 A book's page shows how it begins. For about a hundred well-known books the words are in `src/data/openings.json`, taken from Project Gutenberg's texts. For others they're looked for in the book itself, and shown only if the first chapter can be told apart from what comes before it.
+
+### Listening
+
+- **The player** is a Media3 service in Kotlin (`player/`), so it plays on without the app. `src/state/player.ts` holds what the screens know of it, and works out the position from the last snapshot instead of asking for it.
+- **From listening to reading, and back:** `src/data/both.ts` lays the chapters of a text next to the parts of its recording, by their names and by how long each would take to read out. Inside a chapter the place is reckoned from the letters, so it can be a few paragraphs off. If the chapters of the two can't be told to match, neither page offers the other.
+- **Reading aloud** is for books and articles without a recording. `src/data/aloud.ts` turns a text into parts and paragraphs, and `player/VoicePlayer.kt` has the phone's own voice say them. To the rest of the app and to Android it's a player like any other, with the lock screen, the sleep timer and the speed. Times are reckoned until a paragraph has been said. The page follows along (`src/ui/follow.ts`) until someone scrolls away.
+- **Voices** have no names on Android, only codes, so `src/data/voices.ts` gives them some that would suit anyone. The same voice has the same name on every phone with the same voices. The dial they're on (`src/ui/VoiceDial.tsx`) moves with `front/GlideView`, like the books at the top. The line above it is drawn from the sound itself (`player/Loudness.kt`).
 
 ### Articles
 
