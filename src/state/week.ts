@@ -11,16 +11,16 @@ import type { Item } from '../data/types';
 import { isDrawn } from '../theme/jackets';
 import { lookAt } from '../theme/looks';
 import { usePrefs } from './prefs';
-import { dateOf, useTurn } from './turn';
+import { isTime, useTurn } from './turn';
 
 /**
  * The shelves the app put together itself: old radio shows, and what there is in Hindi. What's on them comes with the app,
- * so they're whole without a connection. Once a day each asks archive.org what people open most. That goes first from then
- * on, and brings in new Hindi books and recordings. And each day they begin a little further on, as the home pages do.
+ * so they're whole without a connection. Every two days each asks archive.org what people open most. That goes first from then
+ * on, and brings in new Hindi books and recordings. And each time they begin a little further on, as the home pages do.
  */
 
-/** How many go to the back of a shelf in a day: as many as are in sight. */
-const A_DAY = { radio: 3, hindi: 1, hindiBooks: 4 };
+/** How many go to the back of a shelf at a time: as many as are in sight. */
+const STEP = { radio: 3, hindi: 1, hindiBooks: 4 };
 /** As many covers as a shelf shows before it's scrolled. */
 const IN_SIGHT = 4;
 /** New recordings stand between the app's own pages, and there aren't many of those. */
@@ -55,7 +55,7 @@ const ASK: Record<Collection, () => Promise<string[]>> = {
 
 function itemsOn(shelf: Collection, week: Week, hideAdult: boolean, turn: number): Item[] {
   const ids = week[shelf]?.ids ?? [];
-  const by = turn * A_DAY[shelf];
+  const by = turn * STEP[shelf];
   if (shelf === 'radio') {
     const place = new Map(ids.map((id, i) => [id, i]));
     const placeOf = (item: Item) => place.get(item.itemId) ?? ids.length;
@@ -79,7 +79,7 @@ function itemsOn(shelf: Collection, week: Week, hideAdult: boolean, turn: number
 
 const arranged = new Map<string, { week: Week; turn: number; items: Item[] }>();
 
-/** Everything on a shelf, in today's order. */
+/** Everything on a shelf, in its order of these days. */
 export function useOwnShelf(shelf: Collection): Item[] {
   const week = useWeek(s => s.week);
   const hideAdult = usePrefs(s => s.hideAdult);
@@ -93,7 +93,7 @@ export function useOwnShelf(shelf: Collection): Item[] {
   return shown.items;
 }
 
-/** The first covers of a shelf for today and tomorrow, with their colours. */
+/** The first covers of a shelf for now and for the next turn, with their colours. */
 async function fetchCovers(shelf: Collection, week: Week) {
   const { hideAdult } = usePrefs.getState();
   const { turn } = useTurn.getState();
@@ -108,14 +108,14 @@ async function fetchCovers(shelf: Collection, week: Week) {
 /** The turn whose covers were seen to since the app started. */
 let seenTo = -1;
 
-/** Asks for each shelf that hasn't been asked for today. One that gets no answer stays, and asks again next time. */
+/** Asks for each shelf that hasn't been asked for in two days. One that gets no answer stays, and asks again next time. */
 export async function refreshWeek(now = Date.now()) {
   const { turn } = useTurn.getState();
   const isNew = seenTo !== turn;
   seenTo = turn;
   await Promise.all(
     (Object.keys(ASK) as Collection[]).map(async shelf => {
-      const isDue = dateOf(now) !== dateOf(kept()[shelf]?.at ?? 0);
+      const isDue = isTime(kept()[shelf]?.at ?? 0, now);
       const ids = isDue ? await ASK[shelf]().catch(() => []) : [];
       const fresh: Week = ids.length > 0 ? { [shelf]: { ids, at: now } } : {};
       if (isNew || ids.length > 0) await fetchCovers(shelf, { ...kept(), ...fresh });

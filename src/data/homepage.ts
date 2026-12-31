@@ -27,8 +27,8 @@ export function turned<T>(list: readonly T[], by: number): T[] {
   return [...list.slice(from), ...list.slice(0, from)];
 }
 
-/** How far a shelf is turned in a day. Two shelves fill the front between them, so none of yesterday's is there today. */
-const A_DAY = 5;
+/** How far a shelf is turned at a time. Two shelves fill the front between them, so none of the last books is there again. */
+const STEP = 5;
 
 export function buildSections(
   docs: readonly SectionPlan[],
@@ -41,7 +41,7 @@ export function buildSections(
     // The ids are shuffled and not the books, which are other objects each time they're read.
     const ids = section.shuffle ? shuffle(section.ids) : section.ids;
     if (type === 'subjects') return { type, key, subjects: ids };
-    const today = section.shuffle || section.newest ? ids : turned(ids, turn * A_DAY);
-    return { type, key, items: today.flatMap(id => items.get(id) ?? []) };
+    const now = section.shuffle || section.newest ? ids : turned(ids, turn * STEP);
+    return { type, key, items: now.flatMap(id => items.get(id) ?? []) };
   });
 }

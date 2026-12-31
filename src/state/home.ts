@@ -12,7 +12,7 @@ import { shelvesOf } from '../data/shelves';
 import type { SectionPlan, HomeList, HomeSection } from '../data/types';
 import { isDrawn } from '../theme/jackets';
 import { lookAt } from '../theme/looks';
-import { dateOf, setReady, turnPages, useTurn } from './turn';
+import { isTime, setReady, turnPages, useTurn } from './turn';
 import { refreshWeek, turnShelves } from './week';
 
 /** Long enough for the first covers to have the connection to themselves. */
@@ -92,7 +92,7 @@ async function fetchCovers(sections: HomeSection[]): Promise<boolean> {
 }
 
 /**
- * Settles what the next start opens with, today and tomorrow, and fetches the covers now, so it's whole from its first
+ * Settles what the next start opens with, now and after the next turn, and fetches the covers now, so it's whole from its first
  * frame. Without a connection it stays with the books whose covers are already here.
  */
 async function getNextReady(list: SectionPlan[]) {
@@ -132,10 +132,10 @@ function join(list: SectionPlan[]) {
 
 /** Another version of the app may ask for other books. */
 const isDue = (now: number) =>
-  dateOf(now) !== dateOf(getValue('homepageChecked', 0)) || getValue<number>('homepageVersion', 0) !== APP_VERSION_CODE;
+  isTime(getValue('homepageChecked', 0), now) || getValue<number>('homepageVersion', 0) !== APP_VERSION_CODE;
 
 /**
- * New books are asked for once a day, and join the page someone is looking at below everything that's there. From the next
+ * New books are asked for every two days, and join the page someone is looking at below everything that's there. From the next
  * start on they go first, with the app's own after them. If the connection fails, the next start tries again.
  */
 export async function refreshLists(now = Date.now()) {

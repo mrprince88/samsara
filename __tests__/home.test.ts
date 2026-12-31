@@ -42,7 +42,7 @@ test('an answer with nothing in it changes nothing', async () => {
   expect(getValue('homepageChecked', 0)).toBe(0);
 });
 
-test('the archive’s favourites are asked for once a day, and go first from the next start on', async () => {
+test('the archive’s favourites are asked for every two days, and go first from the next start on', async () => {
   const fetch = answer(2);
   fetch.mockClear();
   await refreshLists(start);
@@ -65,10 +65,12 @@ test('the archive’s favourites are asked for once a day, and go first from the
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test('it is asked again the next morning, even if that is earlier in the day', async () => {
+test('it is asked again two mornings later, even if that is earlier in the day', async () => {
   const fetch = answer(2);
   fetch.mockClear();
-  await refreshLists(start + DAY - 3 * 60 * 60 * 1000);
+  await refreshLists(start + DAY);
+  expect(fetch).not.toHaveBeenCalled();
+  await refreshLists(start + 2 * DAY - 3 * 60 * 60 * 1000);
   expect(fetch).toHaveBeenCalledTimes(4);
 });
 
@@ -90,13 +92,13 @@ test('a list that does not come stays as it was, and is asked for again', async 
     if (decodeURIComponent(String(url)).includes('collection:gutenberg')) throw new TypeError('Network request failed');
     return all(url, init);
   });
-  await refreshLists(start + 2 * DAY);
+  await refreshLists(start + 4 * DAY);
   const [books, gutenberg] = kept()[0];
   expect([books.ids.length, gutenberg.ids.length]).toEqual([3, 2]);
-  expect(getValue('homepageChecked', 0)).toBeLessThan(start + DAY);
+  expect(getValue('homepageChecked', 0)).toBeLessThan(start + 2 * DAY);
 });
 
-test('every day has other books at the front, though the archive’s list is the same', () => {
+test('every turn has other books at the front, though the archive’s list is the same', () => {
   const shelf = (id: string, more = {}): SectionPlan => {
     const ids = Array.from({ length: 100 }, (_, i) => `${id}${i}`);
     return { id, type: 'books', label: '', shuffle: false, ids, ...more };
@@ -121,19 +123,21 @@ test('every day has other books at the front, though the archive’s list is the
   expect(latest).toEqual(buildSections([shelf('n', { newest: true })], items as never, makeShuffle(), 0));
 });
 
-test('the pages turn once a day, when the next books are ready', () => {
+test('the pages turn every two days, when the next books are ready', () => {
   const ready = (state: object) => setValue('turn', state);
   ready({ turn: 3, date: dateOf(start), ready: 4 });
   turnPages(start + 1000);
   expect(useTurn.getState().turn).toBe(3);
   turnPages(start + DAY);
-  expect(useTurn.getState()).toMatchObject({ turn: 4, date: dateOf(start) + 1 });
-  // The covers for the day after never came.
+  expect(useTurn.getState().turn).toBe(3);
   turnPages(start + 2 * DAY);
+  expect(useTurn.getState()).toMatchObject({ turn: 4, date: dateOf(start) + 2 });
+  // The covers for the next ones never came, so they wait until they have.
+  turnPages(start + 4 * DAY);
   expect(useTurn.getState().turn).toBe(4);
   ready({ ...getValue('turn', {}), ready: 5 });
-  turnPages(start + 2 * DAY);
-  expect(useTurn.getState().turn).toBe(5);
+  turnPages(start + 5 * DAY);
+  expect(useTurn.getState()).toMatchObject({ turn: 5, date: dateOf(start) + 5 });
 });
 
 test('without a connection the lists stay, and it is asked for again next time', async () => {

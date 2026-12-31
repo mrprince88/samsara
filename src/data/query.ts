@@ -98,7 +98,7 @@ const OFTEN = 'downloads:[500 TO 999999999]';
 export const HINDI = 'hindi';
 const hindiBooksQuery = `mediatype:texts AND ${IN_HINDI} AND title:(${LITERATURE} OR ${IN_ENGLISH_LETTERS}) AND ${FOR_ADULTS} AND ${NOT_LENT}`;
 
-/** Asked every day, for what goes first on the shelves the app put together itself. */
+/** Asked every two days, for what goes first on the shelves the app put together itself. */
 export const WEEKLY = {
   /** Titles in English letters are mostly studies of novels, and not novels. */
   hindiBooks: `mediatype:texts AND ${IN_HINDI} AND format:"Text PDF" AND ${OFTEN} AND title:(${LITERATURE}) AND ${FOR_ADULTS} AND ${NOT_LENT}`,

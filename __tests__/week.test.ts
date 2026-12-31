@@ -87,14 +87,14 @@ test('an answer goes on the shelves when nobody is looking, and what the app has
   expect(shelf.length).toBeGreaterThan(90);
 });
 
-test('it is asked once a day', async () => {
+test('it is asked every two days', async () => {
   const asked = archive({ radio, hindi: [], hindiBooks: books });
-  await refreshWeek(start + 60 * 60 * 1000);
-  expect(asked).toHaveLength(0);
   await refreshWeek(start + DAY);
+  expect(asked).toHaveLength(0);
+  await refreshWeek(start + 2 * DAY);
   expect(asked).toHaveLength(3);
   // The one that got no answer is asked for again, and keeps what it had.
-  await refreshWeek(start + DAY + 1000);
+  await refreshWeek(start + 2 * DAY + 1000);
   expect(asked).toHaveLength(4);
   expect(getValue<Record<string, { ids: string[] }>>('week', {}).hindi.ids).toEqual(['vikrant']);
 });
@@ -103,14 +103,14 @@ test('without a connection everything stays, and it is asked for again next time
   const none = new TypeError('Network request failed');
   const before = getValue('week', {});
   const asked = archive({ radio: none, hindi: none, hindiBooks: none });
-  await refreshWeek(start + 3 * DAY);
+  await refreshWeek(start + 5 * DAY);
   expect(getValue('week', {})).toEqual(before);
   asked.length = 0;
-  await refreshWeek(start + 3 * DAY + 1000);
+  await refreshWeek(start + 5 * DAY + 1000);
   expect(asked.length).toBeGreaterThanOrEqual(3);
 });
 
-test('each day the shelves begin further on, and nothing falls off them', () => {
+test('each time the shelves begin further on, and nothing falls off them', () => {
   for (const shelf of ['radio', 'hindi', 'hindiBooks'] as const) {
     useTurn.setState({ turn: 0 });
     const monday = idsOn(shelf);
