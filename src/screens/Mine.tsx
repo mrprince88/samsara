@@ -3,9 +3,9 @@ import { FlashList } from '@shopify/flash-list';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getFile, getFiles, useLoved, useProgress, useStarted } from '../data/library';
+import { getFile, getFiles, nameOf, useLoved, useProgress, useStarted } from '../data/library';
 import { isAudioFile } from '../data/mappers';
-import { nameOfFile, formatLength, formatSize } from '../data/text';
+import { formatLength, formatSize } from '../data/text';
 import type { Item, Side } from '../data/types';
 import { Downloads } from '../native';
 import { openItem } from '../nav/actions';
@@ -394,7 +394,7 @@ function DownloadRow({ id, side }: { id: string; side: Side }) {
   const removal = useRowRemoval();
   if (!download) return null;
   const { request, status, done, total } = download;
-  const name = nameOfFile(request);
+  const name = nameOf({ ...request, fileId: id });
   const state = {
     QUEUED: 'Waiting',
     DOWNLOADING: total > 0 ? `${Math.floor((done / total) * 100)}% of ${formatSize(total)}` : 'Starting',
@@ -438,7 +438,7 @@ function DownloadRow({ id, side }: { id: string; side: Side }) {
           {request.fileName.split('.').pop()?.toUpperCase()} · {state}
         </Txt>
       </View>
-      <DownloadButton fileId={id} />
+      <DownloadButton fileId={id} title={name} />
     </Press>
   );
 }

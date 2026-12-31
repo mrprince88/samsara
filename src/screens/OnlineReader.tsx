@@ -64,7 +64,7 @@ export function OnlineReaderScreen() {
                 testID="open_offline"
               />
             ) : (
-              <DownloadButton fileId={fileId} file={file} />
+              <DownloadButton fileId={fileId} file={file} title={detail?.title} />
             )}
           </>
         }

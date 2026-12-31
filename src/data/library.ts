@@ -7,7 +7,7 @@ import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf, toReadOnline 
 import { detailOfIssue } from './issues';
 import { dressed, isOwnComic, issuesOf, showOf } from './ours';
 import { creatorQuery, isComics, searchQuery, subjectQuery } from './query';
-import { plainTitle } from './text';
+import { nameOfFile, plainTitle } from './text';
 import type { BookFile, Issue, Item, ItemDetail, ItemRecord, LookupField, MediaType, PastSearch, Side } from './types';
 
 const KIND: Record<Side, MediaType> = { read: 'texts', listen: 'audio' };
@@ -117,6 +117,9 @@ const asSeries = (item: ItemRecord): Item =>
 /** Books that came with the app, as archive.org lists them. */
 export const addBooks = async (docs: readonly Record<string, unknown>[]): Promise<void> =>
   store(docs.map(mapSearchDoc).filter(item => item !== null));
+
+/** Keeps what the archive said of these. */
+export const storeItems = (items: readonly ItemRecord[]) => store(items);
 
 /** The archive's favourites of the week: their ids, the most opened first. Explicit ones have no place at the very front. */
 export const fetchPopular = async (query: string, explicitToo = false): Promise<string[]> =>
@@ -275,6 +278,12 @@ export function getDetail(itemId: string, fileId?: string): ItemDetail | null {
   if (!detail.inside && issuesOf(itemId)) return null;
   const issue = fileId && detail.inside?.find(one => one.fileId === fileId);
   return issue ? detailOfIssue(detail, issue) : detail;
+}
+
+/** What a file goes by. One issue of a comic has a better name than its file does. */
+export function nameOf(file: Parameters<typeof nameOfFile>[0] & { fileId: string }): string {
+  const detail = getDetail(file.itemId, file.fileId);
+  return detail?.issue ? detail.title : nameOfFile(file);
 }
 
 const FILE = `SELECT fileId, itemId, details.title AS itemTitle, name, files.title AS title, extension, format, creator,

@@ -180,7 +180,7 @@ function ScanReader({ detail, fileId, file }: { detail: ItemDetail; fileId: stri
       loadSome={loadSome}
       itemId={itemId}
       scans={scans?.pages}
-      right={file ? <DownloadButton fileId={fileId} file={file} /> : null}
+      right={file ? <DownloadButton fileId={fileId} file={file} title={detail.title} /> : null}
       message={
         failed ? (
           <FullMessage

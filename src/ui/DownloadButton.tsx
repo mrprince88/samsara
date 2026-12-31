@@ -47,17 +47,25 @@ function useJustDone(status: Download['status'] | undefined, name: string) {
   return done;
 }
 
+interface Props {
+  fileId: string;
+  file?: BookFile;
+  /** What to call it, if there's something better than what its file is called. */
+  title?: string;
+}
+
 /** Shows how a file's download is going, and does the next sensible thing when pressed. */
-export function DownloadButton({ fileId, file }: { fileId: string; file?: BookFile }) {
+export function DownloadButton({ fileId, file, title }: Props) {
   const colors = useColors();
   const download = useDownload(fileId);
-  const name = download ? nameOfFile(download.request) : '';
+  const about = download?.request ?? file;
+  const name = title ?? (about ? nameOfFile(about) : 'this book');
   const done = useJustDone(download?.status, name);
   if (!download) {
     return (
       <IconButton
         name="download"
-        label={ICON.REMOVED.label(file ? nameOfFile(file) : 'this book')}
+        label={ICON.REMOVED.label(name)}
         color={colors.primary}
         onPress={() => file && startDownload(file)}
         testID="download"
