@@ -48,6 +48,7 @@ export function PageTurner({
   margin,
   resting,
   spoken = -1,
+  seen,
   washes,
   onPlace,
   onPress,
@@ -69,6 +70,8 @@ export function PageTurner({
   resting: boolean;
   /** The block that's being read aloud, which stands out from the others, or -1. */
   spoken?: number;
+  /** The one that's looked at meanwhile. */
+  seen?: number;
   /** What's marked, or lit up, of each block. */
   washes?: ReadonlyMap<number, readonly Wash[]>;
   /** The first block of the page, and the last. */
@@ -228,6 +231,7 @@ export function PageTurner({
                 dir={dir}
                 left={(at.turned + i - 1) * box.width + margin}
                 spoken={spoken}
+                seen={seen}
                 spot={spot}
                 top={top}
                 washes={washes}
@@ -269,10 +273,14 @@ export function PageTurner({
   );
 }
 
+/** Room on either side of a page for what's marked, which reaches a little past the letters. */
+const SIDE = 4;
+
 /** One page, cut out of its stretch. */
 function LeafView({
   spot,
   spoken,
+  seen,
   blocks,
   dir,
   left,
@@ -282,6 +290,7 @@ function LeafView({
 }: {
   spot: Spot;
   spoken: number;
+  seen?: number;
   washes?: ReadonlyMap<number, readonly Wash[]>;
   blocks: readonly Block[];
   dir: string;
@@ -293,10 +302,10 @@ function LeafView({
   const leaf = leaves[spot.leaf];
   const shown = laid.slice(leaf.first, leaf.last + 1);
   return (
-    <View style={[styles.leaf, { left, top, width, height: leaf.to - leaf.from }]}>
+    <View style={[styles.leaf, { left: left - SIDE, top, width: width + SIDE * 2, height: leaf.to - leaf.from }]}>
       {shown.map((one, i) => (
         <View key={i} style={[styles.block, { top: one.top - leaf.from, height: one.height }]}>
-          <Heard index={from + leaf.first + i} spoken={spoken}>
+          <Heard index={from + leaf.first + i} spoken={spoken} seen={seen}>
             <BlockView
               block={blocks[from + leaf.first + i]}
               dir={dir}
@@ -405,7 +414,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   frame: { flex: 1, overflow: 'hidden' },
   leaf: { position: 'absolute', overflow: 'hidden' },
-  block: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
+  block: { position: 'absolute', left: 0, right: 0, paddingHorizontal: SIDE, overflow: 'hidden' },
   over: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
   rest: { position: 'absolute', left: 0, right: 0 },
   unseen: { position: 'absolute', left: 0, top: 0, opacity: 0 },

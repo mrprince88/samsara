@@ -83,6 +83,13 @@ describe('what stands around a find', () => {
     expect(around(text, at('beginning'))[0]).toBe('Alice was ');
   });
 
+  test('ends with a whole word, and says that it goes on', () => {
+    const long = text.repeat(3);
+    expect(around(long, at('Alice'))[2]).toMatch(/^ was beginning .* \S+…$/);
+    expect(long).toContain(around(long, at('Alice'))[2].slice(0, -1));
+    expect(long[5 + around(long, at('Alice'))[2].length - 1]).toBe(' ');
+  });
+
   test('never cuts what was found', () => {
     for (let from = 0; from < text.length; from++) {
       expect(around(text, { from, to: from + 1 })[1]).toBe(text[from]);

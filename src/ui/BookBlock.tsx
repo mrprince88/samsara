@@ -106,8 +106,19 @@ export function BlockView({
 export const MARKING = [{ name: 'mark', label: 'Mark this paragraph' }];
 
 /** While one block is read aloud, the others step back. By its number the phone can tell which one a finger is on. */
-export function Heard({ index, spoken, children }: { index: number; spoken: number; children: ReactNode }) {
-  const lit = spoken < 0 || spoken === index;
+export function Heard({
+  index,
+  spoken,
+  seen,
+  children,
+}: {
+  index: number;
+  spoken: number;
+  /** The one that's looked at meanwhile: something was found or marked in it. */
+  seen?: number;
+  children: ReactNode;
+}) {
+  const lit = spoken < 0 || spoken === index || seen === index;
   const light = useRef(new Animated.Value(lit ? 1 : FAINT)).current;
   const was = useRef(lit);
   useEffect(() => {

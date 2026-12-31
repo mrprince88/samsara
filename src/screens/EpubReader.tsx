@@ -181,7 +181,8 @@ export function EpubReader({
     if (sideways) return turner.current?.show(index, part);
     const top = reader ? 0 : insets.top + BAR;
     list.current?.scrollToIndex({ index, animated: false, viewOffset: -top });
-    if (part > 0) setTimeout(() => followDown(list.current, index, part, true, { top, height }), 90);
+    // With a line or two above it, so that it's plain where it stands.
+    if (part > 0) setTimeout(() => followDown(list.current, index, part, true, { top: top + 52, height }), 90);
   };
 
   const jump = useRef(goTo);
@@ -237,6 +238,7 @@ export function EpubReader({
   );
   const marking = useMarking({ fileId, itemId, texts, chapterOf: whereIs, onOpen: () => setAround('nothing') });
   const washes = useLit(marking.washes, lit);
+  const seen = marking.open?.mark.block ?? lit?.block;
 
   /** Goes to something that was found or marked. */
   const lookUp = ({ block, from }: Pick<Find, 'block' | 'from'>) => {
@@ -248,7 +250,10 @@ export function EpubReader({
     goTo(block, from / Math.max(1, texts?.[block].length ?? 1));
     if (Math.abs(block - before) < 3) return;
     setGlance({ block, before });
-    say(`You’re ${contents.length < 2 ? 'at' : 'in'} ${whereIs(block)}`);
+    const where = `You’re ${contents.length < 2 ? 'at' : 'in'} ${whereIs(block)}`;
+    // The way back is at the foot, where the player is while the book's read aloud.
+    if (listening) showMessage(where, { title: 'Go back', onPress: () => jump.current(before) });
+    else say(where);
   };
   const goBack = () => {
     setLit(null);
@@ -372,6 +377,7 @@ export function EpubReader({
                   onTurn={moved}
                   resting={open}
                   spoken={spoken}
+                  seen={seen}
                   start={Math.min(way.from, ready.book.blocks.length - 1)}
                   top={insets.top + BAR - space.s}
                   washes={washes}
@@ -388,6 +394,7 @@ export function EpubReader({
                     moved();
                   }}
                   spoken={spoken}
+                  seen={seen}
                   onHold={marking.hold}
                   onMark={marking.markAll}
                   onPress={press}
@@ -772,6 +779,7 @@ function Pages({
   whole,
   start,
   spoken,
+  seen,
   washes,
   onPlace,
   onPress,
@@ -787,6 +795,8 @@ function Pages({
   start: number;
   /** The paragraph that's being read aloud, or -1. */
   spoken: number;
+  /** The one that's looked at meanwhile. */
+  seen?: number;
   /** What's marked, or lit up, of each paragraph. */
   washes: ReadonlyMap<number, readonly Wash[]>;
   /** The first paragraph on the screen, and the last. */
@@ -827,8 +837,8 @@ function Pages({
     latest.current = settled;
   });
   const look = useMemo(
-    () => [size, font, reader, paper.name, spoken, washes],
-    [size, font, reader, paper, spoken, washes],
+    () => [size, font, reader, paper.name, spoken, seen, washes],
+    [size, font, reader, paper, spoken, seen, washes],
   );
   const wait = () => {
     clearTimeout(settle.current);
@@ -854,7 +864,7 @@ function Pages({
       onScrollEndDrag={wait}
       renderItem={({ item, index }: ListRenderItemInfo<Block>) => {
         const block = (
-          <Heard index={index} spoken={spoken}>
+          <Heard index={index} spoken={spoken} seen={seen}>
             <BlockView
               block={item}
               dir={dir}

@@ -40,6 +40,7 @@ export function PageText({
   onPicture,
   area,
   washes,
+  seen,
   aim,
   onHold,
   onPress,
@@ -63,6 +64,8 @@ export function PageText({
   /** The view that a finger's place is looked up in. */
   area: Ref<ViewInstance>;
   washes: ReadonlyMap<number, readonly Wash[]>;
+  /** The paragraph that's looked at while another one is read aloud. */
+  seen?: number;
   /** A line to bring into sight: which paragraph of the book, and how far into it. */
   aim: { block: number; part: number } | null;
   onHold: (event: GestureResponderEvent) => void;
@@ -231,7 +234,7 @@ export function PageText({
                 }}
                 style={styles.paragraph}
               >
-                <Heard index={first + i} spoken={spokenHere}>
+                <Heard index={first + i} spoken={spokenHere} seen={seen}>
                   <Txt
                     accessibilityActions={MARKING}
                     onAccessibilityAction={() => onMark(first + i)}

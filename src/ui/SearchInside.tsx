@@ -196,6 +196,7 @@ export function SearchInside({
                 last={rows[index + 1]?.type !== 'find'}
                 onPress={() => onGo(item.find)}
                 place={item.place}
+                same={item.same}
                 text={texts[item.find.block] ?? ''}
               />
             );
@@ -260,6 +261,7 @@ function FoundRow({
   last,
   onPress,
   place,
+  same,
   text,
 }: {
   family: string;
@@ -268,6 +270,8 @@ function FoundRow({
   last: boolean;
   onPress: () => void;
   place?: string;
+  /** Then the place isn't written again. */
+  same?: boolean;
   text: string;
 }) {
   const colors = useColors();
@@ -276,13 +280,14 @@ function FoundRow({
   const from = before.length;
   return (
     <Touch
+      accessibilityLabel={[place, `${before}${words}${after}`].filter(Boolean).join(', ')}
       accessibilityRole="button"
       android_ripple={{ color: colors.border }}
       onPress={onPress}
       style={[styles.find, { borderColor: last ? 'transparent' : colors.border }]}
       testID="inside_find"
     >
-      {place ? (
+      {place && !same ? (
         <Txt kind="small" tone="muted">
           {place}
         </Txt>

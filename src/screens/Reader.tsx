@@ -550,7 +550,7 @@ function PagesScreen({
     setAim({ block, part: from / Math.max(1, whole?.paragraphs[block]?.length ?? 1) });
     if (page === before) return setGlance(null);
     setGlance({ page, before });
-    showMessage(`You’re on page ${page}`, { title: `Back to ${before}`, onPress: () => goBack(before) });
+    showMessage(`You’re on page ${page}`, { title: `Back to page ${before}`, onPress: () => goBack(before) });
   };
   useEffect(() => {
     if (!glance) return;
@@ -638,6 +638,7 @@ function PagesScreen({
               onPicture={() => setAsText(false)}
               area={marking.page}
               washes={washes}
+              seen={marking.open?.mark.block ?? lit?.block}
               aim={aim}
               onHold={marking.hold}
               onPress={event => marking.press(event, () => {})}

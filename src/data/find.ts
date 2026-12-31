@@ -111,7 +111,8 @@ export function wordsToFind(source: readonly Block[] | readonly string[]): strin
 
 /** Letters shown before what was found. They fit in the first line and a half, so it's always in sight. */
 const BEFORE = 30;
-const AFTER = 110;
+/** Enough for two lines on a tablet. */
+const AFTER = 170;
 
 /** What was found with a little of the text on either side, cut between words. */
 export function around(
@@ -124,13 +125,15 @@ export function around(
     const cut = before.slice(-BEFORE);
     before = `…${cut.slice(cut.indexOf(' ') + 1)}`;
   }
-  return [before, flat(text.slice(from, to)), flat(text.slice(to, to + AFTER)).trimEnd()];
+  let after = flat(text.slice(to, to + AFTER)).trimEnd();
+  if (to + AFTER < text.length) after = `${after.replace(/\s\S*$/, '')}…`;
+  return [before, flat(text.slice(from, to)), after];
 }
 
 export type FindRow =
   | { type: 'chapter'; key: string; title: string; count: number }
-  /** `place` says where it is, in a book without chapters. */
-  | { type: 'find'; key: string; find: Find; place?: string }
+  /** `place` says where it is, in a book without chapters. The one before may be at the `same`. */
+  | { type: 'find'; key: string; find: Find; place?: string; same?: boolean }
   | { type: 'more'; key: string; chapter: number; left: number };
 
 /** Shown of each chapter until someone asks for the rest. */
@@ -173,4 +176,8 @@ export function rowsOf(
 
 /** What was found in a book without chapters: one after another, each with its place. */
 export const rowsWithPlaces = (finds: readonly Find[], placeOf: (block: number) => string): FindRow[] =>
-  finds.map(find => ({ type: 'find', key: `${find.block}/${find.from}`, find, place: placeOf(find.block) }));
+  finds.map((find, i) => {
+    const place = placeOf(find.block);
+    const same = i > 0 && placeOf(finds[i - 1].block) === place;
+    return { type: 'find', key: `${find.block}/${find.from}`, find, place, same };
+  });

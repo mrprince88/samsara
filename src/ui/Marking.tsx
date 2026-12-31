@@ -214,6 +214,7 @@ export function MarkBar({
           left: (width - wide) / 2,
           width: wide,
           backgroundColor: colors.raised,
+          boxShadow: `0px 8px 28px #000000${colors.dark ? '80' : '30'}`,
           opacity: shown,
           transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [over ? 8 : -8, 0] }) }],
         },
@@ -398,7 +399,7 @@ export function NotePage({ mark, onClose }: { mark: Mark; onClose: () => void })
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  bar: { position: 'absolute', borderRadius: 30, boxShadow: '0px 10px 34px #00000080' },
+  bar: { position: 'absolute', borderRadius: 30 },
   tools: { flexDirection: 'row', alignItems: 'center', minHeight: HIGH, paddingHorizontal: space.s },
   tool: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },
   pen: { width: 32, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
