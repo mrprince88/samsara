@@ -1,6 +1,7 @@
 import React, { memo, useRef } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { isAudioType } from '../data/mappers';
+import { partOf } from '../data/issues';
 import { isOwnComic, showOf } from '../data/ours';
 import type { Item } from '../data/types';
 import { radius, space, useLayout } from '../theme';
@@ -19,16 +20,14 @@ export function bookLabel(item: Item): string {
   const show = showOf(item.itemId);
   const isComic = item.issues !== undefined || isOwnComic(item.itemId);
   const kind = show ? SHOW[show.collection] : isComic ? 'Comic' : mediaName(item.mediaType);
-  return [item.title, item.issues === undefined ? '' : countOf(item.issues), item.creator, kind]
-    .filter(Boolean)
-    .join(', ');
+  return [item.title, item.issues === undefined ? '' : countOf(item), item.creator, kind].filter(Boolean).join(', ');
 }
 
 /** Under a comic's name. Of some it's only known that there's more than one. */
-const countOf = (issues: number) => (issues > 0 ? `${issues} issues` : 'Several issues');
+const countOf = (item: Item) => (item.issues ? `${item.issues} ${partOf(item)}s` : 'Several issues');
 
 /** What stands under a title: who made it, or how many issues of it there are. */
-const lineOf = ({ issues, creator }: Item) => (issues === undefined ? creator : countOf(issues));
+const lineOf = (item: Item) => (item.issues === undefined ? item.creator : countOf(item));
 
 const BOOK = { width: 136, height: 198 };
 const AUDIO = 164;

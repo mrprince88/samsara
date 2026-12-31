@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } f
 import { useShallow } from 'zustand/react/shallow';
 import { getFile, getPlayable, useDetail, useIsLoved, useIssueToRead, useProgress } from '../data/library';
 import { isAudioType } from '../data/mappers';
+import { partOf } from '../data/issues';
 import { showOf } from '../data/ours';
 import { formatSize } from '../data/text';
 import type { Item, ItemDetail } from '../data/types';
@@ -66,7 +67,8 @@ function Start({ item, detail }: { item: Item; detail: ItemDetail | null }) {
   let title: string;
   if (elsewhere) title = 'Open on archive.org';
   else if (audio) title = playing ? 'Pause' : opened || canResume(item.itemId) ? 'Resume' : 'Play';
-  else if (next) title = next.begun ? 'Read on' : next.issue.number ? `Read issue ${next.issue.number}` : 'Read';
+  else if (next)
+    title = next.begun ? 'Read on' : next.issue.number ? `Read ${partOf(detail ?? item)} ${next.issue.number}` : 'Read';
   else title = detail?.lent ? 'Borrow' : begun ? 'Read on' : 'Read';
 
   const start = () => {

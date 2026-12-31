@@ -16,6 +16,8 @@ export interface Item {
   pages?: number | null;
   /** How many issues of a comic are in it. 0 if there are several and nobody has counted them. */
   issues?: number;
+  /** What each of them is, if they aren't issues. */
+  part?: 'volume' | 'chapter';
 }
 
 /** One issue of a comic that's at the archive together with the others. */
@@ -68,6 +70,7 @@ export interface ItemDetail {
   /** What's in it, if it's a series of comics, and how many that is. */
   inside?: Issue[];
   issues?: number;
+  part?: Item['part'];
   /** It's about this one of them only. */
   issue?: string;
   /** Where the archive keeps it, and the server that has it as well. */

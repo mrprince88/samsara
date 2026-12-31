@@ -1,6 +1,6 @@
 import React, { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { coverOfIssue, titleOfIssue } from '../data/issues';
+import { coverOfIssue, partOf, titleOfIssue } from '../data/issues';
 import type { Issue, ItemDetail } from '../data/types';
 import { radius, space, useLayout } from '../theme';
 import { Skeleton, Txt } from './base';
@@ -22,6 +22,8 @@ const elsewhere = new Set<string>();
 /** Issues in rows, so that a page can have them in the same list as everything else. */
 export const inRows = (issues: readonly Issue[]): Issue[][] =>
   Array.from({ length: Math.ceil(issues.length / ACROSS) }, (_, i) => issues.slice(i * ACROSS, (i + 1) * ACROSS));
+
+const NAME = { issue: 'Issue', volume: 'Volume', chapter: 'Chapter' };
 
 const roomFor = (width: number) => Math.floor((width - space.l * 2 - GAP * (ACROSS - 1)) / ACROSS);
 
@@ -90,12 +92,11 @@ function IssueCard({
   const { number, title, fileId } = issue;
   const height = Math.round(width * SHAPE);
   const page = bannered.has(fileId) ? 1 : 0;
+  const name = number ? `${NAME[partOf(detail)]} ${number}` : '';
   const state = part === 1 ? 'read' : part > 0 ? `${Math.max(1, Math.round(part * 100))}% read` : '';
   return (
     <Press
-      accessibilityLabel={[number ? `Issue ${number}` : `${place + 1} of ${detail.issues}`, title, state]
-        .filter(Boolean)
-        .join(', ')}
+      accessibilityLabel={[name || `${place + 1} of ${detail.issues}`, title, state].filter(Boolean).join(', ')}
       accessibilityRole="button"
       onPress={() => onOpen(issue)}
       style={{ width }}
@@ -109,6 +110,7 @@ function IssueCard({
           mediaType="texts"
           title={titleOfIssue(detail.title, issue)}
           round={radius.s}
+          plainToo={detail.part !== undefined}
           onShape={ratio => {
             if (page > 0 || ratio > WIDE) return;
             bannered.add(fileId);
@@ -139,7 +141,7 @@ function IssueCard({
             {`${number} `}
           </Txt>
         ) : null}
-        {title || `Issue ${number}`}
+        {title || name}
       </Txt>
     </Press>
   );

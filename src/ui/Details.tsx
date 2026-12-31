@@ -1,12 +1,16 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { isAudioType } from '../data/mappers';
+import { partOf } from '../data/issues';
 import { formatLength, languageName } from '../data/text';
 import type { ItemDetail } from '../data/types';
 import { radius, space, useColors } from '../theme';
 import { Txt } from './base';
 
 const many = (n: number, one: string, more: string) => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
+
+/** What the parts of a series of comics are called. */
+export const PARTS = { issue: 'Issues', volume: 'Volumes', chapter: 'Chapters' };
 
 /** What stands beside the cover: a value and what it is. */
 export function factsBeside(detail: ItemDetail): [value: string, name: string][] {
@@ -17,7 +21,7 @@ export function factsBeside(detail: ItemDetail): [value: string, name: string][]
         [parts > 1 && String(parts), 'Parts'],
       ]
     : issues
-    ? [[issues.toLocaleString('en'), 'Issues']]
+    ? [[issues.toLocaleString('en'), PARTS[partOf(detail)]]]
     : [
         [year, 'This edition'],
         [pages > 0 && pages.toLocaleString('en'), pages === 1 ? 'Page' : 'Pages'],
@@ -35,7 +39,7 @@ export function Details({ detail }: { detail: ItemDetail }) {
     ['Published', [publisher, year].filter(Boolean).join(', ')],
     ['Length', audio ? seconds >= 60 && formatLength(seconds) : pages > 0 && many(pages, 'page', 'pages')],
     ['Parts', audio && parts > 1 && String(parts)],
-    ['Issues', !!issues && String(issues)],
+    [PARTS[partOf(detail)], !!issues && String(issues)],
     ['Language', languageName(detail.language ?? '')],
     ['Rating', !!rating && `${Math.round(rating)} out of 5`],
   ].filter((row): row is [string, string] => !!row[1]);

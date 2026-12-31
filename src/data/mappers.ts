@@ -1,8 +1,8 @@
 import { sortKey, toIssues } from './issues';
-import { dressed, isOwnComic } from './ours';
+import { dressed, isOwnComic, setsOf } from './ours';
 import { htmlToText } from './text';
 import { authorInTitle, tidyDescription, tidyNames, tidyPublisher, tidySubjects, tidyTitle, yearOf } from './tidy';
-import type { BookFile, ItemDetail, ItemRecord, Side } from './types';
+import type { BookFile, Item, ItemDetail, ItemRecord, Side } from './types';
 
 /**
  * In order of preference, for a phone that plays over a mobile connection. MP3 comes first: every phone plays it, and
@@ -338,11 +338,19 @@ function bookToOpen(entries: readonly Entry[], sets: readonly string[]): BookFil
 }
 
 const COMIC = /(?<![a-z])comics?(?![a-z])|कॉमिक/i;
+const MANGA = /(?<![a-z])(?:mangas?|manhwa)(?![a-z])/i;
 
-/** Where it's filed, or what it says of itself. */
-const isComic = (metadata: Record<string, unknown>) =>
-  asList(metadata.collection).some(name => /^comics(?:_|$)/.test(name)) ||
-  [...asList(metadata.title), ...asList(metadata.subject)].some(words => COMIC.test(words));
+/** Where it's filed, or what it says of itself. The archive files the novels that manga is made of next to the manga. */
+const saysOf = (metadata: Record<string, unknown>, collection: RegExp, word: RegExp) =>
+  asList(metadata.collection).some(name => collection.test(name)) ||
+  [...asList(metadata.title), ...asList(metadata.subject)].some(words => word.test(words));
+const isManga = (metadata: Record<string, unknown>) =>
+  !asList(metadata.collection).includes('manga_novels') && saysOf(metadata, /^manga(?:_|$)/, MANGA);
+const CHAPTER = /(?<![a-z])ch(?:ap(?:ter)?)?[ ._-]*\d/i;
+/** Manga comes in volumes, unless most of its files say otherwise. */
+const partIn = (sets: readonly string[]) =>
+  sets.filter(set => CHAPTER.test(set)).length > sets.length / 2 ? 'chapter' : 'volume';
+const isComic = (metadata: Record<string, unknown>) => saysOf(metadata, /^comics(?:_|$)/, COMIC) || isManga(metadata);
 
 export function mapDetail(
   response: MetadataResponse,
@@ -366,6 +374,7 @@ export function mapDetail(
       creator: written.creators.slice(0, MOST_CREATORS).join(', ') || null,
       mediaType,
       coverArt: cover ? `https://archive.org/download/${itemId}/${encodePath(cover)}` : coverUrl(itemId),
+      part: undefined as Item['part'],
     }),
     lent: one('access-restricted-item') === 'true',
     home: server && dir ? { server, dir, twin: working.find(other => other !== server) } : null,
@@ -375,7 +384,7 @@ export function mapDetail(
   const entries = mapFiles(book, raw);
   const files = entries.map(entry => entry.file);
   const parts = playableFiles(files);
-  const sets = scannedBooks(names);
+  const sets = setsOf(itemId, scannedBooks(names));
   const comic = mediaType === 'texts' && (isOwnComic(itemId) || isComic(metadata));
   const inside = comic && sets.length > 1 && !book.lent ? toIssues(itemId, sets, names) : undefined;
   const main = audio ? parts[0] : inside ? undefined : bookToOpen(entries, sets);
@@ -394,6 +403,7 @@ export function mapDetail(
     comic,
     inside,
     issues: inside?.length,
+    part: inside && (book.part ?? (isManga(metadata) ? partIn(sets) : undefined)),
     // A date that comes with a publisher is when it was published.
     year: audio ? null : yearOf(one('date') ?? one('year'), publisher !== undefined),
     publisher: tidyPublisher(publisher),

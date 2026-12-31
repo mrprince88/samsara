@@ -53,18 +53,23 @@ export interface OwnComic extends Record<string, unknown> {
   language: 'hin' | 'eng';
   /** Of a book, or about a person. Whoever types that name mostly means the book. */
   book?: true;
+  /** It's a manga, and what each part of it is. */
+  manga?: Item['part'];
+  /** What the names of its parts begin with, if there's more in the upload: the same from another scanner, or fan comics. */
+  only?: string;
   /** How many are in it, if it's a series. */
   issues?: number;
-  /** The issue and page that show best what it is. "bare" if the archive has no list of its pages. */
+  /** The issue and page that show best what it is. "bare" if the archive doesn't find that page by its number. */
   cover?: [set: string, page: number, bare?: 'bare'];
 }
 
 function coverOfComic({ identifier, cover }: OwnComic): string {
   if (!cover) return `https://archive.org/services/img/${identifier}`;
   const [set, page, bare] = cover;
-  const at = `https://archive.org/download/${identifier}/${encodeURIComponent(set)}`;
+  const at = `https://archive.org/download/${identifier}/${set.split('/').map(encodeURIComponent).join('/')}`;
   if (!bare) return `${at}/page/n${page}_w400.jpg`;
-  const name = encodeURIComponent(`${set}_jp2/${set}_${String(page).padStart(4, '0')}.jp2`);
+  const own = set.slice(set.lastIndexOf('/') + 1);
+  const name = encodeURIComponent(`${own}_jp2/${own}_${String(page).padStart(4, '0')}.jp2`);
   return `${at}_jp2.zip/${name}&ext=jpg`;
 }
 
@@ -122,6 +127,7 @@ function all(): Ours {
       mediaType: 'texts',
       coverArt: coverOfComic(comic),
       issues: comic.issues,
+      part: comic.manga,
     });
   ours = { radio, hindi, hindiBooks, comics, shows, items };
   return ours;
@@ -137,8 +143,14 @@ export const comics = (): readonly OwnComic[] => all().comics;
 
 /** The comics that were chosen for the app, in one language or in both. */
 export const ownComics = (language?: OwnComic['language']): Item[] =>
+  itemsOf(comic => !language || comic.language === language);
+
+/** The manga among them. They're all in English. */
+export const ownManga = (): Item[] => itemsOf(comic => comic.manga !== undefined);
+
+const itemsOf = (which: (comic: OwnComic) => boolean): Item[] =>
   all()
-    .comics.filter(comic => !language || comic.language === language)
+    .comics.filter(which)
     .map(comic => all().items.get(comic.identifier)!);
 
 export const isComicOfBook = (itemId: string) => all().comics.some(comic => comic.identifier === itemId && comic.book);
@@ -146,7 +158,15 @@ export const isComicOfBook = (itemId: string) => all().comics.some(comic => comi
 /** How many issues are in one of the app's own comics, if it's a series. */
 export const issuesOf = (itemId: string) => all().items.get(itemId)?.issues;
 
-export const isOwnComic = (itemId: string) => all().comics.some(comic => comic.identifier === itemId);
+const ownComic = (itemId: string) => all().comics.find(comic => comic.identifier === itemId);
+
+export const isOwnComic = (itemId: string) => ownComic(itemId) !== undefined;
+
+/** Of all the sets of pages in an upload, those that make up the series. */
+export function setsOf(itemId: string, sets: readonly string[]): readonly string[] {
+  const only = ownComic(itemId)?.only;
+  return only ? sets.filter(set => set.startsWith(only)) : sets;
+}
 
 export const showOf = (itemId: string): Show | undefined => all().shows.get(itemId);
 
@@ -154,8 +174,8 @@ export const showOf = (itemId: string): Show | undefined => all().shows.get(item
 export function dressed<T extends Item>(item: T): T {
   const own = all().items.get(item.itemId);
   if (!own) return item;
-  const { title, creator, coverArt, issues } = own;
-  return { ...item, title, creator, coverArt, ...(issues ? { issues } : {}) };
+  const { title, creator, coverArt, issues, part } = own;
+  return { ...item, title, creator, coverArt, ...(issues ? { issues, part } : {}) };
 }
 
 /**

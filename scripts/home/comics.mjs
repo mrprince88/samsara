@@ -1,6 +1,7 @@
 /**
  * Writes src/data/comics.json: the comics of comics.json, chosen by hand, with what the archive's catalogue says of each and
- * how many issues are in it. Many are a whole series in one upload.
+ * how many issues are in it. Many are a whole series in one upload. Where that holds more than the series, `only` is what
+ * the names of its parts begin with. A manga says whether its parts are volumes or chapters.
  *
  *   node scripts/home/comics.mjs
  */
@@ -21,6 +22,18 @@ async function metadata(id) {
   }
 }
 
+/** Whether the archive finds a page by its number. It can't without a list of the pages, nor with some signs in a name. */
+async function isFound(id, [set, page]) {
+  const path = set.split('/').map(encodeURIComponent).join('/');
+  for (let attempt = 1; ; attempt++) {
+    const url = `https://archive.org/download/${id}/${path}/page/n${page}_w400.jpg`;
+    const { ok, status } = await fetch(url, { signal: AbortSignal.timeout(45_000) }).catch(() => ({ status: 0 }));
+    if (ok || status === 404) return ok;
+    if (attempt === 4) throw new Error(`${id}: the archive answered ${status} for its cover`);
+    await pause(attempt * 2000);
+  }
+}
+
 /** The pages of each issue are filed by themselves. */
 const issuesIn = files =>
   new Set(
@@ -35,19 +48,20 @@ const waiting = comics.map((comic, place) => ({ comic, place }));
 
 async function lookUp() {
   for (let next = waiting.shift(); next; next = waiting.shift()) {
-    const { id, title, also, creator, language, cover, book } = next.comic;
+    const { id, title, also, creator, language, cover, book, manga, only = '' } = next.comic;
     const { files, metadata: about } = await metadata(id);
     if (!about) {
       console.warn(`   not at the archive any more: ${id}`);
       continue;
     }
-    const issues = issuesIn(files);
-    if (issues.size === 0) {
+    const sets = issuesIn(files);
+    const issues = [...sets].filter(name => name.startsWith(only));
+    if (issues.length === 0) {
       console.warn(`   nothing to read in it: ${id}`);
       continue;
     }
-    if (cover && !issues.has(cover[0])) throw new Error(`${id} has no issue called ${cover[0]}`);
-    const listed = cover && files.some(({ name }) => name === `${cover[0]}_scandata.xml`);
+    if (cover && !sets.has(cover[0])) throw new Error(`${id} has no issue called ${cover[0]}`);
+    const byNumber = cover && (await isFound(id, cover));
     found[next.place] = {
       identifier: id,
       mediatype: 'texts',
@@ -56,9 +70,10 @@ async function lookUp() {
       also,
       book,
       creator,
-      issues: issues.size > 1 ? issues.size : undefined,
-      // The archive finds a page by its number only where it has a list of them.
-      cover: cover && [...cover, ...(listed ? [] : ['bare'])],
+      manga,
+      only: only || undefined,
+      issues: issues.length > 1 ? issues.length : undefined,
+      cover: cover && [...cover, ...(byNumber ? [] : ['bare'])],
     };
   }
 }

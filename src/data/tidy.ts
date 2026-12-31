@@ -162,6 +162,8 @@ export function tidyTitle(raw: string, by: readonly string[] = [], language?: st
   let title = decodeEntities(raw).replace(/\s+/g, ' ').trim();
   const start = title;
   title = title
+    // What it is stands before what it's called: "MANGA: Berserk".
+    .replace(/^(?:\[manga\]|\(manga\)|manga:)\s*/i, '')
     .replace(FORMAT, ' ')
     .replace(AROUND, '')
     // At the front it may be the name itself.

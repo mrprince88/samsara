@@ -1,4 +1,4 @@
-import type { Issue, ItemDetail } from './types';
+import type { Issue, Item, ItemDetail } from './types';
 
 /**
  * Comics whose issues are all in one upload. The archive files the pages of each issue by themselves, under the name of the
@@ -6,7 +6,8 @@ import type { Issue, ItemDetail } from './types';
  */
 
 /** Notes on the scan: "(Digital)", "[Rescan]" and the year. "(10)" and "(Part 2)" say which issue it is. */
-const NOTES = /[([{](?!\s*(?:\d{1,3}|\d{4}\s*-\s*\d{4}|(?:part|vol|book|भाग)\b[^)\]}]*)\s*[)\]}])[^()[\]{}]*[)\]}]/gi;
+const NOTES =
+  /[([{](?!\s*(?:\d{1,3}|\d{4}\s*-\s*\d{4}|(?:part|vol|book|भाग)\b[^)\]}]*|v\d+)\s*[)\]}])[^()[\]{}]*[)\]}]/gi;
 /** What scanners and the sites they share on add to a name. */
 const SCANNERS = /\b(?:c2c|ctc|cb[rz]|libgen\.\w+)\b/gi;
 const LOOSE = /^[\s\-–—_.,:#)\]}]+|[\s\-–—_,:#([{]+$/g;
@@ -17,6 +18,24 @@ function tidy(name: string): string {
   const spaced = own.includes(' ') ? own : own.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2');
   const text = spaced.replace(NOTES, ' ').replace(SCANNERS, ' ').replace(/\s+/g, ' ').trim();
   return text || own;
+}
+
+/** "c001-008 (v01)" and "v01 c001-008". */
+const CHAPTERS_FIRST = /[\s-]*\bc\d[\d.x+-]*\s*\(v(\d+)\).*$/i;
+const VOLUME_FIRST = /\b(?:v|vol\.?|volume)\s?(\d+)\s+c(?:h\.?|hapter)?\s?\d.*$/i;
+const VOLUME = /\b(?:v|vol\.?|volume)\s?\d+\s+(?=c(?:h\.?|hapter)?\s?\d)/i;
+
+/** Of manga a name may say both the volume and its chapters. Only what tells one from the other is of use. */
+function volumesOrChapters(names: readonly string[]): readonly string[] {
+  const volumes = names.map(name => name.replace(CHAPTERS_FIRST, ' v$1').replace(VOLUME_FIRST, 'v$1'));
+  if (volumes.every((volume, i) => volume === names[i])) return names;
+  return new Set(volumes).size === names.length ? volumes : names.map(name => name.replace(VOLUME, ''));
+}
+
+/** Whether a name only says which chapters are in it: "1-7", but not "26-11". */
+function isRange(name: string): boolean {
+  const [, first, last] = /^(\d+)\s?[-–]\s?(\d+)$/.exec(name) ?? [];
+  return Number(first) < Number(last);
 }
 
 /** What most of them have, if there's such a thing. */
@@ -55,7 +74,7 @@ const YEAR = /^(?:19|20)\d\d$/;
 
 /** Which one it is and what it's called: "2" and "Nagraj Ki Kabra". Either may be missing, but not both. */
 export function nameIssues(names: readonly string[]): Pick<Issue, 'number' | 'title'>[] {
-  const tidied = names.map(tidy);
+  const tidied = volumesOrChapters(names).map(tidy);
   const read = withoutSeries(tidied).map((name, i) => {
     const [, number, rest] = NUMBERED.exec(name) ?? [];
     if (!number) return { number: null, title: tidied[i].replace(LOOSE, '') };
@@ -72,7 +91,7 @@ export function nameIssues(names: readonly string[]): Pick<Issue, 'number' | 'ti
   );
   return read.map(({ number, title: whole }, i) => {
     const title = again.includes(before[i]) ? whole.slice(before[i]!.length).replace(LOOSE, '') : whole;
-    const same = number !== null && (bare[i] === number || title.toLowerCase() === series);
+    const same = number !== null && (bare[i] === number || title.toLowerCase() === series || isRange(title));
     return { number, title: same ? '' : title || (number === null ? names[i] : '') };
   });
 }
@@ -94,6 +113,9 @@ export function toIssues(itemId: string, sets: readonly string[], files: readonl
     ...(there.has(`${set}_scandata.xml`) ? {} : { bare: true }),
   }));
 }
+
+/** What one part of a series is called. */
+export const partOf = ({ part }: Pick<Item, 'part'>) => part ?? 'issue';
 
 /** What an issue goes by where nothing else says which series it's of. */
 export const titleOfIssue = (series: string, { number, title }: Issue) => title || `${series} ${number}`;

@@ -19,6 +19,7 @@ export function Cover({
   instant,
   onShape,
   onFail,
+  plainToo,
 }: {
   uri: string | null;
   width: number;
@@ -36,6 +37,8 @@ export function Cover({
   onShape?: (ratio: number) => void;
   /** Called when the picture won't load. True if there's another to try. */
   onFail?: () => boolean;
+  /** Shows the picture even if it looks as if there's nothing on it. A page of manga is mostly white. */
+  plainToo?: boolean;
   /** For a picture that's already on the screen somewhere else. */
   instant?: boolean;
 }) {
@@ -43,7 +46,7 @@ export function Cover({
   const look = useLook(uri);
   // Remembering which address failed, not just that one did, keeps recycled rows honest.
   const [failed, setFailed] = useState<string | null>(null);
-  const drawn = !uri || failed === uri || look === 'plain';
+  const drawn = !uri || failed === uri || (look === 'plain' && !plainToo);
   return (
     <View
       ref={box}

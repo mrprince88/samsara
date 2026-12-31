@@ -4,7 +4,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Animated, ScrollView, Share, StyleSheet, View, type ViewInstance } from 'react-native';
 import { features } from '../config';
 import { describeError } from '../data/http';
-import { detailOfIssue } from '../data/issues';
+import { detailOfIssue, partOf } from '../data/issues';
 import {
   getFile,
   getOnlineCopy,
@@ -39,7 +39,7 @@ import { Chip, FullMessage, Icon, IconButton, Loading, Notice, Skeleton, TextBut
 import { Bars } from '../ui/Bars';
 import { BookCard, bookLabel } from '../ui/book';
 import { Cover } from '../ui/Cover';
-import { Details, factsBeside } from '../ui/Details';
+import { Details, factsBeside, PARTS } from '../ui/Details';
 import { useDockSpace } from '../ui/dock';
 import { openBook, PAGE_BAR } from '../ui/flight';
 import { Hero } from '../ui/Hero';
@@ -207,7 +207,7 @@ function Body({
   const opening = series ? (
     <View>
       <Txt accessibilityRole="header" kind="title" style={styles.issues}>
-        Issues
+        {PARTS[partOf(detail ?? book)]}
       </Txt>
       {rows.length > 0 ? null : <IssuesWaiting width={room} />}
     </View>

@@ -1,12 +1,13 @@
 import { createElement } from 'react';
 import { Image } from 'react-native';
 import { act, create } from 'react-test-renderer';
-import { coverOfIssue, detailOfIssue, keyOf, nameIssues, titleOfIssue, toIssues } from '../src/data/issues';
+import { coverOfIssue, detailOfIssue, keyOf, nameIssues, partOf, titleOfIssue, toIssues } from '../src/data/issues';
 import {
   addBooks,
   byBook,
   findOnSubject,
   getDetail,
+  nameOf,
   issueToRead,
   keepIssue,
   keepPage,
@@ -16,7 +17,7 @@ import {
 } from '../src/data/library';
 import { isLeftOut } from '../src/data/comicsLeftOut';
 import { mapDetail } from '../src/data/mappers';
-import { booksNamed, comics, dressed, ownComics } from '../src/data/ours';
+import { booksNamed, comics, dressed, ownComics, ownManga } from '../src/data/ours';
 import { COMICS, isComics, subjectQuery } from '../src/data/query';
 import { loadScans } from '../src/data/scans';
 import type { ItemDetail } from '../src/data/types';
@@ -68,6 +69,35 @@ describe('what an issue is called', () => {
         ['33', 'D'],
       ],
     ]);
+  });
+
+  test('a volume by its number, whatever is said of its chapters', () => {
+    const volumes = ['1', '2', '3'].map(number => [number, '']);
+    expect(
+      named('Monster - c001-008 (v01) [MS]', 'Monster - c009-016 (v02) [MS]', 'Monster - c017-024 (v03) [MS]'),
+    ).toEqual(volumes);
+    expect(named('Beck v01 c01-03', 'Beck v02 c04-06', 'Beck v03 c07-09 + Extra')).toEqual(volumes);
+    expect(named('Pluto (v1) 1-7', 'Pluto (v2) 8-15', 'Pluto (v3) 16-23')).toEqual(volumes);
+    expect(named('Buddha (v01)', 'Buddha (v02)', 'Buddha (v03)')).toEqual(volumes);
+  });
+
+  test('a chapter by its own number, if there are several to a volume', () => {
+    expect(named('Kaguya - v01 c001', 'Kaguya - v01 c002', 'Kaguya - v02 c011')).toEqual([
+      ['1', ''],
+      ['2', ''],
+      ['11', ''],
+    ]);
+    expect(
+      named('BLAME!/Volume 1 Chapter 1 Net', 'BLAME!/Volume 1 Chapter 2 Land', 'BLAME!/Volume 2 Chapter 3 Toha'),
+    ).toEqual([
+      ['1', 'Net'],
+      ['2', 'Land'],
+      ['3', 'Toha'],
+    ]);
+  });
+
+  test('two numbers that are no chapters stay', () => {
+    expect(named('Nagraj 136 - Aatank', 'Nagraj 137 - 26-11', 'Nagraj 138 - Ice')[1]).toEqual(['137', '26-11']);
   });
 
   test('none is ever without both', () => {
@@ -151,6 +181,8 @@ test('it goes on with the issue that was opened last, and after its end with the
   const detail = getDetail('hero')!;
   const [one, two] = detail.inside!;
   expect(getDetail('hero', two.fileId)).toMatchObject({ title: 'Hero 2', scans: 'Hero 2' });
+  // Its file is called something else.
+  expect(nameOf({ fileId: two.fileId, itemId: 'hero', title: 'raw name', itemTitle: 'Hero' })).toBe('Hero 2');
   expect(getDetail('hero', 'hero/other.pdf')).toMatchObject({ title: 'Hero', issues: 2 });
 
   expect(issueToRead(detail)).toEqual({ issue: one, begun: false });
@@ -227,6 +259,52 @@ test('a comic is not the text of a recording, nor an edition of the book', () =>
   expect(otherForm('Macbeth', 'audio', 'William Shakespeare')).toBeNull();
 });
 
+describe('manga', () => {
+  test('has only the volumes that belong together, where an upload has them twice', () => {
+    const own = comics().find(({ title }) => title === 'Yotsuba&!')!;
+    const list = files(
+      `${own.only}/Yotsuba&! v01`,
+      `${own.only}/Yotsuba&! v02`,
+      'Yotsubato! - c008-014 (v02)',
+      'raw 11',
+    );
+    const { detail } = mapDetail(upload(own.identifier, list, { collection: ['manga'] }), null)!;
+    expect(detail.inside!.map(({ number }) => number)).toEqual(['1', '2']);
+    expect([detail.issues, partOf(detail)]).toEqual([2, 'volume']);
+  });
+
+  test('has volumes or chapters, and other comics have issues', () => {
+    const part = (title: string) => partOf(ownComics().find(comic => comic.title === title)!);
+    expect(['Berserk', 'Blame!', 'Nagraj'].map(part)).toEqual(['volume', 'chapter', 'issue']);
+    const chapters = upload('y', files('Y/chapter-1-en', 'Y/chapter-2-en', 'Y/extra'), {
+      title: 'Y',
+      collection: ['manga'],
+    });
+    expect(partOf(mapDetail(chapters, null)!.detail)).toBe('chapter');
+    // Another upload says by itself what it is. The novels that manga is made of are books.
+    const other = (collection: string) =>
+      mapDetail(upload('x', files('X v01', 'X v02'), { title: 'X', collection: [collection] }), null)!.detail;
+    expect(['manga', 'comics', 'manga_novels'].map(name => [other(name).issues, partOf(other(name))])).toEqual([
+      [2, 'volume'],
+      [2, 'issue'],
+      [undefined, 'issue'],
+    ]);
+  });
+
+  test('is all in English, and is found by its Japanese name as well', () => {
+    expect(ownManga().length).toBeGreaterThan(40);
+    const english = new Set(ownComics('eng').map(({ itemId }) => itemId));
+    expect(ownManga().filter(({ itemId }) => !english.has(itemId))).toEqual([]);
+    expect(booksNamed('shingeki no kyojin').map(({ title }) => title)).toEqual(['Attack on Titan']);
+  });
+
+  test('has its cover by a name the archive understands', () => {
+    const cover = (title: string) => ownManga().find(manga => manga.title === title)!.coverArt;
+    expect(cover('A Silent Voice')).toMatch(/\/A%20Silent%20Voice\/asilentvoicevol1\/page\/n0_w400\.jpg$/);
+    expect(cover('Yotsuba&!')).toMatch(/_jp2\.zip\/Yotsuba%26!%20v01[^/]*_jp2%2FYotsuba[^/]*_0000\.jp2&ext=jpg$/);
+  });
+});
+
 describe('the comics of the app', () => {
   test('are in both languages, each with a cover, and none twice', () => {
     expect(ownComics('hin').length).toBeGreaterThan(30);
@@ -254,7 +332,7 @@ describe('the comics of the app', () => {
 });
 
 describe('the other comics', () => {
-  test('are asked for by language, without explicit ones and manga', () => {
+  test('are asked for by language, without explicit ones and manga nobody has looked at', () => {
     for (const which of Object.values(COMICS)) {
       const query = subjectQuery(which, 'texts');
       expect(isComics(which)).toBe(true);
