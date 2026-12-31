@@ -16,6 +16,8 @@ const SHAPE = 1.42;
 const WIDE = 0.9;
 /** The issues that have one. */
 const bannered = new Set<string>();
+/** Those whose cover one server wouldn't give. The other has it too. */
+const elsewhere = new Set<string>();
 
 /** Issues in rows, so that a page can have them in the same list as everything else. */
 export const inRows = (issues: readonly Issue[]): Issue[][] =>
@@ -82,7 +84,7 @@ function IssueCard({
   onOpen: (issue: Issue) => void;
 }) {
   'use no memo';
-  // The compiler can't tell when `bannered` changes.
+  // The compiler can't tell when `bannered` and `elsewhere` change.
   const [, lookAgain] = useState(0);
   const { fontScale } = useLayout();
   const { number, title, fileId } = issue;
@@ -101,7 +103,7 @@ function IssueCard({
     >
       <View>
         <Cover
-          uri={coverOfIssue(detail, issue, page, place % 2 === 1)}
+          uri={coverOfIssue(detail, issue, page, (place % 2 === 1) !== elsewhere.has(fileId))}
           width={width}
           height={height}
           mediaType="texts"
@@ -111,6 +113,12 @@ function IssueCard({
             if (page > 0 || ratio > WIDE) return;
             bannered.add(fileId);
             lookAgain(n => n + 1);
+          }}
+          onFail={() => {
+            if (!detail.home?.twin || elsewhere.has(fileId)) return false;
+            elsewhere.add(fileId);
+            lookAgain(n => n + 1);
+            return true;
           }}
         />
         {part > 0 ? (

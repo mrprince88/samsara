@@ -18,6 +18,7 @@ export function Cover({
   box,
   instant,
   onShape,
+  onFail,
 }: {
   uri: string | null;
   width: number;
@@ -33,6 +34,8 @@ export function Cover({
   box?: RefObject<ViewInstance | null>;
   /** Told how high the picture is for its width, once it's here. */
   onShape?: (ratio: number) => void;
+  /** Called when the picture won't load. True if there's another to try. */
+  onFail?: () => boolean;
   /** For a picture that's already on the screen somewhere else. */
   instant?: boolean;
 }) {
@@ -66,7 +69,9 @@ export function Cover({
           <Image
             accessibilityIgnoresInvertColors
             fadeDuration={instant ? 0 : 200}
-            onError={() => setFailed(uri)}
+            onError={() => {
+              if (!onFail?.()) setFailed(uri);
+            }}
             onLoad={({ nativeEvent: { source } }) => {
               // A view that's used again may still hear of the picture it had before.
               if (source?.uri === uri && source.width > 0) onShape?.(source.height / source.width);
