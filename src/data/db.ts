@@ -33,6 +33,15 @@ const LAYOUTS = [
     'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
     'CREATE TABLE cover_look (picture TEXT PRIMARY KEY, look TEXT NOT NULL) WITHOUT ROWID',
   ],
+  [
+    // `plain` is what a search looks through.
+    `CREATE TABLE articles (id TEXT PRIMARY KEY, title TEXT NOT NULL, about TEXT NOT NULL, link TEXT NOT NULL,
+      subject TEXT, source TEXT NOT NULL, at INTEGER NOT NULL, picture TEXT, plain TEXT NOT NULL) WITHOUT ROWID`,
+    'CREATE INDEX articles_subject ON articles (subject, at)',
+    // What someone did with an article: when they saved it, and how much of it they've read, from 0 to 1.
+    'CREATE TABLE article_marks (id TEXT PRIMARY KEY, savedAt INTEGER, part REAL NOT NULL DEFAULT 0) WITHOUT ROWID',
+    'CREATE TABLE article_texts (id TEXT PRIMARY KEY, json TEXT NOT NULL, at INTEGER NOT NULL)',
+  ],
 ];
 
 function bringUpToDate(db: DB) {

@@ -18,6 +18,8 @@ export interface Item {
 
 /** Books to read and recordings to listen to are kept apart everywhere. */
 export type Side = 'read' | 'listen';
+/** What a search can look through. */
+export type SearchSide = Side | 'articles';
 
 export interface ItemRecord extends Item {
   language: string | null;

@@ -3,8 +3,11 @@ import { DomUtils, parseDocument, Parser } from 'htmlparser2';
 
 export type Block =
   | { type: 'heading' | 'text'; text: string }
-  /** `alt` is what the book says the picture shows: empty for decoration, missing if it doesn't say. */
-  | { type: 'image'; path: string; alt?: string }
+  /**
+   * `alt` is what the book says the picture shows: empty for decoration, missing if it doesn't say. `path` is where it is
+   * in the book, or its whole address for one on a website.
+   */
+  | { type: 'image'; path: string; alt?: string; caption?: string }
   | { type: 'rule' };
 
 export interface Contents {
@@ -124,7 +127,7 @@ class PageReader {
   private margin = '';
   private afterBreak = false;
 
-  constructor(private readonly path: string, private readonly blocks: Block[]) {}
+  constructor(private readonly path: string, private readonly blocks: Block[], private readonly online = false) {}
 
   /** The first of two equal ids is the one that counts. */
   read(source: string): Map<string, number> {
@@ -188,7 +191,8 @@ class PageReader {
         this.blocks.push({ type: 'rule' });
         break;
       case 'img':
-        this.addPicture(attribs.src, attribs.alt);
+        if (this.online) this.addOnlinePicture(attribs.src, attribs.alt, attribs['data-caption']);
+        else this.addPicture(attribs.src, attribs.alt);
         break;
       case 'image':
         this.addPicture(attribs['xlink:href'] ?? attribs.href, attribs.alt);
@@ -263,6 +267,19 @@ class PageReader {
     this.lines = [];
   }
 
+  /** A website's pictures stay where they are. */
+  private addOnlinePicture(src: string | undefined, alt: string | undefined, caption: string | undefined) {
+    if (!src || !/^https:\/\//i.test(src)) return;
+    this.endBlock();
+    const shows = describePicture(alt);
+    this.blocks.push({
+      type: 'image',
+      path: src,
+      ...(shows === undefined ? null : { alt: shows }),
+      ...(caption ? { caption } : null),
+    });
+  }
+
   private addPicture(src: string | undefined, alt: string | undefined) {
     // Only what came with the book can be shown.
     if (!src || /^\s*(?:[a-z][a-z\d+.-]+:|\/\/)/i.test(src)) return;
@@ -294,6 +311,13 @@ class PageReader {
 /** Lists of printed pages and of landmarks are for reading systems, and so is a navigation page that is hidden. */
 const isUnseenList = (name: string, attribs: Record<string, string>) =>
   name === 'nav' && ('hidden' in attribs || /\b(?:page-list|landmarks)\b/.test(attribs['epub:type'] ?? ''));
+
+/** The text of an article, with the pictures its website has for it. */
+export function readArticle(source: string): Block[] {
+  const blocks: Block[] = [];
+  new PageReader('', blocks, true).read(source);
+  return blocks;
+}
 
 /** A book that is one web page. */
 export function readWebPage(name: string, source: string): Block[] {
