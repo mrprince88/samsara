@@ -90,8 +90,8 @@ android {
         applicationId "org.samsara.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "1.1.0"
+        versionCode 8
+        versionName "1.1.1"
         externalNativeBuild {
             cmake {
                 // The compiler writes source paths into the libraries; keep the builder's own folders out of them.
