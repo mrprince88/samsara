@@ -2,6 +2,7 @@ package org.samsara.app
 
 import android.app.Application
 import androidx.core.content.res.ResourcesCompat
+import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.imagepipeline.backends.okhttp3.OkHttpImagePipelineConfigFactory
 import com.facebook.imagepipeline.core.DownsampleMode
 import com.facebook.imagepipeline.core.ImagePipelineConfig
@@ -28,10 +29,14 @@ class MainApplication : Application(), ReactApplication {
     )
   }
 
-  /** React Native's own settings, but for decoding large pictures at the size they're needed. */
+  /**
+   * React Native's own settings, but for decoding large pictures at the size they're needed, and with room on disk for the
+   * pictures in a week of articles besides the covers.
+   */
   private fun pictures(): ImagePipelineConfig =
     OkHttpImagePipelineConfigFactory.newBuilder(this, OkHttpClientProvider.createClient())
       .setDownsampleMode(DownsampleMode.ALWAYS)
+      .setMainDiskCacheConfig(DiskCacheConfig.newBuilder(this).setMaxCacheSize(MOST_ON_DISK).build())
       .setImageTranscoderFactory(SimpleImageTranscoderFactory(MOST_PIXELS_ACROSS))
       .apply { experiment().setBinaryXmlEnabled(true) }
       .build()
@@ -60,6 +65,7 @@ class MainApplication : Application(), ReactApplication {
 
   private companion object {
     const val MOST_PIXELS_ACROSS = 2048
+    const val MOST_ON_DISK = 120L * 1024 * 1024
     const val AT_ONCE = 12
   }
 }
