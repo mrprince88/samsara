@@ -132,8 +132,8 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   const aside = useScreenReader();
   const arrivals = useArrivals();
 
-  // The three places share a bar, and search stands beside it.
-  const whole = Math.min(width - space.gutter * 2, 440);
+  // The three places share a bar, and search stands beside it. Their edges are those of the player above.
+  const whole = Math.min(width - space.m * 2, 440);
   const here = state.routes[state.index];
   const searching = here.name === 'SearchTab';
   // On the search page itself, the bar gives most of its room to the field.
@@ -425,13 +425,15 @@ const SIDES: readonly { side: SearchSide; title: string; icon: IconName }[] = [
 ];
 
 const SIDE_BUTTON = 48;
+/** The mark is a circle, and wider than a button. It reaches a little over the next one, short of its icon. */
+const ROUND = TAB_BAR - (EDGE + StyleSheet.hairlineWidth) * 2;
 
 /** What the bar turns into for a search: what to look for draws together, and the round button opens into a field. */
 function SearchBar({ whole }: { whole: number }) {
   const colors = useColors();
   const side = useSearch(s => s.side);
   const index = SIDES.findIndex(one => one.side === side);
-  const compact = SIDE_BUTTON * SIDES.length + EDGE * 2;
+  const compact = SIDE_BUTTON * (SIDES.length - 1) + TAB_BAR;
   const field = whole - compact - DOCK_GAP;
   const open = useRef(new Animated.Value(isStill() ? 1 : 0)).current;
   const at = useRef(new Animated.Value(index)).current;
@@ -445,6 +447,7 @@ function SearchBar({ whole }: { whole: number }) {
         accessibilityRole="tablist"
         style={[
           styles.sides,
+          styles.compact,
           {
             width: compact,
             backgroundColor: colors.surface,
@@ -458,7 +461,7 @@ function SearchBar({ whole }: { whole: number }) {
           style={[
             styles.mark,
             {
-              width: SIDE_BUTTON,
+              width: ROUND,
               backgroundColor: colors.primary,
               transform: [{ translateX: Animated.multiply(at, SIDE_BUTTON) }],
             },
@@ -549,6 +552,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  // The first and the last icon are in the middle of the circle that marks them.
+  compact: { paddingHorizontal: EDGE + (ROUND - SIDE_BUTTON) / 2 },
   search: {
     width: TAB_BAR,
     height: TAB_BAR,

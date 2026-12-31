@@ -97,40 +97,67 @@ export function SearchField({
   );
 }
 
-/** What the empty field says: one idea after another, unless things have been asked to keep still. */
+/**
+ * What the empty field says: one idea after another, unless things have been asked to keep still. On a narrow phone only
+ * those that fit, as half an idea is none.
+ */
 function Ideas({ ideas }: { ideas: readonly string[] }) {
   const [at, setAt] = useState(0);
+  const [room, setRoom] = useState(0);
+  const [widths, setWidths] = useState<Record<string, number>>({});
   const focused = useIsFocused();
   const still = useStill();
   const reader = useScreenReader();
   const turn = useRef(new Animated.Value(1)).current;
+  const isMeasured = room > 0 && ideas.every(idea => widths[idea] > 0);
+  const [first, ...others] = ideas;
+  const fits = (idea: string) => widths[idea] <= room;
+  const shown = isMeasured ? [fits(first) ? first : 'Search', ...others.filter(fits)] : [];
+  const { length } = shown;
   useEffect(() => {
-    if (still || reader || !focused) return;
+    if (still || reader || !focused || length < 2) return;
     const timer = setInterval(() => {
       glideTo(turn, 2, 220, () => {
-        setAt(n => (n + 1) % ideas.length);
+        setAt(n => n + 1);
         turn.setValue(0);
         glideTo(turn, 1, 320);
       });
     }, 3400);
     return () => clearInterval(timer);
-  }, [focused, ideas, reader, still, turn]);
+  }, [focused, length, reader, still, turn]);
   return (
-    <Animated.View
+    <View
       importantForAccessibility="no-hide-descendants"
+      onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}
       pointerEvents="none"
-      style={[
-        styles.ideas,
-        {
+      style={styles.ideas}
+    >
+      <View style={styles.measured}>
+        {ideas.map(idea => (
+          <Txt
+            key={idea}
+            maxFontSizeMultiplier={1.6}
+            numberOfLines={1}
+            onLayout={({ nativeEvent }) => {
+              const width = Math.ceil(nativeEvent.layout.width);
+              setWidths(known => (known[idea] === width ? known : { ...known, [idea]: width }));
+            }}
+          >
+            {idea}
+          </Txt>
+        ))}
+      </View>
+      <Animated.View
+        style={{
           opacity: turn.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 0] }),
           transform: [{ translateY: turn.interpolate({ inputRange: [0, 1, 2], outputRange: [12, 0, -12] }) }],
-        },
-      ]}
-    >
-      <Txt maxFontSizeMultiplier={1.6} numberOfLines={1} tone="muted">
-        {ideas[at]}
-      </Txt>
-    </Animated.View>
+        }}
+      >
+        <Txt maxFontSizeMultiplier={1.6} numberOfLines={1} tone="muted">
+          {shown[at % length]}
+        </Txt>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -143,9 +170,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 18,
-    paddingRight: space.s,
-    gap: 10,
+    paddingRight: 6,
+    gap: space.s,
   },
   ideas: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
+  // Out of sight, and wide enough for all of them in one line.
+  measured: { position: 'absolute', width: 2000, flexDirection: 'row', opacity: 0 },
   input: { minHeight: 48, paddingVertical: 0, paddingHorizontal: 0, lineHeight: undefined },
 });
