@@ -6,6 +6,7 @@ import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.imagepipeline.backends.okhttp3.OkHttpImagePipelineConfigFactory
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.imagepipeline.core.DownsampleMode
+import com.facebook.imagepipeline.cache.MemoryCacheParams
 import com.facebook.imagepipeline.core.ImagePipelineConfig
 import com.facebook.imagepipeline.transcoder.SimpleImageTranscoderFactory
 import com.facebook.react.PackageList
@@ -37,6 +38,9 @@ class MainApplication : Application(), ReactApplication {
   private fun pictures(): ImagePipelineConfig =
     OkHttpImagePipelineConfigFactory.newBuilder(this, OkHttpClientProvider.createClient())
       .setDownsampleMode(DownsampleMode.ALWAYS)
+      .setBitmapMemoryCacheParamsSupplier {
+        MemoryCacheParams(MOST_IN_MEMORY, Int.MAX_VALUE, MOST_IN_MEMORY, Int.MAX_VALUE, Int.MAX_VALUE)
+      }
       .setMainDiskCacheConfig(DiskCacheConfig.newBuilder(this).setMaxCacheSize(MOST_ON_DISK).build())
       .setImageTranscoderFactory(SimpleImageTranscoderFactory(MOST_PIXELS_ACROSS))
       .apply { experiment().setBinaryXmlEnabled(true) }
@@ -72,6 +76,8 @@ class MainApplication : Application(), ReactApplication {
 
   private companion object {
     const val MOST_PIXELS_ACROSS = 2048
+    /** Some seventy covers of comics, or all of a page of articles. The rest is on disk, a moment away. */
+    const val MOST_IN_MEMORY = 32 * 1024 * 1024
     const val MOST_ON_DISK = 120L * 1024 * 1024
     const val AT_ONCE = 12
   }
