@@ -1,7 +1,7 @@
 import { StackActions, useNavigation, useRoute } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { getDetail, getFile, keptPage, keepPage } from '../data/library';
+import { getDetail, getFile, getOnlineCopy, keptPage, keepPage } from '../data/library';
 import {
   keepScans,
   LentBookError,
@@ -61,7 +61,7 @@ function Copy({ fileId, itemId }: { fileId: string; itemId?: string }) {
     return (
       <EpubReader
         fileId={fileId}
-        uri={file.url}
+        uri={getOnlineCopy(file).url}
         title={detail.title}
         author={detail.creator}
         cover={detail.coverArt}

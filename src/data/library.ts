@@ -2,7 +2,7 @@ import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 import { aboutWork, justAdded, metadata, openedMost, search, searchPage } from './archive';
 import { all, first, placeholders, useLive, write, writeBatch } from './db';
 import { detailOfShow, episodesOf } from './episodes';
-import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf } from './mappers';
+import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf, toReadOnline } from './mappers';
 import { dressed, showOf } from './ours';
 import { creatorQuery, searchQuery, subjectQuery } from './query';
 import { plainTitle } from './text';
@@ -268,6 +268,9 @@ export function getFiles(itemId: string): BookFile[] {
   const show = showOf(itemId);
   return show ? episodesOf(show) : all<BookFile>(`${FILE} WHERE itemId = ? ORDER BY place`, [itemId]);
 }
+
+/** The same book, from whichever of its files shows the first page soonest. */
+export const getOnlineCopy = (file: BookFile): BookFile => toReadOnline(file, getFiles(file.itemId));
 
 export const useDetail = (itemId: string): ItemDetail | null =>
   useLive(['details', 'works'], () => getDetail(itemId), [itemId]);

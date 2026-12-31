@@ -291,6 +291,21 @@ function firstWebPage(files: readonly BookFile[]): BookFile | undefined {
   return gutenberg && isWhole(gutenberg) ? gutenberg : inOrder(files.filter(isWhole))[0];
 }
 
+/** From here on an e-book takes longer to arrive than anyone wants to look at its cover. */
+const HEAVY = 1_000_000;
+
+/**
+ * What to read a book from while it isn't on the phone. With its drawings one of Project Gutenberg's e-books can be tens
+ * of megabytes, and the first page only shows once the last has come. The same book is there as a web page, paragraph
+ * for paragraph, and that sends its pictures one at a time.
+ */
+export function toReadOnline(file: BookFile, files: readonly BookFile[]): BookFile {
+  const number = /(?:^|\/)pg(\d+)[^/]*\.epub$/i.exec(file.name)?.[1];
+  if (!number || file.size < HEAVY) return file;
+  const page = firstWebPage(files.filter(({ extension }) => extension === 'htm' || extension === 'html'));
+  return page?.name.includes(`${number}-h/${number}-h.`) ? page : file;
+}
+
 /** What opens when someone presses Read. */
 function bookToOpen(entries: readonly Entry[], sets: readonly string[]): BookFile | undefined {
   const files = entries.map(entry => entry.file);

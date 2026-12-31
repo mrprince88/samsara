@@ -4,8 +4,17 @@ import { aboutWork } from '../src/data/archive';
 import { all, getValue, setValue, useLive, write, writeBatch } from '../src/data/db';
 import { buildSections, makeShuffle } from '../src/data/homepage';
 import * as library from '../src/data/library';
-import { extensionOf, isExplicit, mapDetail, mapSearchDoc, parseRuntime, playableFiles } from '../src/data/mappers';
+import {
+  extensionOf,
+  isExplicit,
+  mapDetail,
+  mapSearchDoc,
+  parseRuntime,
+  playableFiles,
+  toReadOnline,
+} from '../src/data/mappers';
 import { onlinePageOf, onlineReaderUrl } from '../src/data/onlineReader';
+import { loadBeginning, loadBook } from '../src/data/openBook';
 import {
   creatorQuery,
   looksForeign,
@@ -15,6 +24,7 @@ import {
   withoutOtherLanguages,
 } from '../src/data/query';
 import type { Item, ItemDetail } from '../src/data/types';
+import { Device } from '../src/native';
 
 type Doc = Record<string, unknown>;
 
@@ -360,6 +370,37 @@ describe('records', () => {
     const pages = [original('9-h/9-h.htm', 10), original('9-h/ch10.htm', 100), original('9-h/ch2.htm', 90)];
     expect(map([...pages, original('9-h/notes.htm', 5)]).detail.mainFile).toBe('b/9-h/ch2.htm');
     expect(map([original('9-h/9-h.htm', 30), ...pages.slice(1)]).detail.mainFile).toBe('b/9-h/9-h.htm');
+  });
+  test('an e-book full of drawings is read from its web page, and downloaded as it is', () => {
+    const online = (...files: Doc[]) => {
+      const { detail, files: all_ } = map(files);
+      const main = all_.find(file => file.fileId === detail.mainFile)!;
+      return [main.name, toReadOnline(main, all_).name];
+    };
+    const drawings = original('pg46349-images.epub', 33e6);
+    const page = original('46349-h/46349-h.htm', 4e5);
+    expect(online(drawings, original('pg46349.epub', 2e5), page)).toEqual(['pg46349-images.epub', page.name]);
+    // A light one, one without a page, another book's page, and a page that only lists the chapters.
+    const light = original('pg46349-images.epub', 5e5);
+    expect(online(light, page)).toEqual([light.name, light.name]);
+    expect(online(drawings)).toEqual([drawings.name, drawings.name]);
+    expect(online(drawings, original('6349-h/6349-h.htm', 4e5))[1]).toBe(drawings.name);
+    expect(online(drawings, original(page.name, 1e3), original('46349-h/ch1.htm', 4e5))[1]).toBe(drawings.name);
+    expect(online(original('manacled.epub', 10e6), page)[1]).toBe('manacled.epub');
+  });
+  test('the other copy of a book opens by its own address', async () => {
+    const readText = jest.fn(async () => '<h1>One</h1><p>Two</p><img src="images/a%20b.png"><p>Three</p>');
+    Object.assign(Device, { readText });
+    const url = 'https://s/d/46349-h/46349-h.htm';
+    const { dir, book } = await loadBook('b/pg46349-images.epub', url);
+    expect(dir).toBe('https://s/d/46349-h');
+    expect(book.blocks).toContainEqual({ type: 'image', path: 'images/a b.png' });
+    expect((await loadBeginning('b/pg46349-images.epub', url))?.book.blocks).toHaveLength(3);
+    expect(await loadBeginning('b/pg46349-images.epub', 'https://s/d/pg46349-images.epub')).toBeNull();
+    expect(readText.mock.calls).toEqual([
+      [url, 0],
+      [url, 96_000],
+    ]);
   });
   test('names with spaces around them are kept as they are', () => {
     expect(map([{ name: ' a b.pdf' }]).files[0]).toMatchObject({

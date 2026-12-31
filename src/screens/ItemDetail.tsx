@@ -6,6 +6,7 @@ import { features } from '../config';
 import { describeError } from '../data/http';
 import {
   getFile,
+  getOnlineCopy,
   keptPage,
   MissingItemError,
   refreshDetail,
@@ -62,7 +63,7 @@ function useFreshDetail(itemId: string) {
         const file = getFile(fresh.mainFile ?? '');
         const kind = features.onlineReader ? streamable(fresh, file) : null;
         if (kind === 'scans') readAhead(fresh, keptPage(fresh.mainFile ?? '')).catch(() => {});
-        if (kind === 'text') fetchBeginning(file);
+        if (kind === 'text' && file) fetchBeginning(getOnlineCopy(file));
         // Other books by the author are a bonus; their absence isn't worth a message.
         if (fresh.creator) return fetchMoreBy(fresh.creators[0], controller.signal).catch(() => {});
       })

@@ -95,7 +95,7 @@ React Native 0.89 with the new architecture, TypeScript, and Kotlin for the part
 
 ### Reading
 
-- **EPUB:** the file is unpacked as it arrives, parsed in `src/data/epub.ts`, and drawn as the app's own text. It's kept, so it opens at once the next time.
+- **EPUB:** the file is unpacked as it arrives, parsed in `src/data/epub.ts`, and drawn as the app's own text. It's kept, so it opens at once the next time. One of Project Gutenberg's that's over a megabyte is read from its web page instead, which is the same book paragraph for paragraph and sends its pictures one at a time. A download is still the EPUB.
 - **Which way an EPUB scrolls** is the reader's choice. Vertical is one long list. Horizontal turns pages: `src/ui/PageTurner.tsx` lays a chapter out where nobody sees it, `src/data/leaves.ts` divides it between lines, and only the page in front and its two neighbours are drawn. With a screen reader on it's always vertical.
 - **Scanned books:** the archive stores every page as a picture. `src/data/scans.ts` gets the list, and the Kotlin in `pdf/` fetches the pages around the one you're on: a small version first, as the archive takes many seconds over a large one, then the page at the size of the screen, and sharper parts of it when you zoom in. The archive keeps every book on two servers, and each is asked for half the pages. Up to 250 MB of pages are kept.
 - **Downloaded PDFs** use the same page view.
