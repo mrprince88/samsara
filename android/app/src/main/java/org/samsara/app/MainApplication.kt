@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.core.content.res.ResourcesCompat
 import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.imagepipeline.backends.okhttp3.OkHttpImagePipelineConfigFactory
+import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.imagepipeline.core.DownsampleMode
 import com.facebook.imagepipeline.core.ImagePipelineConfig
 import com.facebook.imagepipeline.transcoder.SimpleImageTranscoderFactory
@@ -61,6 +62,12 @@ class MainApplication : Application(), ReactApplication {
       addCustomFont("Bricolage", ResourcesCompat.getFont(this@MainApplication, R.font.bricolage))
     }
     loadReactNative(this)
+  }
+
+  /** Out of sight, pictures that aren't on the page are only in the way of whatever plays on. They're still on disk. */
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (level >= TRIM_MEMORY_BACKGROUND && Fresco.hasBeenInitialized()) Fresco.getImagePipeline().clearMemoryCaches()
   }
 
   private companion object {
