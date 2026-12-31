@@ -13,9 +13,9 @@ export const withoutOtherLanguages = (query: string) =>
 /** Letters from Greek to Arabic, from Bengali to Mongolian, and those of East Asia. */
 const OTHER_LETTERS = /[\u0370-\u08ff\u0980-\u1cff\u3040-\ud7ff\uf900-\ufaff\ufb1d-\ufdff\ufe70-\ufeff]/;
 
-/** Whether a book that doesn't say what language it's in shows by its title that it's in another. */
+/** Whether a book shows by its title that it's in another language. One that says it's in ours may quote a word of it. */
 export const looksForeign = ({ title, language }: { title: string; language: string | null }) =>
-  !language && OTHER_LETTERS.test(title);
+  OTHER_LETTERS.test(title) && !(language && /[a-z\u0900-\u097f]/i.test(title));
 
 const FIELD: Record<LookupField, string> = { title: 'title', author: 'creator', subject: 'subject' };
 
@@ -105,20 +105,33 @@ export const TELLING =
   'antarvasna OR antarvasnamp3 OR kamvasna OR kamukta OR chudai OR "sex story" OR "sex stories" OR "sex kahani" OR ' +
   '"erotic audio" OR "audio porn" OR "phone sex"';
 
-/** Books that are opened often but don't belong on the home pages: one is in Urdu, marked as English, and one falls apart. */
-const LEFT_OUT = ['Surah-al-waqiah', 'theprojectgutenb41450gut'];
+/** What's opened often but doesn't belong on the home pages. */
+const LEFT_OUT = [
+  // In Urdu, though marked as English.
+  ...['Surah-al-waqiah', 'quran-roman-urdu-hindi'],
+  // Nothing to read: one that falls apart, lists of words, bundles, a manual for the police, pictures of an accident.
+  ...['theprojectgutenb41450gut', 'mobymultiplelang03206gut', 'ddf_20220304', '340freeoccultbooks'],
+  ...['AtlantaPoliceDepartmentPolicyManualHTML', 'byford-dolphin'],
+  // Explicit, with children in them.
+  ...['mysecretlifevolu30360gut', 'forbiddenfruitlu28520gut', 'theromanceoflust30254gut'],
+];
 const others = `NOT identifier:(${LEFT_OUT.map(id => `"${id}"`).join(' OR ')})`;
 
 /**
- * Where the home pages get what people open most this week: the archive's books, whoever put them there, those of Project
+ * Where the home pages get what people open most: the archive's books, whoever put them there, those of Project
  * Gutenberg among them, and LibriVox's recordings. What only the archive's own page can open stays out, and so do papers
- * that aren't books. Going only by what's been opened often before, the archive answers in two seconds instead of forty.
+ * that aren't books. Nothing above 4 GB is a book either, but somebody's whole library. Going only by what's been opened
+ * often before, the archive answers in two seconds instead of forty.
  */
 export const POPULAR = {
   'archive-books':
     `mediatype:texts AND ${OURS} AND ${others} AND format:EPUB AND downloads:[50000 TO 999999999] AND NOT ` +
-    'collection:(inlibrary OR printdisabled OR no-preview OR usfederalcourts OR newspapers OR magazine_rack OR manuals) ' +
-    `AND NOT subject:(${TELLING})`,
+    'collection:(inlibrary OR printdisabled OR no-preview OR usfederalcourts OR newspapers OR magazine_rack OR manuals OR ' +
+    'uspto OR publicsafetycode OR strategyguides OR comics OR manga_library) AND item_size:[0 TO 4000000000] ' +
+    `AND NOT title:(collection OR collections) AND NOT subject:(${TELLING})`,
   'gutenberg-books': `mediatype:texts AND ${OURS} AND ${others} AND collection:gutenberg`,
   'librivox-recordings': `mediatype:audio AND ${OURS} AND collection:librivoxaudio`,
 };
+
+/** What LibriVox's readers have just finished. There are a few every day. */
+export const NEWEST = { 'librivox-new': POPULAR['librivox-recordings'] };

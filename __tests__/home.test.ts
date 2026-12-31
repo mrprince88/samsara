@@ -1,16 +1,20 @@
 import { Image } from 'react-native';
 import home from '../src/data/home.json';
-import { getValue } from '../src/data/db';
+import { getValue, setValue } from '../src/data/db';
 import { itemsById } from '../src/data/library';
 import { shelvesOf } from '../src/data/shelves';
 import type { HomeSection } from '../src/data/types';
 import { refreshLists } from '../src/state/home';
+import { dateOf, turnPages, useTurn } from '../src/state/turn';
+import { buildSections, makeShuffle } from '../src/data/homepage';
+import type { SectionPlan } from '../src/data/types';
 
 const DAY = 24 * 60 * 60 * 1000;
-const start = Date.now();
+/** Noon, so that an hour more or less is still the same day. */
+const start = new Date(2026, 5, 10, 12).getTime();
 const kept = () => getValue<{ id: string; ids: string[] }[][]>('homepage', []);
 const own = home.sections.map(section => section.id);
-const popular = ['archive-books', 'gutenberg-books', 'librivox-recordings', 'subjects'];
+const popular = ['archive-books', 'gutenberg-books', 'librivox-recordings', 'librivox-new', 'subjects'];
 const idsOf = (lists: { id: string }[][]) => lists.map(list => list.map(section => section.id));
 
 /** Answers for archive.org with this many books of each kind. */
@@ -42,15 +46,16 @@ test('the archive’s favourites are asked for once a day, and go first from the
   const fetch = answer(2);
   fetch.mockClear();
   await refreshLists(start);
-  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch).toHaveBeenCalledTimes(4);
   expect(idsOf(kept())).toEqual([popular, own]);
   expect(
     kept()[0]
       .map(section => section.ids)
-      .slice(0, 3),
+      .slice(0, 4),
   ).toEqual([
     ['texts0', 'texts1'],
     ['texts0', 'texts1'],
+    ['audio0', 'audio1'],
     ['audio0', 'audio1'],
   ]);
   expect(itemsById(['texts0', 'audio1']).size).toBe(2);
@@ -60,13 +65,84 @@ test('the archive’s favourites are asked for once a day, and go first from the
   expect(fetch).not.toHaveBeenCalled();
 });
 
+test('it is asked again the next morning, even if that is earlier in the day', async () => {
+  const fetch = answer(2);
+  fetch.mockClear();
+  await refreshLists(start + DAY - 3 * 60 * 60 * 1000);
+  expect(fetch).toHaveBeenCalledTimes(4);
+});
+
+test('another version of the app asks again on the same day', async () => {
+  const fetch = answer(2);
+  const again = getValue('homepageChecked', 0) + 1000;
+  fetch.mockClear();
+  await refreshLists(again);
+  expect(fetch).not.toHaveBeenCalled();
+  setValue('homepageVersion', 7);
+  await refreshLists(again);
+  expect(fetch).toHaveBeenCalledTimes(4);
+});
+
+test('a list that does not come stays as it was, and is asked for again', async () => {
+  const fetch = answer(3);
+  const all = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (url, init) => {
+    if (decodeURIComponent(String(url)).includes('collection:gutenberg')) throw new TypeError('Network request failed');
+    return all(url, init);
+  });
+  await refreshLists(start + 2 * DAY);
+  const [books, gutenberg] = kept()[0];
+  expect([books.ids.length, gutenberg.ids.length]).toEqual([3, 2]);
+  expect(getValue('homepageChecked', 0)).toBeLessThan(start + DAY);
+});
+
+test('every day has other books at the front, though the archive’s list is the same', () => {
+  const shelf = (id: string, more = {}): SectionPlan => {
+    const ids = Array.from({ length: 100 }, (_, i) => `${id}${i}`);
+    return { id, type: 'books', label: '', shuffle: false, ids, ...more };
+  };
+  const lists = [shelf('a'), shelf('g')];
+  const items = new Map(
+    lists.flatMap(({ ids }) =>
+      ids.map(
+        itemId => [itemId, { itemId, title: itemId, creator: null, mediaType: 'texts', coverArt: itemId }] as const,
+      ),
+    ),
+  );
+  const frontOn = (turn: number) =>
+    shelvesOf([buildSections(lists, items as never, makeShuffle(), turn)], 'read').front.map(item => item.itemId);
+  expect(frontOn(0).slice(0, 3)).toEqual(['a0', 'g0', 'a1']);
+  for (let turn = 0; turn < 19; turn++) {
+    const today = new Set(frontOn(turn));
+    expect(today.size).toBe(9);
+    expect(frontOn(turn + 1).filter(id => today.has(id))).toEqual([]);
+  }
+  const latest = buildSections([shelf('n', { newest: true })], items as never, makeShuffle(), 7);
+  expect(latest).toEqual(buildSections([shelf('n', { newest: true })], items as never, makeShuffle(), 0));
+});
+
+test('the pages turn once a day, when the next books are ready', () => {
+  const ready = (state: object) => setValue('turn', state);
+  ready({ turn: 3, date: dateOf(start), ready: 4 });
+  turnPages(start + 1000);
+  expect(useTurn.getState().turn).toBe(3);
+  turnPages(start + DAY);
+  expect(useTurn.getState()).toMatchObject({ turn: 4, date: dateOf(start) + 1 });
+  // The covers for the day after never came.
+  turnPages(start + 2 * DAY);
+  expect(useTurn.getState().turn).toBe(4);
+  ready({ ...getValue('turn', {}), ready: 5 });
+  turnPages(start + 2 * DAY);
+  expect(useTurn.getState().turn).toBe(5);
+});
+
 test('without a connection the lists stay, and it is asked for again next time', async () => {
   const fetch = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Network request failed'));
   jest.mocked(Image.prefetch).mockRejectedValue(new Error('Network request failed'));
   const order = getValue('homepageOrder', 0);
-  await refreshLists(start + 2 * DAY);
+  await refreshLists(start + 9 * DAY);
   fetch.mockClear();
-  await refreshLists(start + 2 * DAY + 1000);
+  await refreshLists(start + 9 * DAY + 1000);
   expect(fetch).toHaveBeenCalled();
   expect(idsOf(kept())).toEqual([popular, own]);
   expect(getValue('homepageOrder', 0)).toBe(order);

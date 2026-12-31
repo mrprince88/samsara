@@ -8,6 +8,7 @@ import type { Item } from '../data/types';
 import { setFrontBook } from '../state/book';
 import { useSubject } from '../state/browse';
 import { useHomeSections, useHomeUpkeep } from '../state/home';
+import { useTurn } from '../state/turn';
 import { radius, space, useLayout } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
 import { bookLabel } from '../ui/book';
@@ -36,6 +37,7 @@ export function ReadScreen() {
   const { height } = useWindowDimensions();
   const bottom = useDockSpace();
   const lists = useHomeSections();
+  const turn = useTurn(s => s.turn);
   const { shade, onScroll } = useClockShade();
   const { front, picks, subjects } = useMemo(() => shelvesOf(lists, 'read'), [lists]);
   const chips = useMemo(() => [HINDI, ...subjects], [subjects]);
@@ -59,7 +61,8 @@ export function ReadScreen() {
     <Screen>
       <View onLayout={e => setRoom(e.nativeEvent.layout.width)} style={styles.flex}>
         <FlashList
-          key={columns}
+          // Another day's page begins at its top.
+          key={`${columns}/${turn}`}
           contentContainerStyle={{ paddingBottom: bottom, paddingHorizontal: MARGIN }}
           maintainVisibleContentPosition={STAY_PUT}
           data={books}

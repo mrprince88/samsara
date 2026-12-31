@@ -1,5 +1,5 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
-import { aboutWork, metadata, openedMost, search, searchPage } from './archive';
+import { aboutWork, justAdded, metadata, openedMost, search, searchPage } from './archive';
 import { all, first, placeholders, useLive, write, writeBatch } from './db';
 import { detailOfShow, episodesOf } from './episodes';
 import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf } from './mappers';
@@ -106,8 +106,14 @@ export const addBooks = async (docs: readonly Record<string, unknown>[]): Promis
   store(docs.map(mapSearchDoc).filter(item => item !== null));
 
 /** The archive's favourites of the week: their ids, the most opened first. Explicit ones have no place at the very front. */
-export async function fetchPopular(query: string, explicitToo = false): Promise<string[]> {
-  const items = (await openedMost(query)).filter(item => explicitToo || !item.adult);
+export const fetchPopular = async (query: string, explicitToo = false): Promise<string[]> =>
+  storeThese(await openedMost(query), explicitToo);
+
+/** The latest there is, the newest first. */
+export const fetchNewest = async (query: string): Promise<string[]> => storeThese(await justAdded(query), false);
+
+async function storeThese(found: readonly ItemRecord[], explicitToo: boolean): Promise<string[]> {
+  const items = found.filter(item => explicitToo || !item.adult);
   await store(items);
   return items.map(item => item.itemId);
 }

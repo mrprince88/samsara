@@ -6,7 +6,14 @@ import { buildSections, makeShuffle } from '../src/data/homepage';
 import * as library from '../src/data/library';
 import { extensionOf, isExplicit, mapDetail, mapSearchDoc, parseRuntime, playableFiles } from '../src/data/mappers';
 import { onlinePageOf, onlineReaderUrl } from '../src/data/onlineReader';
-import { creatorQuery, POPULAR, searchQuery, subjectQuery, withoutOtherLanguages } from '../src/data/query';
+import {
+  creatorQuery,
+  looksForeign,
+  POPULAR,
+  searchQuery,
+  subjectQuery,
+  withoutOtherLanguages,
+} from '../src/data/query';
 import type { Item, ItemDetail } from '../src/data/types';
 
 type Doc = Record<string, unknown>;
@@ -719,4 +726,18 @@ describe('shelves', () => {
     expect(shown(['a', 'c'])).toEqual([['c', 'a']]);
     expect(shown(['a', 'b', 'c'])).toEqual([['c', 'b', 'a']]);
   });
+});
+
+test('a title in other letters gives away a book that says it is in English', () => {
+  const is = (title: string, language: string | null) => looksForeign({ title, language });
+  expect(is('محاط بالحمقى', 'eng')).toBe(true);
+  expect(is('中国国家地理', null)).toBe(true);
+  expect(is('The Iliad (Ἰλιάς)', 'eng')).toBe(false);
+  expect(is('गोदान', null)).toBe(false);
+  expect(is('Godan', null)).toBe(false);
+});
+
+test('the home pages ask for books, and not for somebody’s whole library', () => {
+  expect(POPULAR['archive-books']).toContain('item_size:[0 TO 4000000000]');
+  expect(POPULAR['archive-books']).toContain('NOT title:(collection OR collections)');
 });

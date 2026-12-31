@@ -6,10 +6,12 @@ import { ownHindiBooks, showsIn, type Collection } from '../src/data/ours';
 import { subjectQuery, WEEKLY } from '../src/data/query';
 import type { Item } from '../src/data/types';
 import { setPrefs } from '../src/state/prefs';
+import { useTurn } from '../src/state/turn';
 import { refreshWeek, turnShelves, useOwnShelf } from '../src/state/week';
 
 const DAY = 24 * 60 * 60 * 1000;
-const start = Date.now();
+/** Noon, so that an hour more or less is still the same day. */
+const start = new Date(2026, 5, 10, 12).getTime();
 
 /** What's on a shelf now. */
 function on(shelf: Collection): Item[] {
@@ -68,7 +70,7 @@ test('an answer goes on the shelves when nobody is looking, and what the app has
   const asked = archive({ radio, hindi: [doc('vikrant', 'Detective Vikrant', 'audio')], hindiBooks: books });
   await refreshWeek(start);
   expect(asked).toHaveLength(3);
-  expect(asked.every(url => url.includes('sort[]=week desc'))).toBe(true);
+  expect(asked.every(url => url.includes('sort[]=week desc&sort[]=downloads desc'))).toBe(true);
   expect(idsOn('radio')).toEqual(own('radio'));
 
   turnShelves();
@@ -87,7 +89,7 @@ test('an answer goes on the shelves when nobody is looking, and what the app has
 
 test('it is asked once a day', async () => {
   const asked = archive({ radio, hindi: [], hindiBooks: books });
-  await refreshWeek(start + DAY - 1000);
+  await refreshWeek(start + 60 * 60 * 1000);
   expect(asked).toHaveLength(0);
   await refreshWeek(start + DAY);
   expect(asked).toHaveLength(3);
@@ -108,14 +110,17 @@ test('without a connection everything stays, and it is asked for again next time
   expect(asked.length).toBeGreaterThanOrEqual(3);
 });
 
-test('each day another of the app’s Hindi pages goes first', async () => {
-  archive({ radio, hindi: [doc('vikrant', 'Detective Vikrant', 'audio')], hindiBooks: books });
-  await refreshWeek(start + 5 * DAY);
-  turnShelves();
-  const [monday] = idsOn('hindi');
-  await refreshWeek(start + 6 * DAY);
-  turnShelves();
-  expect(idsOn('hindi')[0]).not.toBe(monday);
+test('each day the shelves begin further on, and nothing falls off them', () => {
+  for (const shelf of ['radio', 'hindi', 'hindiBooks'] as const) {
+    useTurn.setState({ turn: 0 });
+    const monday = idsOn(shelf);
+    useTurn.setState({ turn: 1 });
+    const tuesday = idsOn(shelf);
+    const inSight = shelf === 'hindi' ? 1 : 3;
+    for (const id of tuesday.slice(0, inSight)) expect(monday.slice(0, inSight)).not.toContain(id);
+    expect([...tuesday].sort()).toEqual([...monday].sort());
+  }
+  useTurn.setState({ turn: 0 });
 });
 
 test('titles for adults are there, unless someone has chosen to hide them', () => {

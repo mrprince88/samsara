@@ -6,17 +6,20 @@ import { getValue, setValue, useLive } from '../data/db';
 import { genreBooks } from '../data/chosen';
 import { hindiBooks } from '../data/ours';
 import { buildSections, itemIdsOf, makeShuffle } from '../data/homepage';
-import { addBooks, fetchPopular, itemsById } from '../data/library';
-import { POPULAR } from '../data/query';
+import { addBooks, fetchNewest, fetchPopular, itemsById } from '../data/library';
+import { NEWEST, POPULAR } from '../data/query';
 import { shelvesOf } from '../data/shelves';
 import type { SectionPlan, HomeList, HomeSection } from '../data/types';
 import { isDrawn } from '../theme/jackets';
 import { lookAt } from '../theme/looks';
+import { dateOf, setReady, turnPages, useTurn } from './turn';
 import { refreshWeek, turnShelves } from './week';
 
-const DAY = 24 * 60 * 60 * 1000;
 /** Long enough for the first covers to have the connection to themselves. */
 const SETTLED = 5000;
+
+/** Someone who has been away this long doesn't mind that the page is another one. */
+const AWAY = 30 * 60 * 1000;
 
 /** The books each home page shows before anyone scrolls, and a few more. */
 const IN_SIGHT = 16;
@@ -58,26 +61,22 @@ const shuffle = orderOf(seedNow);
 /** Only the first list for the first frame. The others join at the end of the page, where nothing moves for them. */
 const useShown = create<{ shown: SectionPlan[][] }>(() => ({ shown: lists.slice(0, 1) }));
 
-const sectionsIn = (list: SectionPlan[], order: ReturnType<typeof makeShuffle>) =>
-  buildSections(list, itemsById(itemIdsOf(list)), order);
+const sectionsIn = (list: SectionPlan[], order: ReturnType<typeof makeShuffle>, turn: number) =>
+  buildSections(list, itemsById(itemIdsOf(list)), order, turn);
 
 /** One group for each list. */
 export function useHomeSections(): HomeSection[][] {
   const shown = useShown(s => s.shown);
-  return useLive(['books'], () => shown.map(each => sectionsIn(each, shuffle)), [shown]);
+  const turn = useTurn(s => s.turn);
+  return useLive(['books'], () => shown.map(each => sectionsIn(each, shuffle, turn)), [shown, turn]);
 }
 
-/**
- * Settles what the next start opens with, and fetches its covers and their colours now, so it's whole from its first frame.
- * Without a connection it stays with the books whose covers are already here.
- */
-async function getNextReady(list: SectionPlan[]) {
-  const seed = anySeed();
+/** Whether nearly all the covers someone sees first came, with their colours. The odd one is always missing. */
+async function fetchCovers(sections: HomeSection[]): Promise<boolean> {
   let wanted = 0;
   let missed = 0;
-  const next = [sectionsIn(list, orderOf(seed))];
   for (const side of ['read', 'listen'] as const) {
-    const { front, picks } = shelvesOf(next, side);
+    const { front, picks } = shelvesOf([sections], side);
     const covers = [...front, ...picks].slice(0, IN_SIGHT).map(item => item.coverArt);
     wanted += covers.length;
     const takeTurns = async () => {
@@ -89,42 +88,65 @@ async function getNextReady(list: SectionPlan[]) {
     };
     await Promise.all([takeTurns(), takeTurns(), takeTurns()]);
   }
-  // The odd cover is always missing.
-  if (missed <= wanted / 4) setValue('homepageOrder', seed);
+  return missed <= wanted / 4;
 }
 
-/** What people open most on archive.org this week, in its own order. */
-async function fetchList(): Promise<SectionPlan[]> {
+/**
+ * Settles what the next start opens with, today and tomorrow, and fetches the covers now, so it's whole from its first
+ * frame. Without a connection it stays with the books whose covers are already here.
+ */
+async function getNextReady(list: SectionPlan[]) {
+  const seed = anySeed();
+  const { turn } = useTurn.getState();
+  if (await fetchCovers(sectionsIn(list, orderOf(seed), turn))) setValue('homepageOrder', seed);
+  if (await fetchCovers(sectionsIn(list, orderOf(seed), turn + 1))) setReady(turn + 1);
+}
+
+const ASK: { id: string; label: string; ask: () => Promise<string[]>; newest?: boolean }[] = [
+  ...Object.entries(POPULAR).map(([id, query]) => ({ id, label: 'Popular', ask: () => fetchPopular(query) })),
+  ...Object.entries(NEWEST).map(([id, query]) => ({ id, label: 'New', ask: () => fetchNewest(query), newest: true })),
+];
+
+/** What people open most on archive.org, in its own order, and what's new. A list that doesn't come stays as it was. */
+async function fetchList(): Promise<{ list: SectionPlan[]; whole: boolean }> {
+  const before = new Map(getValue<SectionPlan[][]>('homepage', [])[0]?.map(section => [section.id, section.ids]));
+  let missing = 0;
   const shelves = await Promise.all(
-    Object.entries(POPULAR).map(
-      async ([id, query]): Promise<SectionPlan> => ({
-        id,
-        type: 'books',
-        label: 'Popular this week',
-        ids: await fetchPopular(query),
-        shuffle: false,
-      }),
-    ),
+    ASK.map(async ({ id, label, ask, newest }): Promise<SectionPlan> => {
+      const ids = await ask().catch(() => []);
+      if (ids.length === 0) missing++;
+      return { id, type: 'books', label, ids: ids.length > 0 ? ids : before.get(id) ?? [], shuffle: false, newest };
+    }),
   );
-  if (itemIdsOf(shelves).length === 0) throw new Error('The archive sent no books.');
+  if (missing === ASK.length) throw new Error('The archive sent no books.');
   // The page starts with this list alone, and its row of subjects has to be whole by then.
-  return [...shelves, ...own.filter(section => section.type === 'subjects')];
+  return { list: [...shelves, ...own.filter(section => section.type === 'subjects')], whole: missing === 0 };
 }
 
-const isDue = (now: number) => Math.abs(now - getValue('homepageChecked', 0)) >= DAY;
+/** Below everything that's there, if there's anything new in it. */
+function join(list: SectionPlan[]) {
+  const { shown } = useShown.getState();
+  const known = new Set(shown.flatMap(itemIdsOf));
+  if (itemIdsOf(list).some(id => !known.has(id))) useShown.setState({ shown: [...shown, list] });
+}
+
+/** Another version of the app may ask for other books. */
+const isDue = (now: number) =>
+  dateOf(now) !== dateOf(getValue('homepageChecked', 0)) || getValue<number>('homepageVersion', 0) !== APP_VERSION_CODE;
 
 /**
  * New books are asked for once a day, and join the page someone is looking at below everything that's there. From the next
  * start on they go first, with the app's own after them. If the connection fails, the next start tries again.
  */
 export async function refreshLists(now = Date.now()) {
-  const isTime = isDue(now);
-  const fresh = isTime ? await fetchList().catch(() => null) : null;
-  if (fresh) useShown.setState(({ shown }) => ({ shown: [...shown, fresh] }));
-  const next = fresh ? [fresh, own] : getValue('homepage', lists);
+  const fresh = isDue(now) ? await fetchList().catch(() => null) : null;
+  if (fresh) join(fresh.list);
+  const next = fresh ? [fresh.list, own] : getValue('homepage', lists);
   await getNextReady(next[0]);
   setValue('homepage', next);
-  if (fresh) setValue('homepageChecked', now);
+  if (!fresh?.whole) return;
+  setValue('homepageChecked', now);
+  setValue('homepageVersion', APP_VERSION_CODE);
 }
 
 /** For the wheel to find them by length, and a book's page to find them by author. Once for each version of the app. */
@@ -136,9 +158,15 @@ async function keepGenres() {
 
 /** A phone can keep the app open for days, and then nothing starts. Coming back to it counts as well. */
 function keepWatch() {
+  let left = Date.now();
   AppState.addEventListener('change', state => {
-    if (state === 'background') turnShelves();
+    if (state === 'background') {
+      left = Date.now();
+      turnShelves();
+    }
     if (state !== 'active') return;
+    // The covers that are here are those of the lists the next start would have had.
+    if (Date.now() - left > AWAY && turnPages()) useShown.setState({ shown: getValue('homepage', lists) });
     if (isDue(Date.now())) refreshLists().catch(() => {});
     refreshWeek().catch(() => {});
   });
@@ -155,6 +183,7 @@ export function useHomeUpkeep() {
         asked = true;
         // Until the next order is ready with its covers, a new start shows the ones that are here by now.
         setValue('homepageOrder', seedNow);
+        turnPages();
         useShown.setState({ shown: lists });
         // The first time, the rest of the library is what's missing most. Later on it can wait.
         const wait = getValue('homepageChecked', 0) === 0 ? 0 : SETTLED;

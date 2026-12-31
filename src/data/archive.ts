@@ -29,14 +29,16 @@ interface SearchResponse {
   response?: { numFound?: number; docs?: Record<string, unknown>[] };
 }
 
-/** What comes first: what was opened most in all, or most this week. */
-type Order = 'downloads desc' | 'week desc';
+/** What comes first: what was opened most in all, or most in the last week that was counted, or what's new. */
+type Order = 'downloads desc' | 'week desc' | 'publicdate desc';
 
 function searchUrl(query: string, fields: readonly string[], order: Order, rows: number): string {
   const params = [
     ['q', query],
     ...fields.map(field => ['fl[]', field]),
     ['sort[]', order],
+    // There are weeks when nothing is counted.
+    ...(order === 'week desc' ? [['sort[]', 'downloads desc']] : []),
     ['rows', String(rows)],
     ['page', '1'],
     ['output', 'json'],
@@ -78,6 +80,12 @@ export async function searchPage(query: string, signal?: AbortSignal): Promise<{
 /** The books people open most this week, of those a query finds. */
 export async function openedMost(query: string): Promise<ItemRecord[]> {
   const { docs } = await answer(query, FIELDS, undefined, 'week desc', 100);
+  return booksOf(docs);
+}
+
+/** The latest that a query finds. */
+export async function justAdded(query: string): Promise<ItemRecord[]> {
+  const { docs } = await answer(query, FIELDS, undefined, 'publicdate desc', 40);
   return booksOf(docs);
 }
 

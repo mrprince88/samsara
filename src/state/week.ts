@@ -6,18 +6,21 @@ import { episodesOf } from '../data/episodes';
 import { fetchPopular, itemsById, oncePerTitle } from '../data/library';
 import { ownHindiBooks, showsIn, type Collection } from '../data/ours';
 import { WEEKLY } from '../data/query';
+import { turned } from '../data/homepage';
 import type { Item } from '../data/types';
 import { isDrawn } from '../theme/jackets';
 import { lookAt } from '../theme/looks';
 import { usePrefs } from './prefs';
+import { dateOf, useTurn } from './turn';
 
 /**
  * The shelves the app put together itself: old radio shows, and what there is in Hindi. What's on them comes with the app,
- * so they're whole without a connection. Once a day each asks archive.org what people opened most this week. That goes
- * first from then on, and brings in new Hindi books and recordings.
+ * so they're whole without a connection. Once a day each asks archive.org what people open most. That goes first from then
+ * on, and brings in new Hindi books and recordings. And each day they begin a little further on, as the home pages do.
  */
 
-const DAY = 24 * 60 * 60 * 1000;
+/** How many go to the back of a shelf in a day: as many as are in sight. */
+const A_DAY = { radio: 3, hindi: 1, hindiBooks: 4 };
 /** As many covers as a shelf shows before it's scrolled. */
 const IN_SIGHT = 4;
 /** New recordings stand between the app's own pages, and there aren't many of those. */
@@ -50,56 +53,73 @@ const ASK: Record<Collection, () => Promise<string[]>> = {
   hindiBooks: () => fetchPopular(WEEKLY.hindiBooks, true),
 };
 
-function itemsOn(shelf: Collection, week: Week, hideAdult: boolean): Item[] {
-  const { ids = [], at = 0 } = week[shelf] ?? {};
+function itemsOn(shelf: Collection, week: Week, hideAdult: boolean, turn: number): Item[] {
+  const ids = week[shelf]?.ids ?? [];
+  const by = turn * A_DAY[shelf];
   if (shelf === 'radio') {
     const place = new Map(ids.map((id, i) => [id, i]));
     const placeOf = (item: Item) => place.get(item.itemId) ?? ids.length;
-    return showsIn('radio')
-      .map(show => show.item)
-      .sort((a, b) => placeOf(a) - placeOf(b));
+    const shows = showsIn('radio').map(show => show.item);
+    return turned(
+      shows.sort((a, b) => placeOf(a) - placeOf(b)),
+      by,
+    );
   }
   const known = itemsById(ids, !hideAdult);
   const fresh = ids.flatMap(id => known.get(id) ?? []);
-  if (shelf === 'hindiBooks') return oncePerTitle([...fresh, ...ownHindiBooks()], '');
-  // The archive can't say how often the app's own pages are opened. Each day another of them goes first.
-  const own = showsIn('hindi').map(show => show.item);
-  const first = Math.floor(at / DAY) % own.length;
-  const turned = [...own.slice(first), ...own.slice(0, first)];
-  return turned.flatMap((item, i) => (fresh[i] ? [item, fresh[i]] : [item])).concat(fresh.slice(own.length));
+  if (shelf === 'hindiBooks') return turned(oncePerTitle([...fresh, ...ownHindiBooks()], ''), by);
+  // The archive can't say how often the app's own pages are opened, so those and what's new take turns.
+  const own = turned(
+    showsIn('hindi').map(show => show.item),
+    by,
+  );
+  const others = turned(fresh, by);
+  return own.flatMap((item, i) => (others[i] ? [item, others[i]] : [item])).concat(others.slice(own.length));
 }
 
-const arranged = new Map<string, { week: Week; items: Item[] }>();
+const arranged = new Map<string, { week: Week; turn: number; items: Item[] }>();
 
-/** Everything on a shelf, in this week's order. */
+/** Everything on a shelf, in today's order. */
 export function useOwnShelf(shelf: Collection): Item[] {
   const week = useWeek(s => s.week);
   const hideAdult = usePrefs(s => s.hideAdult);
+  const turn = useTurn(s => s.turn);
   const key = `${shelf}/${hideAdult}`;
   let shown = arranged.get(key);
-  if (shown?.week !== week) {
-    shown = { week, items: itemsOn(shelf, week, hideAdult) };
+  if (shown?.week !== week || shown.turn !== turn) {
+    shown = { week, turn, items: itemsOn(shelf, week, hideAdult, turn) };
     arranged.set(key, shown);
   }
   return shown.items;
 }
 
-/** Asks for each shelf that hasn't been asked for since yesterday. One that gets no answer stays, and asks again next time. */
+/** The first covers of a shelf for today and tomorrow, with their colours. */
+async function fetchCovers(shelf: Collection, week: Week) {
+  const { hideAdult } = usePrefs.getState();
+  const { turn } = useTurn.getState();
+  const items = [turn, turn + 1].flatMap(each => itemsOn(shelf, week, hideAdult, each).slice(0, IN_SIGHT));
+  for (const { coverArt } of items) {
+    if (isDrawn(coverArt)) continue;
+    await Image.prefetch(coverArt).catch(() => {});
+    await lookAt(coverArt);
+  }
+}
+
+/** The turn whose covers were seen to since the app started. */
+let seenTo = -1;
+
+/** Asks for each shelf that hasn't been asked for today. One that gets no answer stays, and asks again next time. */
 export async function refreshWeek(now = Date.now()) {
-  const due = (Object.keys(ASK) as Collection[]).filter(shelf => Math.abs(now - (kept()[shelf]?.at ?? 0)) >= DAY);
+  const { turn } = useTurn.getState();
+  const isNew = seenTo !== turn;
+  seenTo = turn;
   await Promise.all(
-    due.map(async shelf => {
-      const ids = await ASK[shelf]().catch(() => []);
-      if (ids.length === 0) return;
-      const fresh = { [shelf]: { ids, at: now } };
-      const covers = itemsOn(shelf, fresh, usePrefs.getState().hideAdult)
-        .slice(0, IN_SIGHT)
-        .map(item => item.coverArt);
-      for (const cover of covers.filter(uri => !isDrawn(uri))) {
-        await Image.prefetch(cover).catch(() => {});
-        await lookAt(cover);
-      }
-      setValue('week', { ...kept(), ...fresh });
+    (Object.keys(ASK) as Collection[]).map(async shelf => {
+      const isDue = dateOf(now) !== dateOf(kept()[shelf]?.at ?? 0);
+      const ids = isDue ? await ASK[shelf]().catch(() => []) : [];
+      const fresh: Week = ids.length > 0 ? { [shelf]: { ids, at: now } } : {};
+      if (isNew || ids.length > 0) await fetchCovers(shelf, { ...kept(), ...fresh });
+      if (ids.length > 0) setValue('week', { ...kept(), ...fresh });
     }),
   );
 }

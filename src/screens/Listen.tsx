@@ -9,6 +9,7 @@ import type { Item } from '../data/types';
 import { setFrontBook } from '../state/book';
 import { useSubject } from '../state/browse';
 import { useHomeSections, useHomeUpkeep } from '../state/home';
+import { useTurn } from '../state/turn';
 import { radius, space, useLayout } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
 import { bookLabel } from '../ui/book';
@@ -36,6 +37,7 @@ export function ListenScreen() {
   const { height } = useWindowDimensions();
   const bottom = useDockSpace();
   const lists = useHomeSections();
+  const turn = useTurn(s => s.turn);
   const { front, picks, subjects } = useMemo(() => shelvesOf(lists, 'listen'), [lists]);
   const [subject, setSubject] = useState<string | null>(null);
   const browsed = useSubject('listen', subject);
@@ -44,6 +46,8 @@ export function ListenScreen() {
   return (
     <Screen>
       <FlashList
+        // Another day's page begins at its top.
+        key={turn}
         contentContainerStyle={{ paddingBottom: bottom }}
         data={items}
         ListFooterComponent={items.length > 0 ? <SubjectEnd browsed={browsed} /> : null}
