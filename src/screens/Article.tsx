@@ -146,14 +146,20 @@ function Page({ article }: { article: Article }) {
   const [left, setLeft] = useState<number | null>(null);
   const hero = subjectLook(article.subject);
 
+  // The page can still be moving when it's left, and has no say over the bars from then on.
+  const here = useRef(true);
+  // Only a finger sends the bars away, and not the jump to where someone left off.
+  const dragged = useRef(false);
   useFocusEffect(
-    useCallback(
-      () => () => {
+    useCallback(() => {
+      here.current = true;
+      setBarsAway(false);
+      return () => {
+        here.current = false;
         setBarsAway(false);
         useReading.setState({ setting: false });
-      },
-      [],
-    ),
+      };
+    }, []),
   );
 
   // Whoever was in the middle of it goes on from there.
@@ -207,7 +213,7 @@ function Page({ article }: { article: Article }) {
     if (down !== was.down) before.current = { y, turned: was.y, down };
     else was.y = y;
     const ending = y + layoutMeasurement.height > contentSize.height - layoutMeasurement.height * 0.6;
-    if (reader || status !== 'text') return;
+    if (reader || status !== 'text' || !here.current || !dragged.current) return;
     if (over || ending) setBarsAway(false);
     else if (Math.abs(y - before.current.turned) > TURN) setBarsAway(down);
   };
@@ -245,6 +251,7 @@ function Page({ article }: { article: Article }) {
             </View>
           }
           onScroll={onScroll}
+          onScrollBeginDrag={() => (dragged.current = true)}
           renderItem={({ item }) => (
             <View style={{ paddingHorizontal: margin }}>
               <BlockView block={item} dir="" width={width - margin * 2} />

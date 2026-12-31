@@ -38,10 +38,10 @@ export function setBarsAway(away: boolean) {
   if (useReading.getState().away !== away) useReading.setState({ away });
 }
 
-/** From 0 to 1, how far the bars have gone. For a screen reader they never go. */
-export function useBarsAway(): [value: Animated.Value, away: boolean] {
+/** From 0 to 1, how far the bars have gone. For a screen reader they never go, and neither do they off an article's page. */
+export function useBarsAway(onArticle = true): [value: Animated.Value, away: boolean] {
   const reader = useScreenReader();
-  const away = useReading(s => s.away) && !reader;
+  const away = useReading(s => s.away) && !reader && onArticle;
   const value = useRef(new Animated.Value(away ? 1 : 0)).current;
   useEffect(() => glideTo(value, away ? 1 : 0, 220), [away, value]);
   return [value, away];

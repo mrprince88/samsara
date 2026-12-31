@@ -143,7 +143,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   const book = bookOn(top);
   const article = top?.name === 'Article' ? (top.params as TabStackParams['Article']).id : null;
   const lift = useKeyboardLift(typing);
-  const [away, gone] = useBarsAway();
+  const [away, gone] = useBarsAway(Boolean(article));
   const paper = usePaper();
 
   const press = (route: (typeof state.routes)[number], selected: boolean) => {
@@ -206,18 +206,19 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
     );
   }
   const search = tabs[tabs.length - 1];
-  // The bars step aside for whoever reads an article, and lie on its paper.
-  const down = article ? away.interpolate({ inputRange: [0, 1], outputRange: [0, 40] }) : 0;
+  // The bars step aside for whoever reads an article, and lie on its paper. What moves them has to stay in charge when the
+  // article closes: with a plain number in its place they'd be left the way they were at that moment, out of sight.
+  const down = away.interpolate({ inputRange: [0, 1], outputRange: [0, 40] });
   const under = article ? paper.color : colors.background;
   return (
     <Animated.View
-      importantForAccessibility={article && gone ? 'no-hide-descendants' : 'auto'}
-      pointerEvents={article && gone ? 'none' : 'box-none'}
+      importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}
+      pointerEvents={gone ? 'none' : 'box-none'}
       style={[
         aside ? [styles.below, { backgroundColor: colors.background }] : styles.dock,
         {
           paddingBottom: Math.max(insets.bottom, DOCK_GAP),
-          opacity: article && !aside ? away.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1,
+          opacity: away.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
           transform: [{ translateY: Animated.add(lift, down) }],
         },
       ]}
