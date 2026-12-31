@@ -2,12 +2,13 @@ jest.mock('./src/native', () => ({
   Device: {
     notificationsEnabled: () => true,
     coverColors: async () => '',
+    clockAt: at => new Date(at).toISOString().slice(11, 16),
     readAsset: path => jest.requireActual('fs').readFileSync(`android/app/src/main/assets/${path}`, 'utf8'),
   },
   Downloads: { list: () => '[]', folderName: () => '', onChange: () => {}, enqueue: jest.fn() },
   Player: {
     savedQueue: () => '',
-    snapshot: () => ({ index: -1, positionMs: 0, playing: false, speed: 1, at: 0, durationMs: 0 }),
+    snapshot: () => ({ index: -1, positionMs: 0, playing: false, speed: 1, at: 0, durationMs: 0, paragraph: -1 }),
     onSnapshot: () => {},
     progressOf: jest.fn(() => ''),
     heardIn: jest.fn(() => ''),
@@ -15,5 +16,10 @@ jest.mock('./src/native', () => ({
     artOf: jest.fn(() => ''),
     setArt: jest.fn(),
     play: jest.fn(),
+    readAloud: jest.fn(),
+    openVoiceSettings: jest.fn(),
+    voices: jest.fn(async () => '{"voices":[]}'),
+    fetchVoice: jest.fn(),
+    setVoice: jest.fn(),
   },
 }));

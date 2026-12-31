@@ -4,6 +4,8 @@ export interface Spec extends TurboModule {
   notificationsEnabled(): boolean;
   openNotificationSettings(): void;
   copyText(text: string): void;
+  /** A time of day the way the phone writes it: "19:30", or "7:30 PM". */
+  clockAt(at: number): string;
   /** Resolves to what was said, or an empty string if nothing was. Rejects without a recogniser. */
   listen(): Promise<string>;
   /**

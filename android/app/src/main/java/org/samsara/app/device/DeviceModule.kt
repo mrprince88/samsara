@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.text.format.DateFormat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
@@ -37,6 +38,7 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.security.MessageDigest
+import java.util.Date
 import java.util.concurrent.Executors
 import java.util.zip.ZipInputStream
 import okhttp3.OkHttpClient
@@ -75,6 +77,8 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     fetching.shutdown()
     super.invalidate()
   }
+
+  override fun clockAt(at: Double): String = DateFormat.getTimeFormat(context).format(Date(at.toLong()))
 
   override fun notificationsEnabled(): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
 

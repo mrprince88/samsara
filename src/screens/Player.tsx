@@ -1,5 +1,4 @@
 import { useNavigation } from '@react-navigation/native';
-import { FlashList } from '@shopify/flash-list';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,15 +17,18 @@ import { openItem, openSearch } from '../nav/actions';
 import type { Nav } from '../nav/types';
 import { useCurrentTrack, usePlayer, usePosition, type Track } from '../state/player';
 import { setPrefs, usePrefs } from '../state/prefs';
+import { openAloud, readFromHere, textOf } from '../state/together';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
-import { Chip, Icon, IconButton, TextButton, Txt } from '../ui/base';
-import { Bars } from '../ui/Bars';
+import { IconButton, Txt } from '../ui/base';
+import { BookLeft, Chapters, ChaptersSheet } from '../ui/Chapters';
 import { Cover } from '../ui/Cover';
 import { PAGE_BAR } from '../ui/flight';
-import type { IconName } from '../ui/icons';
+import { FromHere } from '../ui/FromHere';
 import { Press, springTo, SwapIcon, useBreath } from '../ui/motion';
-import { Sheet, SheetTitle } from '../ui/overlay';
-import { Screen, TopBar } from '../ui/screen';
+import { SHEET_SIDE } from '../ui/overlay';
+import { PlaySettings } from '../ui/PlaySettings';
+import { Screen } from '../ui/screen';
+import { useReadFirst } from '../ui/voice';
 
 export function PlayerScreen() {
   const navigation = useNavigation<Nav>();
@@ -42,34 +44,79 @@ export function PlayerScreen() {
     <CoverTheme itemId={track.itemId} cover={track.cover} dark>
       <Screen glow={height * 0.82}>
         {wide ? null : <Light />}
-        <TopBar
-          title={track.album}
-          left={
-            <IconButton
-              name="chevron_down"
-              label="Close player"
-              onPress={() => navigation.goBack()}
-              testID="player_close"
-            />
-          }
-        />
+        <Head title={track.album} />
         <Layout />
       </Screen>
     </CoverTheme>
   );
 }
 
+/** The same bar as over a book: two round buttons, and what it's called between them. */
+function Head({ title }: { title: string }) {
+  const navigation = useNavigation<Nav>();
+  const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
+  const parts = usePlayer(s => s.queue.tracks.length);
+  const episodes = usePlayer(s => s.queue.tracks[0]?.episode);
+  const [listing, setListing] = useState(false);
+  const first = useReadFirst(title);
+  return (
+    <View style={[styles.head, { paddingTop: insets.top, minHeight: insets.top + PAGE_BAR }]}>
+      <IconButton
+        name="chevron_down"
+        label="Close player"
+        filled
+        onPress={() => navigation.goBack()}
+        testID="player_close"
+      />
+      <Txt
+        ref={first}
+        accessibilityRole="header"
+        kind="item"
+        maxFontSizeMultiplier={1.4}
+        numberOfLines={1}
+        style={[styles.flex, styles.center]}
+      >
+        {title}
+      </Txt>
+      {parts > 1 && !wide ? (
+        <IconButton
+          name="list"
+          label={episodes ? 'Episodes' : 'Chapters'}
+          filled
+          onPress={() => setListing(true)}
+          testID="player_chapters"
+        />
+      ) : (
+        <View style={styles.noButton} />
+      )}
+      <ChaptersSheet visible={listing} onClose={() => setListing(false)} />
+    </View>
+  );
+}
+
 function Layout() {
   const { wide } = useLayout();
-  if (!wide) return <Queue header={<NowPlaying />} />;
+  const insets = useSafeAreaInsets();
+  const parts = usePlayer(s => s.queue.tracks.length);
+  const playing = (
+    <ScrollView
+      contentContainerStyle={[styles.playing, { paddingBottom: insets.bottom + space.gutter }]}
+      showsVerticalScrollIndicator={false}
+      style={styles.flex}
+    >
+      <NowPlaying />
+    </ScrollView>
+  );
+  if (!wide || parts < 2) return playing;
   return (
     <View style={styles.panes}>
       <ResizablePane>
-        <Queue />
+        <View style={styles.chapters}>
+          <Chapters scrolls />
+        </View>
       </ResizablePane>
-      <ScrollView style={styles.flex}>
-        <NowPlaying />
-      </ScrollView>
+      {playing}
     </View>
   );
 }
@@ -105,76 +152,18 @@ function ResizablePane({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Queue({ header }: { header?: React.ReactElement }) {
-  const insets = useSafeAreaInsets();
-  const tracks = usePlayer(s => s.queue.tracks);
-  const index = usePlayer(s => s.index);
-  return (
-    <FlashList
-      contentContainerStyle={{ paddingBottom: insets.bottom + space.l }}
-      data={tracks}
-      extraData={index}
-      keyExtractor={t => t.id}
-      ListHeaderComponent={header}
-      renderItem={({ item, index: i }) => <QueueRow track={item} index={i} current={i === index} />}
-      testID="player_queue"
-    />
-  );
-}
-
-function QueueRow({ track, index, current }: { track: Track; index: number; current: boolean }) {
-  const colors = useColors();
-  return (
-    <Press
-      accessibilityLabel={[
-        `${current ? 'Now playing, part' : 'Part'} ${track.number ?? index + 1}`,
-        track.title,
-        track.seconds > 0 ? sayClock(track.seconds) : '',
-      ]
-        .filter(Boolean)
-        .join(', ')}
-      accessibilityRole="button"
-      onPress={() => Player.skipTo(index)}
-      shrink={0.98}
-      style={[styles.queueRow, current && { backgroundColor: colors.primarySoft }]}
-      testID="queue_row"
-    >
-      <View style={styles.queueMark}>
-        {current ? (
-          <Bars color={colors.onPrimarySoft} />
-        ) : (
-          <Txt kind="label" tone="muted" maxFontSizeMultiplier={1.4}>
-            {track.number ?? index + 1}
-          </Txt>
-        )}
-      </View>
-      <View style={styles.queueText}>
-        <Txt kind="item" numberOfLines={2} style={current && { color: colors.onPrimarySoft }}>
-          {track.title}
-        </Txt>
-        {track.seconds > 0 ? (
-          <Txt kind="small" tone={current ? undefined : 'muted'} style={current && { color: colors.onPrimarySoft }}>
-            {formatClock(track.seconds)}
-          </Txt>
-        ) : null}
-      </View>
-    </Press>
-  );
-}
-
-/** Three bars that dance while the book plays, and rest when it's paused. */
 function NowPlaying() {
   const track = useCurrentTrack();
-  const count = usePlayer(s => s.queue.tracks.length);
+  const article = usePlayer(s => s.queue.aloud?.kind === 'article');
   if (!track) return null;
   return (
-    <View>
+    <>
       <Artwork />
       <View style={styles.names}>
         <Press
-          accessibilityHint="Opens the book"
+          accessibilityHint={track.aloud ? 'Opens the page' : 'Opens the book'}
           accessibilityRole="button"
-          onPress={() => openItem(track.itemId)}
+          onPress={() => (track.aloud ? openAloud() : openItem(track.itemId))}
           shrink={0.98}
           style={styles.name}
           testID="player_title"
@@ -186,8 +175,16 @@ function NowPlaying() {
         {track.artist ? (
           <Press
             accessibilityRole="button"
-            accessibilityHint={track.episode ? 'Opens the show' : 'Searches for more by them'}
-            onPress={() => (track.episode ? openItem(track.itemId) : openSearch(track.artist, 'author', 'listen'))}
+            accessibilityHint={
+              article ? 'Opens the article' : track.episode ? 'Opens the show' : 'Searches for more by them'
+            }
+            onPress={() =>
+              article
+                ? openAloud()
+                : track.episode
+                ? openItem(track.itemId)
+                : openSearch(track.artist, 'author', track.aloud ? 'read' : 'listen')
+            }
             style={styles.name}
             testID="player_artist"
           >
@@ -199,12 +196,37 @@ function NowPlaying() {
       </View>
       <SeekBar />
       <Controls />
-      <Extras />
-      {count > 1 ? (
-        <Txt accessibilityRole="header" kind="title" style={styles.queueTitle}>
-          {track.episode ? 'Episodes' : `${count} parts`}
-        </Txt>
-      ) : null}
+      <View style={styles.settings}>
+        <PlaySettings />
+        <ToText track={track} />
+      </View>
+    </>
+  );
+}
+
+/** From listening to reading, at the same place. Only where there's a text of the very same book. */
+function ToText({ track }: { track: Track }) {
+  const text = track.aloud ? null : textOf(track.itemId);
+  if (!track.aloud && !text) return null;
+  return (
+    <View style={styles.toText}>
+      {text ? (
+        <FromHere
+          icon="book"
+          title="Read from here"
+          text={track.title}
+          onPress={readFromHere}
+          testID="read_from_here"
+        />
+      ) : (
+        <FromHere
+          icon="book"
+          title="Follow along"
+          text="See the page while it’s read to you"
+          onPress={openAloud}
+          testID="follow_along"
+        />
+      )}
     </View>
   );
 }
@@ -240,7 +262,7 @@ function Light() {
 function useArtworkSize() {
   const { width, wide } = useLayout();
   const { height } = useWindowDimensions();
-  return Math.round(Math.min(wide ? 380 : width - 72, height * 0.37));
+  return Math.round(Math.min(wide ? 380 : width - 72, height * 0.34));
 }
 
 /** Swiping the artwork moves between tracks. It steps forward while the book plays, and back when it's paused. */
@@ -359,7 +381,7 @@ function SeekBar() {
           style={[
             styles.seekTrack,
             { backgroundColor: `${colors.text}2E` },
-            { transform: [{ scaleY: held.interpolate({ inputRange: [0, 1], outputRange: [1, 1.7] }) }] },
+            { transform: [{ scaleY: held.interpolate({ inputRange: [0, 1], outputRange: [1, 2] }) }] },
           ]}
         >
           <View
@@ -377,17 +399,18 @@ function SeekBar() {
           pointerEvents="none"
           style={[
             styles.thumb,
-            { left: part * width - 9, backgroundColor: colors.accent },
+            { left: part * width - 6, backgroundColor: colors.accent },
             { transform: [{ scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }] },
           ]}
         />
       </View>
       <View importantForAccessibility="no-hide-descendants" style={styles.times}>
-        <Txt kind="label" tone="muted" style={styles.clock} testID="player_position">
+        <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={styles.clock} testID="player_position">
           {formatClock(shown / 1000)}
         </Txt>
-        <Txt kind="label" tone="muted" style={styles.clock}>
-          {formatClock(duration / 1000)}
+        <BookLeft />
+        <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={[styles.clock, styles.clockLeft]}>
+          −{formatClock(Math.max(0, duration - shown) / 1000)}
         </Txt>
       </View>
     </View>
@@ -411,7 +434,7 @@ function Controls() {
       />
       <IconButton
         name="rewind"
-        size={38}
+        size={40}
         label="Back 10 seconds"
         onPress={() => Player.seekBy(-10_000)}
         testID="player_rewind"
@@ -431,12 +454,12 @@ function Controls() {
         {buffering ? (
           <ActivityIndicator color={colors.onPrimary} />
         ) : (
-          <SwapIcon name={playing ? 'pause' : 'play'} size={40} color={colors.onPrimary} />
+          <SwapIcon name={playing ? 'pause' : 'play'} size={42} color={colors.onPrimary} />
         )}
       </Press>
       <IconButton
         name="forward"
-        size={38}
+        size={40}
         label="Forward 10 seconds"
         onPress={() => Player.seekBy(10_000)}
         testID="player_forward"
@@ -448,167 +471,6 @@ function Controls() {
       <IconButton name="next" size={28} label="Next part" onPress={() => Player.next()} testID="player_next" />
     </View>
   );
-}
-
-const REPEAT = [
-  { icon: 'repeat', label: 'Repeat is off', short: 'Repeat' },
-  { icon: 'repeat', label: 'Repeating the book', short: 'All' },
-  { icon: 'repeat_one', label: 'Repeating this track', short: 'Track' },
-] as const;
-
-const QUICK_SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 5];
-const TIMERS = [5, 15, 30, 60, 90, 120];
-const round1 = (n: number) => Math.round(n * 10) / 10;
-
-function Extras() {
-  const repeat = usePlayer(s => s.repeat);
-  const speed = usePlayer(s => s.speed);
-  const sleepAt = usePlayer(s => s.sleepAt);
-  const [sheet, setSheet] = useState<'speed' | 'timer' | null>(null);
-  const setSpeed = (value: number) => Player.setSpeed(round1(Math.max(0.5, Math.min(5, value))));
-  return (
-    <View style={styles.extras}>
-      <Extra
-        icon={REPEAT[repeat].icon}
-        text={REPEAT[repeat].short}
-        label={REPEAT[repeat].label}
-        on={repeat > 0}
-        onPress={() => Player.setRepeat((repeat + 1) % 3)}
-        testID="player_repeat"
-      />
-      <Extra
-        value={`${speed}×`}
-        text="Speed"
-        label={speed === 1 ? 'Speed, normal' : `Speed, ${speed} times normal`}
-        on={speed !== 1}
-        onPress={() => setSheet('speed')}
-        testID="player_speed"
-      />
-      <Extra
-        icon="clock"
-        text={sleepAt > 0 ? <MinutesLeft until={sleepAt} /> : 'Sleep timer'}
-        label={sleepAt > 0 ? 'Sleep timer is running' : 'Sleep timer'}
-        on={sleepAt > 0}
-        onPress={() => setSheet('timer')}
-        testID="player_timer"
-      />
-
-      <Sheet visible={sheet === 'speed'} onClose={() => setSheet(null)}>
-        <SheetTitle>Speed</SheetTitle>
-        <View style={styles.stepper}>
-          <TextButton title="Slower" onPress={() => setSpeed(speed - 0.1)} testID="speed_down" />
-          <Txt kind="display">{speed.toFixed(1)}×</Txt>
-          <TextButton title="Faster" onPress={() => setSpeed(speed + 0.1)} testID="speed_up" />
-        </View>
-        <View style={styles.options}>
-          {QUICK_SPEEDS.map(value => (
-            <Chip
-              key={value}
-              title={`${value}×`}
-              selected={speed === value}
-              onPress={() => setSpeed(value)}
-              testID={`speed_${value}`}
-            />
-          ))}
-        </View>
-      </Sheet>
-
-      <Sheet visible={sheet === 'timer'} onClose={() => setSheet(null)}>
-        <SheetTitle>Stop playing in</SheetTitle>
-        {sleepAt > 0 ? <TimeLeft until={sleepAt} /> : null}
-        <View style={[styles.options, styles.timerOptions]}>
-          {TIMERS.map(minutes => (
-            <Chip
-              key={minutes}
-              large
-              title={minutes < 60 ? `${minutes} min` : `${minutes / 60} h`}
-              onPress={() => {
-                Player.setSleepTimer(minutes);
-                setSheet(null);
-              }}
-              testID={`timer_${minutes}`}
-            />
-          ))}
-        </View>
-        {sleepAt > 0 ? (
-          <TextButton
-            title="Turn timer off"
-            tone="danger"
-            onPress={() => {
-              Player.setSleepTimer(0);
-              setSheet(null);
-            }}
-            testID="timer_off"
-          />
-        ) : null}
-      </Sheet>
-    </View>
-  );
-}
-
-/** A setting with its name under it, tinted while it's doing something. */
-function Extra({
-  icon,
-  value,
-  text,
-  label,
-  on,
-  onPress,
-  testID,
-}: {
-  icon?: IconName;
-  value?: string;
-  text: React.ReactNode;
-  label: string;
-  on: boolean;
-  onPress: () => void;
-  testID: string;
-}) {
-  const colors = useColors();
-  const color = on ? colors.onPrimarySoft : colors.text;
-  return (
-    <Press
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[styles.extra, { backgroundColor: on ? colors.primarySoft : colors.surface }]}
-      testID={testID}
-    >
-      {icon ? (
-        <Icon name={icon} size={22} color={color} />
-      ) : (
-        <Txt kind="heading" maxFontSizeMultiplier={1.4} style={{ color }}>
-          {value}
-        </Txt>
-      )}
-      <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} style={{ color }}>
-        {text}
-      </Txt>
-    </Press>
-  );
-}
-
-function TimeLeft({ until }: { until: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return (
-    <Txt tone="muted" testID="timer_left">
-      {formatClock((until - now) / 1000)} left
-    </Txt>
-  );
-}
-
-/** Counts in minutes: enough to know, and nothing on screen has to keep moving. */
-function MinutesLeft({ until }: { until: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, []);
-  return `${Math.max(1, Math.ceil((until - now) / 60_000))} min left`;
 }
 
 const styles = StyleSheet.create({
@@ -624,39 +486,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   divider: { width: 2, flex: 1 },
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.m, gap: space.xs },
+  chapters: { flex: 1, paddingHorizontal: SHEET_SIDE },
+  noButton: { width: 48 },
+  // What room there is goes between the cover, the names, the line, the buttons and the settings.
+  playing: { flexGrow: 1, justifyContent: 'space-between', width: '100%', maxWidth: 640, alignSelf: 'center' },
+  settings: { gap: space.s, marginTop: 20 },
   light: { position: 'absolute', left: '50%' },
   // The cover's shadow is longer than the room under it, and a list that scrolls cuts off what's outside.
-  artwork: { flexGrow: 0, marginBottom: -26 },
+  artwork: { flexGrow: 0, marginBottom: -32 },
   // The room under it is for its shadow, which the pager would cut off.
   artworkPage: { alignItems: 'center', paddingTop: space.s, paddingBottom: 66 },
   names: { paddingHorizontal: space.l, marginTop: -space.s },
   name: { minHeight: 48, justifyContent: 'center' },
   trackTitle: { fontSize: 24, lineHeight: 30, fontWeight: '800' },
-  seek: { paddingHorizontal: space.l, marginTop: space.xs },
+  seek: { paddingHorizontal: space.gutter, marginTop: -space.m },
   seekTouch: { height: 48, justifyContent: 'center' },
-  seekTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  seekTrack: { height: 3, borderRadius: 2, overflow: 'hidden' },
   seekPart: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  thumb: { position: 'absolute', width: 18, height: 18, borderRadius: 9 },
-  clock: { fontVariant: ['tabular-nums'] },
-  times: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: -space.s,
-  },
-  controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.m,
-    marginTop: space.s,
-  },
-  play: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  thumb: { position: 'absolute', width: 12, height: 12, borderRadius: 6 },
+  // As wide as each other, however long they are, so that what's between them is right over the Play button.
+  clock: { flex: 1, fontVariant: ['tabular-nums'] },
+  clockLeft: { textAlign: 'right' },
+  times: { flexDirection: 'row', marginTop: -space.s },
+  // Everything on the page keeps to the same two edges: here it's the outer signs that do, and not their buttons.
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
+  play: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' },
   ten: {
     position: 'absolute',
     fontSize: 11,
@@ -664,42 +519,5 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     top: 19,
   },
-  extras: {
-    flexDirection: 'row',
-    gap: space.s,
-    marginTop: space.l,
-    marginBottom: space.l,
-    paddingHorizontal: space.gutter,
-  },
-  extra: {
-    flex: 1,
-    minHeight: 64,
-    borderRadius: radius.l,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-    padding: space.xs,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.gutter,
-    marginVertical: space.m,
-  },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  timerOptions: { marginVertical: space.gutter },
-  queueTitle: { paddingHorizontal: space.gutter, marginTop: space.s, marginBottom: space.s },
-  queueRow: {
-    minHeight: 60,
-    marginHorizontal: space.s,
-    borderRadius: radius.m,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    paddingHorizontal: space.s,
-    paddingVertical: space.s,
-  },
-  queueMark: { width: 32, alignItems: 'center' },
-  queueText: { flex: 1, gap: 2 },
+  toText: { paddingHorizontal: space.gutter },
 });

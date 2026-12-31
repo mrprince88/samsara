@@ -11,13 +11,11 @@ import { useReadFirst } from './voice';
 
 export function TopBar({
   title,
-  left,
   right,
   close,
   floating,
 }: {
   title?: string;
-  left?: ReactNode;
   right?: ReactNode;
   /** A cross in place of the arrow, for screens that cover the tabs. */
   close?: boolean;
@@ -38,15 +36,13 @@ export function TopBar({
         />
       ) : null}
       <View pointerEvents="box-none" style={styles.bar}>
-        {left ?? (
-          <IconButton
-            name={close ? 'close' : 'back'}
-            label={close ? 'Close' : 'Back'}
-            filled={floating !== undefined}
-            onPress={() => navigation.goBack()}
-            testID="top_back"
-          />
-        )}
+        <IconButton
+          name={close ? 'close' : 'back'}
+          label={close ? 'Close' : 'Back'}
+          filled={floating !== undefined}
+          onPress={() => navigation.goBack()}
+          testID="top_back"
+        />
         <Animated.View
           importantForAccessibility={floating ? 'no-hide-descendants' : 'auto'}
           style={[styles.flex, floating && { opacity: floating }]}

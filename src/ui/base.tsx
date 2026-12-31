@@ -176,7 +176,6 @@ export function Chip({
   title,
   onPress,
   selected,
-  large,
   label,
   testID,
 }: {
@@ -186,7 +185,6 @@ export function Chip({
   onPress?: () => void;
   /** Leave out for a chip that isn't a switch. */
   selected?: boolean;
-  large?: boolean;
   testID?: string;
 }) {
   const colors = useColors();
@@ -199,13 +197,10 @@ export function Chip({
       // Drawn at 40, and pressed at 48.
       hitSlop={4}
       onPress={onPress}
-      style={[styles.chip, large && styles.chipLarge, { backgroundColor: selected ? colors.primary : colors.raised }]}
+      style={[styles.chip, { backgroundColor: selected ? colors.primary : colors.raised }]}
       testID={testID}
     >
-      <Txt
-        kind={large ? 'heading' : 'label'}
-        style={[styles.chipText, { color: selected ? colors.onPrimary : colors.text }]}
-      >
+      <Txt kind="label" style={[styles.chipText, { color: selected ? colors.onPrimary : colors.text }]}>
         {title}
       </Txt>
     </Press>
@@ -483,7 +478,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chipText: { fontWeight: '500' },
-  chipLarge: { minHeight: 48 },
   notice: {
     padding: 14,
     paddingRight: space.gutter,
