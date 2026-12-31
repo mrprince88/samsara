@@ -1,3 +1,4 @@
+import { inEnglishLetters } from './letters';
 import { LOOKUP_FIELDS, type LookupField, type MediaType } from './types';
 
 /** The app is for books in English and Hindi. These are all the ways the archive writes that. */
@@ -16,6 +17,8 @@ const OTHER_LETTERS = /[\u0370-\u08ff\u0980-\u1cff\u3040-\ud7ff\uf900-\ufaff\ufb
 /** Whether a book shows by its title that it's in another language. One that says it's in ours may quote a word of it. */
 export const looksForeign = ({ title, language }: { title: string; language: string | null }) =>
   OTHER_LETTERS.test(title) && !(language && /[a-z\u0900-\u097f]/i.test(title));
+
+const IN_HINDI = 'language:(hin OR hindi OR hi)';
 
 const FIELD: Record<LookupField, string> = { title: 'title', author: 'creator', subject: 'subject' };
 
@@ -44,8 +47,16 @@ export function searchQuery(keyword: string, filters: readonly LookupField[], ki
   const words = bySubject && telling.length > 0 ? telling : all;
   if (words.length === 0) return '';
   const fields = (filters.length > 0 ? filters : LOOKUP_FIELDS).map(filter => FIELD[filter]);
-  const found = words.map(word => `(${fields.map(field => `${field}:${word}`).join(' OR ')})`).join(' ');
-  return `${found} AND mediatype:(${kinds.join(' OR ')})`;
+  const inAny = (word: string) => `(${fields.map(field => `${field}:${word}`).join(' OR ')})`;
+  const found = words.map(inAny).join(' ');
+  const kind = `mediatype:(${kinds.join(' OR ')})`;
+  const spelled = words.map(inEnglishLetters);
+  if (spelled.every(ways => ways.length === 0)) return `${found} AND ${kind}`;
+  // The same words in English letters, but only for books in Hindi: राम isn't what an English book means by "ram".
+  const either = words.map((word, i) =>
+    inAny(spelled[i].length > 0 ? `(${[word, ...spelled[i]].join(' OR ')})` : word),
+  );
+  return `((${found}) OR (${either.join(' ')} AND (${IN_HINDI} OR (*:* AND NOT language:*)))) AND ${kind}`;
 }
 
 /** Everything by one person. Empty for a name without a letter in it. */
@@ -68,7 +79,6 @@ export function subjectQuery(subject: string, kind: MediaType): string {
 
 /* ---- Hindi ---- */
 
-const IN_HINDI = 'language:(hin OR hindi OR hi)';
 /** Novels, stories, plays and poems. Without these words, what's in Hindi is mostly scripture and horoscopes. */
 const LITERATURE = 'उपन्यास OR कहानी OR कहानियाँ OR कहानियां OR कविता OR कविताएँ OR नाटक';
 const IN_ENGLISH_LETTERS = 'upanyas OR kahani OR kahaniya OR kahaniyan OR natak OR kavita';
