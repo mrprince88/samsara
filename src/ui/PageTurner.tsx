@@ -3,13 +3,18 @@ import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import type { Block, Book } from '../data/epub';
 import { leafOf, leavesOf, stretchesOf, type Laid, type Leaf, type Stretch } from '../data/leaves';
 import { Loading, Txt } from './base';
-import { askSizes, BLANK, BlockView } from './BookBlock';
+import { askSizes, BLANK, BlockView, Heard } from './BookBlock';
 import { glideTo, Touch } from './motion';
 import { useReadingType } from './reading';
 
 export interface Turner {
   /** Goes to the page a block begins on. */
   show: (block: number) => void;
+  /**
+   * Turns to the page with the line that's so far into a block, from 0 to 1, if it isn't open. True if it is, or will be.
+   * Unless it's `led`, nothing turns.
+   */
+  follow: (block: number, part: number, led: boolean) => boolean;
 }
 
 /** A stretch of the book once it's laid out and divided into pages. */
@@ -41,6 +46,7 @@ export function PageTurner({
   bottom,
   margin,
   resting,
+  spoken = -1,
   onPlace,
   onPress,
   onTurn,
@@ -58,6 +64,8 @@ export function PageTurner({
   margin: number;
   /** Something lies over the page, and a tap anywhere puts it away. */
   resting: boolean;
+  /** The block that's being read aloud, which stands out from the others, or -1. */
+  spoken?: number;
   /** The first block of the page, and the last. */
   onPlace: (first: number, last: number) => void;
   onPress: () => void;
@@ -120,7 +128,7 @@ export function PageTurner({
   }, [place, last]);
 
   const row = useRef(new Animated.Value(0)).current;
-  const turn = (step: 1 | -1) => {
+  const turn = (step: 1 | -1, byHand = true) => {
     const to = step > 0 ? next : previous;
     if (!to) return glideTo(row, at.turned, 180);
     const turned = at.turned + step;
@@ -129,11 +137,29 @@ export function PageTurner({
       block: to.of.from + to.of.leaves[to.leaf].place,
       leaf: { id: `${layout}/${idOf(to.of)}`, index: to.leaf },
     });
-    glideTo(row, turned, 260);
-    onTurn();
+    glideTo(row, turned, byHand ? 260 : 420);
+    if (byHand) onTurn();
   };
   useImperativeHandle(ref, () => ({
     show: block => setAt(old => ({ turned: old.turned, block, leaf: null })),
+    follow: (block, part, led) => {
+      if (!now) return at.block === block;
+      const isOn = (spot: Spot | null) =>
+        spot !== null &&
+        block >= spot.of.from &&
+        block < spot.of.to &&
+        leafOf(spot.of.leaves, spot.of.laid, block - spot.of.from, part) === spot.leaf;
+      if (isOn({ of: now, leaf })) return true;
+      if (!led) return false;
+      // The next page turns as it would by hand. Any other is simply there.
+      if (isOn(next)) turn(1, false);
+      else {
+        const inside = block >= now.from && block < now.to;
+        const index = inside ? leafOf(now.leaves, now.laid, block - now.from, part) : 0;
+        setAt(old => ({ turned: old.turned, block, leaf: inside ? { id, index } : null }));
+      }
+      return true;
+    },
   }));
 
   const latest = useRef({ turn, turned: at.turned, width: box.width, open: { next, previous } });
@@ -187,6 +213,7 @@ export function PageTurner({
                 blocks={book.blocks}
                 dir={dir}
                 left={(at.turned + i - 1) * box.width + margin}
+                spoken={spoken}
                 spot={spot}
                 top={top}
                 width={across}
@@ -230,6 +257,7 @@ export function PageTurner({
 /** One page, cut out of its stretch. */
 function LeafView({
   spot,
+  spoken,
   blocks,
   dir,
   left,
@@ -237,6 +265,7 @@ function LeafView({
   width,
 }: {
   spot: Spot;
+  spoken: number;
   blocks: readonly Block[];
   dir: string;
   left: number;
@@ -250,13 +279,15 @@ function LeafView({
     <View style={[styles.leaf, { left, top, width, height: leaf.to - leaf.from }]}>
       {shown.map((one, i) => (
         <View key={i} style={[styles.block, { top: one.top - leaf.from, height: one.height }]}>
-          <BlockView
-            block={blocks[from + leaf.first + i]}
-            dir={dir}
-            // A picture whose size came too late to be counted fits into the room it was given.
-            tallest={Math.max(1, one.height - one.before - one.after)}
-            width={width}
-          />
+          <Heard index={from + leaf.first + i} spoken={spoken}>
+            <BlockView
+              block={blocks[from + leaf.first + i]}
+              dir={dir}
+              // A picture whose size came too late to be counted fits into the room it was given.
+              tallest={Math.max(1, one.height - one.before - one.after)}
+              width={width}
+            />
+          </Heard>
         </View>
       ))}
     </View>

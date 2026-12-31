@@ -29,7 +29,12 @@ import org.samsara.app.R
 /** Owns playback. Everything else, including React Native, is a remote control for it. */
 @OptIn(UnstableApi::class)
 class PlayerService : MediaSessionService() {
-  private lateinit var player: ExoPlayer
+  /** The one that's on: for recordings, or for what's read aloud. */
+  private lateinit var player: Player
+  private lateinit var recordings: ExoPlayer
+
+  /** Only there once something has been read aloud. */
+  private var voice: VoicePlayer? = null
   private lateinit var session: MediaSession
   private lateinit var store: PlayerStore
   private val handler = Handler(Looper.getMainLooper())
@@ -61,7 +66,7 @@ class PlayerService : MediaSessionService() {
       .setUsage(C.USAGE_MEDIA)
       .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
       .build()
-    player = ExoPlayer.Builder(this)
+    recordings = ExoPlayer.Builder(this)
       .setAudioAttributes(attributes, true)
       .setHandleAudioBecomingNoisy(true)
       .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -69,8 +74,9 @@ class PlayerService : MediaSessionService() {
       .setSeekBackIncrementMs(SKIP_MS)
       .setSeekForwardIncrementMs(SKIP_MS)
       .build()
-    player.playbackParameters = PlaybackParameters(store.speed)
-    player.addListener(PlaceKeeper())
+    recordings.playbackParameters = PlaybackParameters(store.speed)
+    recordings.addListener(PlaceKeeper(recordings))
+    player = if (store.isAloud) voice() else recordings
 
     val openApp = PendingIntent.getActivity(
       this,
@@ -100,8 +106,34 @@ class PlayerService : MediaSessionService() {
     running = false
     handler.removeCallbacksAndMessages(null)
     session.release()
-    player.release()
+    recordings.release()
+    voice?.release()
     super.onDestroy()
+  }
+
+  private fun voice() = voice ?: VoicePlayer(this, store, ::showParagraph).also {
+    it.playbackParameters = PlaybackParameters(store.voiceSpeed)
+    it.addListener(PlaceKeeper(it))
+    voice = it
+  }
+
+  /** Recordings are played, and texts are read aloud. Whichever does it, there's one session, and one queue. */
+  private fun usePlayerFor(items: List<MediaItem>) {
+    val next = if (PlayerStore.isAloud(items)) voice() else recordings
+    if (next === player) return
+    val last = player
+    last.pause()
+    last.stop()
+    last.clearMediaItems()
+    next.repeatMode = last.repeatMode
+    player = next
+    session.player = next
+  }
+
+  private fun tell(change: Bundle.() -> Unit) = session.setSessionExtras(Bundle(session.sessionExtras).apply(change))
+
+  private fun showParagraph(paragraph: Int) {
+    if (session.sessionExtras.getInt(PARAGRAPH, -1) != paragraph) tell { putInt(PARAGRAPH, paragraph) }
   }
 
   /** While an episode is `going`, how far it has got is only kept in mind. It's written down when it stops or makes way. */
@@ -124,7 +156,7 @@ class PlayerService : MediaSessionService() {
     val delay = (minutes * 60_000).toLong()
     val at = if (delay > 0) System.currentTimeMillis() + delay else 0
     if (delay > 0) handler.postDelayed(sleep, delay)
-    session.setSessionExtras(Bundle().apply { putLong(SLEEP_AT, at) })
+    tell { putLong(SLEEP_AT, at) }
   }
 
   /** Only what's told about the tracks changes, so they go on playing. */
@@ -147,24 +179,28 @@ class PlayerService : MediaSessionService() {
     store.clearQueue()
   }
 
-  private inner class PlaceKeeper : Player.Listener {
+  private inner class PlaceKeeper(private val its: Player) : Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+      if (its !== player) return
       handler.removeCallbacks(saveTick)
       if (isPlaying) handler.postDelayed(saveTick, SAVE_EVERY_MS) else savePlace()
     }
 
-    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = savePlace()
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+      if (its === player) savePlace()
+    }
 
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-      if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) showArt()
+      if (its === player && reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) showArt()
     }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
-      store.speed = playbackParameters.speed
+      if (its === recordings) store.speed = playbackParameters.speed else store.voiceSpeed = playbackParameters.speed
     }
 
     /** A downloaded track may have been deleted since it was queued. Carry on from the archive's copy. */
     override fun onPlayerError(error: PlaybackException) {
+      if (its !== recordings || its !== player) return
       val item = player.currentMediaItem ?: return
       val online = item.mediaMetadata.extras?.getString(PlayerStore.ONLINE).orEmpty()
       if (online.isEmpty() || item.localConfiguration?.uri?.scheme.orEmpty().startsWith("http")) return
@@ -176,7 +212,7 @@ class PlayerService : MediaSessionService() {
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
-      if (playbackState != Player.STATE_ENDED) return
+      if (playbackState != Player.STATE_ENDED || its !== player || player.currentMediaItem == null) return
       // The book is finished: rest at its beginning, ready to start over.
       savePlace()
       val itemId = player.currentMediaItem?.mediaMetadata?.extras?.getString(PlayerStore.ITEM_ID)
@@ -190,7 +226,7 @@ class PlayerService : MediaSessionService() {
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo) =
       MediaSession.ConnectionResult.AcceptedResultBuilder(session)
         .setAvailableSessionCommands(
-          MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP).add(SLEEP).add(ART).build(),
+          MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP).add(SLEEP).add(ART).add(VOICE).build(),
         )
         .build()
 
@@ -203,6 +239,7 @@ class PlayerService : MediaSessionService() {
       when (customCommand.customAction) {
         STOP.customAction -> stopEverything()
         SLEEP.customAction -> setSleepTimer(args.getDouble(MINUTES))
+        VOICE.customAction -> voice?.changeVoice()
         ART.customAction -> {
           art = args.getString(PlayerStore.ITEM_ID).orEmpty() to Uri.parse(args.getString(PICTURE))
           showArt()
@@ -219,6 +256,17 @@ class PlayerService : MediaSessionService() {
       mediaItems.map { it.buildUpon().setUri(it.requestMetadata.mediaUri).build() }.toMutableList(),
     )
 
+    override fun onSetMediaItems(
+      mediaSession: MediaSession,
+      controller: MediaSession.ControllerInfo,
+      mediaItems: MutableList<MediaItem>,
+      startIndex: Int,
+      startPositionMs: Long,
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+      usePlayerFor(mediaItems)
+      return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+    }
+
     /** A headset button or the system's media card can restart a queue after the process has gone. */
     override fun onPlaybackResumption(
       mediaSession: MediaSession,
@@ -227,6 +275,7 @@ class PlayerService : MediaSessionService() {
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
       val items = store.mediaItems()
       if (items.isEmpty()) return Futures.immediateFailedFuture(IllegalStateException("Nothing to resume"))
+      usePlayerFor(items)
       return Futures.immediateFuture(
         MediaSession.MediaItemsWithStartPosition(items, store.index.coerceIn(items.indices), store.positionMs),
       )
@@ -237,13 +286,17 @@ class PlayerService : MediaSessionService() {
     val STOP = SessionCommand("samsara.STOP", Bundle.EMPTY)
     val SLEEP = SessionCommand("samsara.SLEEP", Bundle.EMPTY)
     val ART = SessionCommand("samsara.ART", Bundle.EMPTY)
+    val VOICE = SessionCommand("samsara.VOICE", Bundle.EMPTY)
     const val MINUTES = "minutes"
     const val PICTURE = "picture"
     const val SLEEP_AT = "sleepAt"
 
+    /** Which paragraph is being read aloud, or -1. */
+    const val PARAGRAPH = "paragraph"
+
     private const val SAVE_EVERY_MS = 5_000L
-    private const val RESTART_AFTER_MS = 5_000L
-    private const val SKIP_MS = 10_000L
+    const val RESTART_AFTER_MS = 5_000L
+    const val SKIP_MS = 10_000L
 
     @Volatile
     var running = false

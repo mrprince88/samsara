@@ -54,6 +54,9 @@ export function Dialog({
   );
 }
 
+/** Room on either side of what's in a sheet. */
+export const SHEET_SIDE = 20;
+
 /** What a sheet or a question is about. A screen reader starts here. */
 export function SheetTitle({ children, style }: { children: string; style?: StyleProp<TextStyle> }) {
   return (
@@ -140,7 +143,7 @@ export function Sheet({
         ) : (
           <ScrollView
             contentContainerStyle={{
-              paddingHorizontal: 20,
+              paddingHorizontal: SHEET_SIDE,
               paddingTop: space.xs,
               paddingBottom: insets.bottom + space.l,
             }}
@@ -269,7 +272,7 @@ export function SwipeAway({ onDelete, children }: { onDelete: () => void; childr
 }
 
 const styles = StyleSheet.create({
-  tall: { flex: 1, paddingHorizontal: 20, paddingTop: space.xs },
+  tall: { flex: 1, paddingHorizontal: SHEET_SIDE, paddingTop: space.xs },
   flex: { flex: 1 },
   scrim: {
     flex: 1,

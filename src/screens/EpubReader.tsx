@@ -4,15 +4,23 @@ import React, { type ReactNode, useEffect, useMemo, useRef, useState } from 'rea
 import { Animated, BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Block, Book, Contents } from '../data/epub';
-import { pageOf, keepPage } from '../data/library';
+import { getDetail, pageOf, keepPage } from '../data/library';
 import { loadBeginning, loadBook } from '../data/openBook';
 import { chapterAt, chapterName, minutesInto, minutesLeft, sayMinutes } from '../data/place';
 import { formatSize } from '../data/text';
 import { Device, Downloads } from '../native';
+import { readAloud, useFollow, useIsAloud, useSpoken } from '../state/aloud';
+import { showMessage } from '../state/messages';
+import { usePlayer } from '../state/player';
 import { usePrefs } from '../state/prefs';
+import { aloudOf, blockHeard, listenFrom, recordingOf, type HeardAt } from '../state/together';
 import { radius, space, useColors } from '../theme';
 import { FullMessage, Icon, IconButton, Loading, Txt } from '../ui/base';
-import { BlockView } from '../ui/BookBlock';
+import { BlockView, Heard } from '../ui/BookBlock';
+import { PLAYER_BAR } from '../ui/dock';
+import { followDown } from '../ui/follow';
+import { FromHere } from '../ui/FromHere';
+import { MiniPlayer } from '../ui/MiniPlayer';
 import { Appear, glideTo, springTo, Touch } from '../ui/motion';
 import { Opening } from '../ui/Opening';
 import { Sheet, SheetTitle } from '../ui/overlay';
@@ -43,6 +51,8 @@ const BAR = 64;
 
 export function EpubReader({
   fileId,
+  itemId,
+  heard,
   uri,
   title,
   author,
@@ -50,6 +60,10 @@ export function EpubReader({
   onOnline,
 }: {
   fileId: string;
+  /** What the archive calls the book it's from. */
+  itemId: string;
+  /** Where someone was in its recording, if they come from there. */
+  heard?: HeardAt;
   /** A file on the device, or an https address to read it from. */
   uri: string;
   title: string;
@@ -79,6 +93,21 @@ export function EpubReader({
   if (way.sideways !== sideways) setWay({ sideways, from: place });
   const read = useRef(new Animated.Value(0)).current;
 
+  // Whoever comes from the recording is taken to where it was. A second time too, if they come from there again.
+  const coming = useRef(heard);
+  const came = useRef(heard);
+  const arriveFrom = (at: HeardAt, whole: Book): number | null => {
+    coming.current = undefined;
+    const block = blockHeard(at, aloudOf(title, whole));
+    if (block === null) showMessage("The place couldn't be found. You're on the page you left.");
+    else keepPage(fileId, block + 1, whole.blocks.length);
+    return block;
+  };
+  const latest = useRef(arriveFrom);
+  useEffect(() => {
+    latest.current = arriveFrom;
+  });
+
   useEffect(() => {
     let current = true;
     let done = false;
@@ -86,6 +115,7 @@ export function EpubReader({
     loadBeginning(fileId, uri)
       .then(beginning => {
         // Whoever was further in than this waits for their page.
+        if (coming.current) return;
         if (beginning && current && !done && beginning.book.blocks.length > Math.max(start, 0) + 5) {
           setState({ status: 'ready', ...beginning, whole: false });
         }
@@ -94,8 +124,13 @@ export function EpubReader({
     loadBook(fileId, uri)
       .then(({ dir, book }) => {
         done = true;
-        if (current)
-          setState(book.blocks.length > 0 ? { status: 'ready', dir, book, whole: true } : { status: 'failed' });
+        if (!current) return;
+        const block = coming.current && book.blocks.length > 0 ? latest.current(coming.current, book) : null;
+        if (block !== null) {
+          setWay(old => ({ ...old, from: block }));
+          setPlace(block);
+        }
+        setState(book.blocks.length > 0 ? { status: 'ready', dir, book, whole: true } : { status: 'failed' });
       })
       .catch(() => {
         done = true;
@@ -114,10 +149,54 @@ export function EpubReader({
   // Some contents list no more than a preface. Hours are left in the book then, not in the chapter.
   const ofBook = contents.length < 2 || minutesLeft(sums, contents, contents[chapter]?.index ?? 0) > LONGEST_CHAPTER;
   const left = ready?.whole ? minutesLeft(sums, ofBook ? NO_CONTENTS : contents, place) : null;
+  // While it's read aloud the page goes along with the voice, until someone turns to another one.
+  const led = useRef(true);
+  const byHand = useRef(false);
   const goTo = (index: number) => {
+    led.current = false;
     setPlace(index);
     if (sideways) return turner.current?.show(index);
     list.current?.scrollToIndex({ index, animated: false, viewOffset: reader ? 0 : -(insets.top + BAR) });
+  };
+
+  const jump = useRef(goTo);
+  useEffect(() => {
+    jump.current = goTo;
+  });
+  const recording = recordingOf(itemId);
+  const isAloud = useIsAloud(fileId);
+  const isPlayed = usePlayer(s => recording !== undefined && s.queue.tracks[s.index]?.itemId === recording);
+  const listening = isAloud || isPlayed;
+  const spoken = useSpoken(fileId);
+  const { height } = useWindowDimensions();
+  useFollow(fileId, isAloud && ready?.whole ? aloudOf(title, ready.book).words : undefined, (block, part) => {
+    if (byHand.current) return;
+    led.current = sideways
+      ? turner.current?.follow(block, part, led.current) ?? true
+      : followDown(list.current, block, part, led.current, { top: reader ? 0 : insets.top + BAR, height });
+  });
+  useEffect(() => {
+    if (!heard || !ready?.whole || came.current === heard) return;
+    came.current = heard;
+    const block = latest.current(heard, ready.book);
+    if (block !== null) jump.current(block);
+  }, [heard, ready]);
+
+  const listen = async () => {
+    if (!ready) return;
+    const text = aloudOf(title, ready.book);
+    if (recording) {
+      try {
+        if (await listenFrom(recording, text, place)) return setAround('nothing');
+      } catch {
+        showMessage("The recording can't be reached, so your phone reads it.");
+      }
+    }
+    led.current = true;
+    const source = { key: fileId, kind: 'book' as const, itemId, blocks: ready.book.blocks.length };
+    const language = getDetail(itemId)?.language;
+    readAloud({ source, title, author: author ?? '', cover: cover ?? '', language, text }, place);
+    setAround('nothing');
   };
 
   const open = around === 'all';
@@ -133,13 +212,26 @@ export function EpubReader({
   /** The first block on the screen, and the last. */
   const arrive = (first: number, last: number) => {
     setPlace(first);
+    byHand.current = false;
     if (!ready?.whole) return;
-    keepPage(fileId, first + 1, ready.book.blocks.length);
+    // The voice is further on than the top of the page.
+    keepPage(fileId, (spoken >= first && spoken <= last ? spoken : first) + 1, ready.book.blocks.length);
     glideTo(read, (last + 1) / ready.book.blocks.length, 500);
   };
 
   const controls = ready ? (
     <>
+      {ready.whole ? (
+        <FromHere
+          raised
+          plays
+          icon="audio"
+          title="Listen from here"
+          text={recording ? chapterName(contents[chapter]?.title ?? title) : 'Read to you by your phone’s own voice'}
+          onPress={listen}
+          testID="listen_from_here"
+        />
+      ) : null}
       {ready.whole ? (
         <Chapters
           contents={contents}
@@ -210,13 +302,18 @@ export function EpubReader({
               <PageTurner
                 ref={turner}
                 book={ready.book}
-                bottom={Math.max(insets.bottom, space.s) + 28 + 18 * Math.min(fontScale, 1.4)}
+                // Room for the line at the foot, or for the bar of what's playing.
+                bottom={Math.max(insets.bottom, space.s) + Math.max(PLAYER_BAR + 4, 28 + 18 * Math.min(fontScale, 1.4))}
                 dir={ready.dir}
                 margin={marginOf(width)}
                 onPlace={arrive}
                 onPress={() => setAround(open ? 'nothing' : 'all')}
-                onTurn={() => setAround('nothing')}
+                onTurn={() => {
+                  led.current = false;
+                  setAround('nothing');
+                }}
                 resting={open}
+                spoken={spoken}
                 start={Math.min(way.from, ready.book.blocks.length - 1)}
                 top={insets.top + BAR - space.s}
                 whole={ready.whole}
@@ -227,7 +324,12 @@ export function EpubReader({
                 dir={ready.dir}
                 whole={ready.whole}
                 list={list}
-                onDrag={() => setAround('nothing')}
+                onDrag={() => {
+                  led.current = false;
+                  byHand.current = true;
+                  setAround('nothing');
+                }}
+                spoken={spoken}
                 onPress={() => setAround(open ? 'nothing' : 'all')}
                 onPlace={arrive}
                 start={Math.min(way.from, ready.book.blocks.length - 1)}
@@ -246,8 +348,9 @@ export function EpubReader({
               />
             )}
             {reader ? null : bar}
+            {listening ? <Playing shown={!open || reader} clear={sideways} /> : null}
             <Foot
-              shown={!open || reader}
+              shown={(!open || reader) && !listening}
               clear={sideways}
               read={read}
               left={
@@ -438,6 +541,33 @@ function Foot({
   );
 }
 
+/** The bar of what's playing, in the place of the line at the foot. */
+function Playing({ shown, clear }: { shown: boolean; clear: boolean }) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { color } = usePaper();
+  const away = useAway(shown);
+  const reader = useScreenReader();
+  return (
+    <Animated.View
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+      pointerEvents={shown ? 'box-none' : 'none'}
+      style={[
+        reader ? styles.footBelow : styles.foot,
+        {
+          paddingHorizontal: Math.max(0, (width - 640) / 2),
+          paddingBottom: Math.max(insets.bottom, space.s),
+          backgroundImage: clear ? undefined : `linear-gradient(180deg, ${color}00 0%, ${color} 60%, ${color} 100%)`,
+          opacity: away.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+        },
+      ]}
+    >
+      <MiniPlayer />
+    </Animated.View>
+  );
+}
+
 function Panel({ shown, children }: { shown: boolean; children: ReactNode }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -558,6 +688,7 @@ function Pages({
   list,
   whole,
   start,
+  spoken,
   onPlace,
   onPress,
   onDrag,
@@ -568,6 +699,8 @@ function Pages({
   whole: boolean;
   list: React.RefObject<FlashListRef<Block> | null>;
   start: number;
+  /** The paragraph that's being read aloud, or -1. */
+  spoken: number;
   /** The first paragraph on the screen, and the last. */
   onPlace: (first: number, last: number) => void;
   onPress: () => void;
@@ -584,6 +717,28 @@ function Pages({
   // Saved once movement stops, however it began: a fling, a slow drag or a jump from the contents.
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(settle.current), []);
+  const settled = () => {
+    const pages = list.current;
+    const shown = pages?.computeVisibleIndices();
+    if (!pages || !shown || shown.startIndex < 0) return;
+    // What's still under the bar has been read.
+    const line = pages.getAbsoluteLastScrollOffset() - pages.getFirstItemOffset() + top + 1;
+    let first = shown.startIndex;
+    while (first < shown.endIndex) {
+      const box = pages.getLayout(first);
+      if (!box || box.y + box.height > line) break;
+      first++;
+    }
+    onPlace(first, shown.endIndex);
+  };
+  const latest = useRef(settled);
+  useEffect(() => {
+    latest.current = settled;
+  });
+  const wait = () => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => latest.current(), 250);
+  };
   return (
     <FlashList
       ref={list}
@@ -593,32 +748,21 @@ function Pages({
         paddingBottom: reader ? space.l : insets.bottom + 96,
       }}
       data={book.blocks}
-      extraData={`${size}${font}${reader}${paper.name}`}
+      extraData={`${size}${font}${reader}${paper.name}${spoken}`}
       getItemType={block => block.type}
       initialScrollIndex={start > 0 ? start : undefined}
       initialScrollIndexParams={{ viewOffset: -top }}
       keyExtractor={(_, i) => String(i)}
       ListFooterComponent={whole ? null : <Loading />}
       onScrollBeginDrag={onDrag}
-      onScroll={() => {
-        clearTimeout(settle.current);
-        settle.current = setTimeout(() => {
-          const pages = list.current;
-          const shown = pages?.computeVisibleIndices();
-          if (!pages || !shown || shown.startIndex < 0) return;
-          // What's still under the bar has been read.
-          const line = pages.getAbsoluteLastScrollOffset() - pages.getFirstItemOffset() + top + 1;
-          let first = shown.startIndex;
-          while (first < shown.endIndex) {
-            const box = pages.getLayout(first);
-            if (!box || box.y + box.height > line) break;
-            first++;
-          }
-          onPlace(first, shown.endIndex);
-        }, 250);
-      }}
-      renderItem={({ item }: ListRenderItemInfo<Block>) => {
-        const block = <BlockView block={item} dir={dir} width={width - margin * 2} />;
+      onScroll={wait}
+      onScrollEndDrag={wait}
+      renderItem={({ item, index }: ListRenderItemInfo<Block>) => {
+        const block = (
+          <Heard index={index} spoken={spoken}>
+            <BlockView block={item} dir={dir} width={width - margin * 2} />
+          </Heard>
+        );
         // A screen reader would offer "double-tap to activate" on every paragraph. The bar has a button for it.
         if (reader) return <View>{block}</View>;
         return (

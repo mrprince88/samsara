@@ -26,6 +26,7 @@ ICONS = {
   "repeat": REPEAT, "repeat_one": REPEAT + " M10.8,10.9 L12.3,9.9 V14.3",
   "clock": C(12, 12, 8) + " M12,7.5 V12 L15,14",
   "mic": "M12,3.5 a2.8,2.8 0 0 1 2.8,2.8 V11 a2.8,2.8 0 0 1 -5.6,0 V6.3 A2.8,2.8 0 0 1 12,3.5 Z M5.5,11 a6.5,6.5 0 0 0 13,0 M12,17.5 V21",
+  "voice": "M4.5,10 V14 M8.3,6.5 V17.5 M12,3.5 V20.5 M15.7,7.5 V16.5 M19.5,10 V14",
   "audio": "M4.5,14 V12 a7.5,7.5 0 0 1 15,0 V14 M4.5,14 h3 v5.5 h-1.5 a1.5,1.5 0 0 1 -1.5,-1.5 Z M19.5,14 h-3 v5.5 h1.5 a1.5,1.5 0 0 0 1.5,-1.5 Z",
   "book": "M12,6.5 C10,5 7,4.5 4,4.8 V18.3 C7,18 10,18.5 12,20 C14,18.5 17,18 20,18.3 V4.8 C17,4.5 14,5 12,6.5 Z M12,6.5 V20",
   "trash": "M5,7 H19 M9.5,7 V4.5 H14.5 V7 M7,7 L7.8,20 H16.2 L17,7 M10.5,11 V16 M13.5,11 V16",
@@ -55,6 +56,26 @@ for name, path in ICONS.items():
     (out / f"{name}.xml").write_text(
         '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" '
         f'android:viewportWidth="24" android:viewportHeight="24">\n    <path {paint} />\n</vector>\n')
+
+# The dial of voices: a piece of its ring, and the marks below it. ui/VoiceDial.tsx turns them around the same middle.
+import math
+RIM, STOP = 318, 18
+def on(r, degrees):
+    a = math.radians(degrees)
+    return f"{60 + r * math.sin(a):.2f},{RIM + 6 - r * math.cos(a):.2f}"
+def drawing(name, height, paths):
+    (out.parent / "drawings" / f"{name}.xml").write_text(
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="120dp" '
+        f'android:height="{height}dp" android:viewportWidth="120" android:viewportHeight="{height}">\n{paths}</vector>\n')
+line = ('    <path android:strokeColor="#FFFFFF" android:strokeWidth="%s" android:strokeLineCap="round" '
+        'android:strokeLineJoin="round" %sandroid:pathData="%s" />\n')
+top, foot, side = RIM - 4, RIM - 74, STOP / 2 - 2.1
+drawing("dial_piece", 120, line % (20, 'android:fillColor="#FFFFFF" ',
+    f"M{on(top, -side)} A{top},{top} 0 0 1 {on(top, side)} L{on(foot, side)} A{foot},{foot} 0 0 0 {on(foot, -side)} Z"))
+drawing("dial_marks", 120, "".join(
+    line % ("1.8" if n else "2.4", "", f"M{on(RIM - 92, n * STOP / 8)} L{on(RIM - (101 if n else 109), n * STOP / 8)}")
+    for n in range(-4, 4)))
+
 lines = ["/** Written by scripts/icons.py. */", "export const icons = {"]
 lines += [f"  {n}: require('./{n}.xml')," for n in ICONS] + ["} as const;", "", "export type IconName = keyof typeof icons;", ""]
 (out / "index.ts").write_text("\n".join(lines))

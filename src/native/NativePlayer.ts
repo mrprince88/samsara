@@ -13,6 +13,8 @@ export type PlayerSnapshot = {
   repeat: CodegenTypes.Int32;
   /** Wall-clock time at which the sleep timer stops playback; 0 when off. */
   sleepAt: number;
+  /** Which paragraph of a text is being read aloud. -1 when nothing is. */
+  paragraph: CodegenTypes.Int32;
   /** Wall-clock time of this snapshot, for working out the position between events. */
   at: number;
   error: string;
@@ -31,6 +33,22 @@ export interface Spec extends TurboModule {
   heardIn(itemId: string): string;
 
   setQueue(queueJson: string, index: CodegenTypes.Int32, positionMs: number, play: boolean): void;
+  /**
+   * Has the phone's own voice read what's in this queue. Its tracks say which paragraphs they are made of, and `wordsJson`
+   * has all of those: `{ language, paragraphs }`.
+   */
+  readAloud(queueJson: string, wordsJson: string, index: CodegenTypes.Int32, positionMs: number): void;
+  /**
+   * The phone's voices for a language, that is the first two letters of it, and those it can get: `{ voices: [{ name,
+   * region, place, here }], now }`.
+   */
+  voices(language: string): Promise<string>;
+  /** Has the phone get a voice it doesn't have yet. `voices` says when it's there. */
+  fetchVoice(name: string): void;
+  /** Reads on in this voice, now and from then on. */
+  setVoice(language: string, name: string): void;
+  /** Where another voice can be added to the phone. */
+  openVoiceSettings(): void;
   /** The address of the picture that was made of a drawn cover, or an empty string. */
   artOf(cover: string): string;
   /** Makes one of what's rendered with this `nativeID`. Resolves to its address, or an empty string if that failed. */

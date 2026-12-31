@@ -23,6 +23,7 @@ export const icons = {
   repeat_one: require('./repeat_one.xml'),
   clock: require('./clock.xml'),
   mic: require('./mic.xml'),
+  voice: require('./voice.xml'),
   audio: require('./audio.xml'),
   book: require('./book.xml'),
   trash: require('./trash.xml'),

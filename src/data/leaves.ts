@@ -103,9 +103,10 @@ export function leavesOf(laid: readonly Laid[], room: number): Leaf[] {
   return leaves.length > 0 ? leaves : [{ from: 0, to: 0, first: 0, last: Math.max(0, laid.length - 1), place: 0 }];
 }
 
-/** The page a block begins on. */
-export function leafOf(leaves: readonly Leaf[], laid: readonly Laid[], block: number): number {
-  const start = laid[block] ? startOf(laid[block]) : 0;
+/** The page a block begins on, or the one that has the line this far into it, from 0 to 1. */
+export function leafOf(leaves: readonly Leaf[], laid: readonly Laid[], block: number, part = 0): number {
+  const one = laid[block];
+  const start = one ? startOf(one) + part * Math.max(0, endOf(one) - startOf(one)) : 0;
   let at = 0;
   while (at + 1 < leaves.length && leaves[at + 1].from <= start + HAIR) at++;
   return at;

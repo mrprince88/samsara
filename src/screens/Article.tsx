@@ -1,7 +1,15 @@
 import { useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Share, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import {
+  Animated,
+  Share,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   articleAfter,
@@ -17,6 +25,7 @@ import {
   keptText,
   partRead,
   peopleIn,
+  pictureOf,
   sayWhen,
   siteOf,
   sourceOf,
@@ -25,6 +34,7 @@ import {
   type Article,
   type ArticleText,
 } from '../data/articles';
+import { aloudText, type AloudText } from '../data/aloud';
 import type { Block } from '../data/epub';
 import { bookByOneOf, otherForm } from '../data/library';
 import { minutesInto, minutesLeft, sayMinutes } from '../data/place';
@@ -32,17 +42,21 @@ import { formatLength, shortTitle } from '../data/text';
 import type { Item } from '../data/types';
 import { openItem } from '../nav/actions';
 import type { Route } from '../nav/types';
+import { Player } from '../native';
+import { readAloud, useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { useToday } from '../state/articles';
 import { useBookInView } from '../state/book';
+import { usePlayer } from '../state/player';
 import { usePrefs } from '../state/prefs';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { subjectLook } from '../theme/subjects';
 import { ArticleActions, openNext, openWebsite, setBarsAway, useBarsAway, useReading } from '../ui/ArticleActions';
 import { Button, FullMessage, Icon, Skeleton, Txt } from '../ui/base';
-import { BlockView } from '../ui/BookBlock';
+import { BlockView, Heard } from '../ui/BookBlock';
 import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
 import { useDockSpace, usePane } from '../ui/dock';
+import { followDown } from '../ui/follow';
 import { Appear, glideTo, Press } from '../ui/motion';
 import { PageReader, type Outcome } from '../ui/PageReader';
 import { PlayButton } from '../ui/PlayButton';
@@ -147,6 +161,18 @@ function useText(article: Article) {
 }
 
 const NO_BLOCKS: Block[] = [];
+
+/** Its title comes first, in the same breath as its first paragraph. */
+function aloudArticle(title: string, blocks: readonly Block[]): AloudText {
+  const text = aloudText(title, blocks, []);
+  const [part] = text.parts;
+  const first = text.words.findIndex(Boolean);
+  if (!part || first < 0) return text;
+  const before = `${title.replace(/[\s.]+$/, '')}${/[!?…]\s*$/.test(title) ? '' : '.'} `;
+  const words = text.words.map((said, i) => (i === first ? before + said : said));
+  return { words, parts: [{ ...part, letters: part.letters + before.length }] };
+}
+
 /** The buttons at the top, and the room around them. */
 const BAR = 60;
 /** How far someone scrolls before the bars step aside or come back. */
@@ -168,8 +194,38 @@ function Page({ article }: { article: Article }) {
   const sums = useMemo(() => minutesInto(blocks), [blocks]);
   const margin = Math.max(space.l, (width - 640) / 2);
 
+  // While it's read aloud the page goes along with the voice, until someone turns to another part of it.
+  const isAloud = useIsAloud(id);
+  const spoken = useSpoken(id);
+  const aloud = useMemo(() => (isAloud ? aloudArticle(article.title, blocks) : null), [article.title, blocks, isAloud]);
+  const led = useRef(true);
+  const { height } = useWindowDimensions();
+  const room = { top: reader ? 0 : insets.top + BAR, height: height - (reader ? 0 : bottom) };
+  useFollow(id, aloud?.words, (block, part) => {
+    if (dragged.current || !here.current) return;
+    led.current = followDown(list.current, block, part, led.current, room);
+  });
+  const listen = () => {
+    const state = usePlayer.getState();
+    if (isAloud && state.playing) return Player.pause();
+    const first = firstOnScreen();
+    if (
+      isAloud &&
+      state.paragraph >= first &&
+      state.paragraph <= (list.current?.computeVisibleIndices().endIndex ?? -1)
+    )
+      return Player.play();
+    led.current = true;
+    setBarsAway(false);
+    const text = aloudArticle(article.title, blocks);
+    const source = { key: id, kind: 'article' as const, blocks: blocks.length };
+    const cover = pictureOf(article.picture, 'large') ?? '';
+    readAloud({ source, title: article.title, author: sourceOf(article), cover, text }, first);
+  };
+
   const [heroHeight, setHeroHeight] = useState(480);
   const [overHero, setOverHero] = useState(true);
+  const [moved, setMoved] = useState(false);
   const read = useRef(new Animated.Value(0)).current;
   const [left, setLeft] = useState<number | null>(null);
   const hero = subjectLook(article.subject);
@@ -206,20 +262,33 @@ function Page({ article }: { article: Article }) {
     return () => clearTimeout(timer);
   }, [blocks, from, insets.top]);
 
-  /** Saved once movement stops, however it began. */
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(settle.current), []);
-  const keepPlace = () => {
+  /** How far down the text the bar at the top reaches: what's above that has been read. */
+  const lineRead = (pages: FlashListRef<Block>) =>
+    pages.getAbsoluteLastScrollOffset() - pages.getFirstItemOffset() + insets.top + BAR;
+  const firstOnScreen = () => {
     const pages = list.current;
     const shown = pages?.computeVisibleIndices();
-    if (!pages || !shown || shown.startIndex < 0 || blocks.length === 0) return;
-    const line = pages.getAbsoluteLastScrollOffset() - pages.getFirstItemOffset() + insets.top + BAR;
+    if (!pages || !shown || shown.startIndex < 0) return 0;
+    const line = lineRead(pages);
     let first = shown.startIndex;
     while (first < shown.endIndex) {
       const box = pages.getLayout(first);
       if (!box || box.y + box.height > line) break;
       first++;
     }
+    return first;
+  };
+
+  /** Saved once movement stops, however it began. */
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(settle.current), []);
+  const keepPlace = () => {
+    dragged.current = false;
+    const pages = list.current;
+    const shown = pages?.computeVisibleIndices();
+    if (!pages || !shown || shown.startIndex < 0 || blocks.length === 0) return;
+    const line = lineRead(pages);
+    const first = firstOnScreen();
     // The last lines are on the screen: it has been read.
     const end = shown.endIndex >= blocks.length - 1;
     const part = end ? 1 : line <= 0 ? 0 : first / blocks.length;
@@ -228,14 +297,23 @@ function Page({ article }: { article: Article }) {
     setLeft(end ? 0 : minutesLeft(sums, [], first));
   };
 
+  const latest = useRef(keepPlace);
+  useEffect(() => {
+    latest.current = keepPlace;
+  });
+  const wait = () => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => latest.current(), 250);
+  };
+
   const before = useRef({ y: 0, turned: 0, down: false });
   const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
     const { y } = contentOffset;
-    clearTimeout(settle.current);
-    settle.current = setTimeout(keepPlace, 250);
+    wait();
     const over = y < heroHeight - insets.top - BAR / 2;
     if (over !== overHero) setOverHero(over);
+    if (y > 4 !== moved) setMoved(y > 4);
     const was = before.current;
     const down = y > was.y;
     if (down !== was.down) before.current = { y, turned: was.y, down };
@@ -252,7 +330,15 @@ function Page({ article }: { article: Article }) {
   useEffect(() => {
     if (status !== 'text') setBarsAway(false);
   }, [status]);
-  const bar = <TopButtons article={article} over={overHero} onWebsite={website} />;
+  const bar = (
+    <TopButtons
+      article={article}
+      over={overHero}
+      onListen={status === 'text' ? listen : undefined}
+      reading={spoken >= 0}
+      onWebsite={website}
+    />
+  );
   return (
     <View style={[styles.flex, { backgroundColor: paper.color }]}>
       <StatusIcons light={overHero ? isLight(hero.ink) : paper.dark} />
@@ -263,7 +349,7 @@ function Page({ article }: { article: Article }) {
           ref={list}
           contentContainerStyle={{ paddingBottom: bottom }}
           data={blocks}
-          extraData={`${step}${font}${paper.name}${width}`}
+          extraData={`${step}${font}${paper.name}${width}/${spoken}`}
           getItemType={block => block.type}
           keyExtractor={(_, i) => String(i)}
           ListHeaderComponent={
@@ -285,17 +371,29 @@ function Page({ article }: { article: Article }) {
             </View>
           }
           onScroll={onScroll}
-          onScrollBeginDrag={() => (dragged.current = true)}
-          renderItem={({ item }) => (
+          onScrollBeginDrag={() => {
+            dragged.current = true;
+            led.current = false;
+          }}
+          onScrollEndDrag={wait}
+          renderItem={({ item, index }) => (
             <View style={{ paddingHorizontal: margin }}>
-              <BlockView block={item} dir="" width={width - margin * 2} />
+              <Heard index={index} spoken={spoken}>
+                <BlockView block={item} dir="" width={width - margin * 2} />
+              </Heard>
             </View>
           )}
           scrollEventThrottle={32}
           showsVerticalScrollIndicator={false}
           testID="article_page"
         />
-        {reader ? null : <ClockShade shown={!overHero} color={paper.color} />}
+        {reader ? null : (
+          <>
+            {/* First its name passes under the clock, and then its text. */}
+            <ClockShade shown={moved && overHero} color={hero.ground} />
+            <ClockShade shown={!overHero} color={paper.color} />
+          </>
+        )}
         {reader ? null : bar}
         {status === 'text' && !reader ? <Foot read={read} left={left} margin={margin} /> : null}
       </View>
@@ -454,8 +552,22 @@ function Instead({ article, status, onPress }: { article: Article; status: Statu
 
 const LINES = ['100%', '94%', '98%', '62%', '100%', '91%', '40%'] as const;
 
-/** Back, the website and sharing, on discs that are seen on any picture and any paper. */
-function TopButtons({ article, over, onWebsite }: { article: Article; over: boolean; onWebsite: () => void }) {
+/** Back, listening, the website and sharing, on discs that are seen on any picture and any paper. */
+function TopButtons({
+  article,
+  over,
+  reading,
+  onListen,
+  onWebsite,
+}: {
+  article: Article;
+  over: boolean;
+  /** It's being read aloud. */
+  reading: boolean;
+  /** Given once there's a text to read aloud. */
+  onListen?: () => void;
+  onWebsite: () => void;
+}) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const reader = useScreenReader();
@@ -478,6 +590,15 @@ function TopButtons({ article, over, onWebsite }: { article: Article; over: bool
     >
       <Disc icon="back" label="Back" onPress={() => navigation.goBack()} testID="top_back" {...disc} />
       <View style={styles.flex} pointerEvents="none" />
+      {onListen ? (
+        <Disc
+          icon={reading ? 'pause' : 'audio'}
+          label={reading ? 'Stop reading aloud' : 'Read it to me'}
+          onPress={onListen}
+          testID="article_listen_aloud"
+          {...disc}
+        />
+      ) : null}
       <Disc
         icon="browser"
         label={`Open ${siteOf(article.link)} in your browser`}
@@ -504,7 +625,7 @@ function Disc({
   onPress,
   testID,
 }: {
-  icon: 'back' | 'browser' | 'share';
+  icon: 'audio' | 'back' | 'browser' | 'pause' | 'share';
   label: string;
   back: string;
   front: string;
@@ -525,7 +646,7 @@ function Disc({
   );
 }
 
-/** Keeps the clock readable over the text. */
+/** Keeps the clock readable over what passes under it. */
 function ClockShade({ shown, color }: { shown: boolean; color: string }) {
   const insets = useSafeAreaInsets();
   const lit = useRef(new Animated.Value(0)).current;

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Animated, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { sayMinutes } from '../data/place';
 import { navigationRef } from '../nav/actions';
 import { Player } from '../native';
-import { useCurrentTrack, usePlayer, usePosition } from '../state/player';
+import { useCurrentTrack, usePlayer, usePosition, type Track } from '../state/player';
 import { radius, space, useColors, useLayout } from '../theme';
 import { IconButton, Txt } from './base';
 import { Cover } from './Cover';
@@ -82,9 +83,13 @@ function Bar() {
           <Txt kind="item" maxFontSizeMultiplier={1.4} numberOfLines={1}>
             {track.title}
           </Txt>
-          <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} tone="muted">
-            {track.album}
-          </Txt>
+          {track.aloud ? (
+            <Left track={track} />
+          ) : (
+            <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} tone="muted">
+              {track.album}
+            </Txt>
+          )}
         </View>
       </Touch>
       {wide ? <IconButton name="previous" label="Previous part" onPress={() => Player.previous()} /> : null}
@@ -102,6 +107,19 @@ function Bar() {
       {wide ? <IconButton name="next" label="Next part" onPress={() => Player.next()} /> : null}
       <Place />
     </Animated.View>
+  );
+}
+
+/** What the phone reads aloud, and how long that goes on. */
+function Left({ track }: { track: Track }) {
+  const parts = usePlayer(s => s.queue.tracks.length);
+  const speed = usePlayer(s => s.speed);
+  const position = usePosition(5000);
+  const minutes = Math.max(0, track.seconds - position / 1000) / 60 / speed;
+  return (
+    <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} tone="muted" testID="mini_left">
+      {[parts > 1 ? track.album : track.artist, `${sayMinutes(minutes)} left`].filter(Boolean).join(' · ')}
+    </Txt>
   );
 }
 

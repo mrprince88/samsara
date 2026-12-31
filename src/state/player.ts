@@ -7,6 +7,7 @@ import { showOf } from '../data/ours';
 import { partTitle } from '../data/text';
 import type { BookFile } from '../data/types';
 import { Player, type PlayerSnapshot } from '../native';
+import { navigationRef } from '../nav/actions';
 import { knownLook } from '../theme/looks';
 import { localUri } from './downloads';
 import { showMessage } from './messages';
@@ -28,11 +29,36 @@ export interface Track {
   episode?: boolean;
   /** Where it stands in the whole show. */
   number?: number;
+  /** For one that the phone reads aloud: which paragraphs of the text it's made of. */
+  aloud?: { from: number; to: number };
+}
+
+/** A text that's being read aloud: a book's file, or an article. */
+export interface AloudSource {
+  /** The file's id, or the article's. */
+  key: string;
+  kind: 'book' | 'article';
+  /** The book it's from, if it opens straight from the archive. */
+  itemId?: string;
+  /** How many paragraphs there are. */
+  blocks: number;
+  /** The language it's read in: two letters. */
+  language: string;
 }
 
 interface Queue {
   title: string;
   tracks: Track[];
+  aloud?: AloudSource;
+}
+
+/** Whether the menu of voices is open. */
+export const useVoiceMenu = create(() => ({ open: false }));
+
+/** Opens the player, with the voices the phone has and those it can get. */
+export function chooseVoice() {
+  navigationRef.navigate('Player');
+  useVoiceMenu.setState({ open: true });
 }
 
 const EMPTY: Queue = { title: '', tracks: [] };
@@ -47,7 +73,14 @@ Player.onSnapshot(snapshot => {
   if (snapshot.error && !usePlayer.getState().error) {
     // A missing download is replaced by the archive's copy, which clears the error by itself.
     setTimeout(() => {
-      if (usePlayer.getState().error) showMessage("This won't play. Check your connection and try again.");
+      const { error } = usePlayer.getState();
+      if (error === 'NO_VOICE') {
+        showMessage('Your phone has no voice for this language yet.', {
+          title: 'Get one',
+          onPress: chooseVoice,
+        });
+      } else if (error === 'VOICE_FAILED') showMessage("Your phone's voice stopped. Try again.");
+      else if (error) showMessage("This won't play. Check your connection and try again.");
     }, 1000);
   }
   usePlayer.setState(snapshot.index < 0 ? { ...snapshot, queue: EMPTY } : snapshot);
@@ -113,26 +146,32 @@ const toTrack = (file: BookFile, place: number): Track => ({
 const BEFORE = 5;
 const AFTER = 95;
 
-function playFiles(all: readonly BookFile[], at: number, positionMs: number) {
+/** Puts a queue in the player, and shows it there before the player has said anything. */
+export function showQueue(queue: Queue, index: number, positionMs: number) {
+  const { cover } = queue.tracks[index];
+  // All of its tracks are from one book, so they have one cover.
+  const art = knownLook(cover) === 'plain' ? artOf(queue.tracks[index]) : undefined;
+  const shown = art === undefined ? queue : { ...queue, tracks: queue.tracks.map(track => ({ ...track, art })) };
+  usePlayer.setState({
+    queue: shown,
+    index,
+    positionMs,
+    bufferedMs: 0,
+    durationMs: queue.tracks[index].seconds * 1000,
+    buffering: true,
+    paragraph: -1,
+    error: '',
+  });
+  return JSON.stringify(shown);
+}
+
+/** Plays these files, one after another. */
+export function playFiles(all: readonly BookFile[], at: number, positionMs: number) {
   const from = all[at].episode ? Math.max(0, at - BEFORE) : 0;
   const files = all[at].episode ? all.slice(from, at + AFTER) : all;
   const index = at - from;
   const tracks = files.map((file, i) => toTrack(file, from + i));
-  // All of them are from one book, so they have one cover.
-  const art = knownLook(tracks[0].cover) === 'plain' ? artOf(tracks[0]) : undefined;
-  const queue: Queue = {
-    title: files[0].itemTitle,
-    tracks: art === undefined ? tracks : tracks.map(track => ({ ...track, art })),
-  };
-  usePlayer.setState({
-    queue,
-    index,
-    positionMs,
-    bufferedMs: 0,
-    durationMs: files[index].seconds * 1000,
-    buffering: true,
-  });
-  Player.setQueue(JSON.stringify(queue), index, positionMs, true);
+  Player.setQueue(showQueue({ title: files[0].itemTitle, tracks }, index, positionMs), index, positionMs, true);
 }
 
 function savedPlace(itemId: string) {
@@ -212,7 +251,7 @@ export const canResume = (itemId: string) => savedPlace(itemId) !== null;
 /** Plays an item from where it was left, or from the start. False if it has nothing to play. */
 export function playItem(itemId: string): boolean {
   const { queue } = usePlayer.getState();
-  if (queue.tracks[0]?.itemId === itemId) {
+  if (queue.tracks[0]?.itemId === itemId && !queue.aloud) {
     Player.play();
     return true;
   }

@@ -55,7 +55,7 @@ export function PageActions({ item, style }: { item: Item; style?: StyleProp<Vie
 
 function Start({ item, detail }: { item: Item; detail: ItemDetail | null }) {
   const audio = isAudioType((detail ?? item).mediaType);
-  const opened = usePlayer(s => s.queue.tracks[0]?.itemId === item.itemId);
+  const opened = usePlayer(s => audio && s.queue.tracks[0]?.itemId === item.itemId);
   const playing = usePlayer(s => s.playing) && opened;
   const begun = useProgress().has(item.itemId);
   const [starting, setStarting] = useState(false);

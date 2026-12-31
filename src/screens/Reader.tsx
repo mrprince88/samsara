@@ -19,6 +19,7 @@ import type { Route } from '../nav/types';
 import { Device, Downloads, PdfView } from '../native';
 import { isFlowing, startDownload, useDownload } from '../state/downloads';
 import { showMessage } from '../state/messages';
+import type { HeardAt } from '../state/together';
 import { CoverTheme, radius, space, useColors } from '../theme';
 import { Button, FullMessage, IconButton, TextButton, Txt } from '../ui/base';
 import { DownloadButton } from '../ui/DownloadButton';
@@ -31,18 +32,24 @@ import { PageText, type TextOfPage } from './PageText';
 
 /** Reads the copy on the device if there is one, straight from the archive if that's possible, or downloads it. */
 export function ReaderScreen() {
-  const { fileId, itemId } = useRoute<Route<'Reader'>>().params;
+  const { fileId } = useRoute<Route<'Reader'>>().params;
+  // Listening leads to another book's page through the same screen.
+  return <Opened key={fileId} />;
+}
+
+function Opened() {
+  const { fileId, itemId, heard } = useRoute<Route<'Reader'>>().params;
   const [cover] = useState(() => getFile(fileId)?.coverArt);
   // Its colours have to be seen on the paper, whatever the rest of the app is like.
   const { dark } = usePaper();
   return (
     <CoverTheme itemId={itemId ?? fileId} cover={cover} dark={dark}>
-      <Copy fileId={fileId} itemId={itemId} />
+      <Copy fileId={fileId} itemId={itemId} heard={heard} />
     </CoverTheme>
   );
 }
 
-function Copy({ fileId, itemId }: { fileId: string; itemId?: string }) {
+function Copy({ fileId, itemId, heard }: { fileId: string; itemId?: string; heard?: HeardAt }) {
   const download = useDownload(fileId);
   const [file] = useState(() => getFile(fileId));
   const [detail] = useState(() => (itemId ? getDetail(itemId) : null));
@@ -61,6 +68,8 @@ function Copy({ fileId, itemId }: { fileId: string; itemId?: string }) {
     return (
       <EpubReader
         fileId={fileId}
+        itemId={detail.itemId}
+        heard={heard}
         uri={getOnlineCopy(file).url}
         title={detail.title}
         author={detail.creator}
@@ -73,9 +82,12 @@ function Copy({ fileId, itemId }: { fileId: string; itemId?: string }) {
     return isFlowing(download) ? (
       <EpubReader
         fileId={fileId}
+        itemId={download.request.itemId}
+        heard={heard}
         uri={download.uri}
         title={download.request.itemTitle}
         author={download.request.creator}
+        cover={file?.coverArt}
       />
     ) : (
       <PdfReader

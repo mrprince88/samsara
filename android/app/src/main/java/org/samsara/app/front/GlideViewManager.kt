@@ -31,6 +31,11 @@ class GlideViewManager : ViewGroupManager<GlideView>(), SamsaraGlideManagerInter
     view.step = PixelUtil.toPixelFromDIP(value)
   }
 
+  @ReactProp(name = "first")
+  override fun setFirst(view: GlideView, value: Int) {
+    if (!view.isAttachedToWindow) view.first = value
+  }
+
   @ReactProp(name = "single")
   override fun setSingle(view: GlideView, value: Boolean) {
     view.single = value

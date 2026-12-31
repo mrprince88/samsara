@@ -1,6 +1,7 @@
 import type { NavigationProp, NavigatorScreenParams, RouteProp } from '@react-navigation/native';
 import type { Collection } from '../data/ours';
 import type { Item, LookupField, SearchSide, Side } from '../data/types';
+import type { HeardAt } from '../state/together';
 import type { Subject } from '../theme/subjects';
 
 export type TabStackParams = {
@@ -31,7 +32,7 @@ export type RootParams = {
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   Player: undefined;
   /** With `itemId`, it opens straight from the archive when the device has no copy. */
-  Reader: { fileId: string; itemId?: string };
+  Reader: { fileId: string; itemId?: string; heard?: HeardAt };
   OnlineReader: { itemId: string; fileId: string };
   Web: { url: string; title?: string };
   Description: { itemId: string };

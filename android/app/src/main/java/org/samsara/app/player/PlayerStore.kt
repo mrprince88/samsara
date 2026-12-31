@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.core.content.edit
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,12 +25,33 @@ class PlayerStore(context: Context) {
   val positionMs: Long get() = prefs.getLong("position", 0)
 
   var speed: Float
-    get() = prefs.getFloat("speed", 1f)
+    get() = prefs.getFloat("speed", 1f).coerceAtMost(FASTEST)
     set(value) = prefs.edit { putFloat("speed", value) }
+
+  /** The phone's voice is slower or faster than people who read for others, so it has a speed of its own. */
+  var voiceSpeed: Float
+    get() = prefs.getFloat("voiceSpeed", 1f).coerceAtMost(FASTEST)
+    set(value) = prefs.edit { putFloat("voiceSpeed", value) }
+
+  /** The voice someone chose for a language, or nothing. */
+  fun voiceFor(language: String): String = prefs.getString("voice/$language", "").orEmpty()
+
+  fun setVoiceFor(language: String, name: String) = prefs.edit { putString("voice/$language", name) }
+
+  /** What's being read aloud, for as long as it's in the queue. */
+  private val wordsFile = File(context.filesDir, "aloud.json")
+  var words: String
+    get() = wordsFile.readText()
+    set(value) = wordsFile.writeText(value)
+
+  /** Whether the queue is read by the phone's voice. */
+  val isAloud: Boolean get() = isAloud(mediaItems())
 
   fun savePlace(index: Int, item: MediaItem, positionMs: Long, durationMs: Long) = prefs.edit {
     putInt("index", index)
     putLong("position", positionMs)
+    // Where someone is in a text is kept with the text.
+    if (isAloud(listOf(item))) return@edit
     val itemId = item.mediaMetadata.extras?.getString(ITEM_ID) ?: return@edit
     putString("at:$itemId", "${item.mediaId}\n$positionMs\n$durationMs")
   }
@@ -59,10 +81,13 @@ class PlayerStore(context: Context) {
   fun heardIn(itemId: String): String =
     heard.all.entries.filter { it.key.startsWith("$itemId/") }.joinToString("\n") { "${it.key}\t${it.value}" }
 
-  fun clearQueue() = prefs.edit {
-    remove("queue")
-    remove("index")
-    remove("position")
+  fun clearQueue() {
+    prefs.edit {
+      remove("queue")
+      remove("index")
+      remove("position")
+    }
+    wordsFile.delete()
   }
 
   fun mediaItems(json: String = queueJson): List<MediaItem> {
@@ -80,6 +105,15 @@ class PlayerStore(context: Context) {
     /** Whether a track is an episode, which is marked when it has been heard. */
     const val EPISODE = "episode"
 
+    /** Which paragraphs a track is made of, for one that's read aloud, and how long that should take. */
+    const val FROM = "from"
+    const val TO = "to"
+    const val SECONDS = "seconds"
+
+    fun isAloud(items: List<MediaItem>) = items.firstOrNull()?.mediaMetadata?.extras?.containsKey(TO) == true
+
+    /** It could once be set faster than this. */
+    private const val FASTEST = 2f
     private const val TO_THE_END = -1L
     private const val OPENING_MS = 10_000L
     private const val CLOSING_MS = 30_000L
@@ -89,6 +123,8 @@ class PlayerStore(context: Context) {
       val itemId = getString("itemId")
       val online = optString("url")
       val episode = optBoolean("episode")
+      val aloud = optJSONObject("aloud")
+      val seconds = optDouble("seconds", 0.0)
       val metadata = MediaMetadata.Builder()
         .setTitle(getString("title"))
         .setArtist(optString("artist"))
@@ -99,6 +135,11 @@ class PlayerStore(context: Context) {
           putString(ITEM_ID, itemId)
           putString(ONLINE, online)
           putBoolean(EPISODE, episode)
+          if (aloud != null) {
+            putInt(FROM, aloud.getInt("from"))
+            putInt(TO, aloud.getInt("to"))
+            putDouble(SECONDS, seconds)
+          }
         })
         .build()
       val uri = Uri.parse(getString("uri"))

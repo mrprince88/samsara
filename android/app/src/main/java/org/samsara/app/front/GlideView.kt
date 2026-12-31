@@ -31,6 +31,9 @@ class GlideView(context: Context) : ReactViewGroup(context), Choreographer.Frame
       if (before > 0 && before != value) post { stayAt((at / before).roundToInt()) }
     }
 
+  /** Which stop it's at when it first comes on. */
+  var first = 0
+
   /** One stop for every swipe, however hard it is. */
   var single = false
   var onGlide: ((Float) -> Unit)? = null
@@ -64,6 +67,13 @@ class GlideView(context: Context) : ReactViewGroup(context), Choreographer.Frame
   override fun onViewRemoved(child: View) {
     super.onViewRemoved(child)
     if (child === pager) pager = null
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    val index = first
+    first = 0
+    if (index > 0) post { stayAt(index) }
   }
 
   override fun onDetachedFromWindow() {

@@ -1,14 +1,17 @@
 package org.samsara.app.player
 
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Canvas
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -24,6 +27,7 @@ import org.samsara.app.specs.NativePlayerSpec
 @OptIn(UnstableApi::class)
 class PlayerModule(private val context: ReactApplicationContext) : NativePlayerSpec(context) {
   private val store = PlayerStore(context)
+  private val voices = Voices(context, store)
   private val main = Handler(Looper.getMainLooper())
 
   // Touched on the main thread only.
@@ -35,8 +39,10 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
   private var last = Snapshot(
     index = if (store.queueJson.isEmpty()) -1 else store.index,
     positionMs = store.positionMs,
-    speed = store.speed,
+    speed = lastSpeed(),
   )
+
+  private fun lastSpeed() = if (store.isAloud) store.voiceSpeed else store.speed
 
   /** Buffering has no event of its own, so it is sampled while something plays. */
   private val bufferTick = object : Runnable {
@@ -62,7 +68,7 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
       this@PlayerModule.controller = null
       main.removeCallbacks(bufferTick)
       // The service has gone, but the queue is kept, paused, unless it was stopped on purpose.
-      last = last.copy(playing = false, buffering = false, sleepAt = 0, positionMs = store.positionMs)
+      last = last.copy(playing = false, buffering = false, sleepAt = 0, paragraph = -1, positionMs = store.positionMs)
       if (store.queueJson.isEmpty()) last = Snapshot(speed = store.speed)
       emitOnSnapshot(last.toMap())
     }
@@ -94,6 +100,36 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
       it.setMediaItems(store.mediaItems(queueJson), index.toInt(), positionMs.toLong())
       it.prepare()
       it.playWhenReady = play
+    }
+  }
+
+  override fun readAloud(queueJson: String, wordsJson: String, index: Double, positionMs: Double) {
+    store.queueJson = queueJson
+    thread {
+      store.words = wordsJson
+      withController {
+        // Something else may have been asked for since.
+        if (store.queueJson != queueJson) return@withController
+        it.setMediaItems(store.mediaItems(queueJson), index.toInt(), positionMs.toLong())
+        it.prepare()
+        it.playWhenReady = true
+      }
+    }
+  }
+
+  override fun voices(language: String, promise: Promise) = voices.list(language, promise::resolve)
+
+  override fun fetchVoice(name: String) = voices.fetch(name)
+
+  override fun setVoice(language: String, name: String) {
+    store.setVoiceFor(language, name)
+    withQueue { it.sendCustomCommand(PlayerService.VOICE, Bundle.EMPTY) }
+  }
+
+  override fun openVoiceSettings() {
+    val pages = listOf(Intent("com.android.settings.TTS_SETTINGS"), Intent(Settings.ACTION_SETTINGS))
+    for (page in pages) {
+      if (runCatching { context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
     }
   }
 
@@ -212,6 +248,7 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
 
   private fun publish(player: Player) {
     val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
+    val extras = (player as? MediaController)?.sessionExtras
     last = Snapshot(
       index = if (player.mediaItemCount == 0) -1 else player.currentMediaItemIndex,
       playing = player.isPlaying,
@@ -225,8 +262,14 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
         Player.REPEAT_MODE_ONE -> 2
         else -> 0
       },
-      sleepAt = (player as? MediaController)?.sessionExtras?.getLong(PlayerService.SLEEP_AT) ?: 0,
-      error = player.playerError?.errorCodeName.orEmpty(),
+      sleepAt = extras?.getLong(PlayerService.SLEEP_AT) ?: 0,
+      paragraph = extras?.getInt(PlayerService.PARAGRAPH, -1) ?: -1,
+      error = when (val code = player.playerError?.errorCode) {
+        null -> ""
+        VoicePlayer.NO_VOICE -> "NO_VOICE"
+        VoicePlayer.FAILED -> "VOICE_FAILED"
+        else -> PlaybackException.getErrorCodeName(code)
+      },
     )
     emitOnSnapshot(last.toMap())
   }
@@ -241,6 +284,7 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
     val speed: Float = 1f,
     val repeat: Int = 0,
     val sleepAt: Long = 0,
+    val paragraph: Int = -1,
     val error: String = "",
     val at: Long = System.currentTimeMillis(),
   ) {
@@ -254,6 +298,7 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
       putDouble("speed", Math.round(speed * 100) / 100.0)
       putInt("repeat", repeat)
       putDouble("sleepAt", sleepAt.toDouble())
+      putInt("paragraph", paragraph)
       putDouble("at", at.toDouble())
       putString("error", error)
     }

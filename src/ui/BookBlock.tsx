@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Image, StyleSheet, View } from 'react-native';
 import type { Block } from '../data/epub';
 import { Device } from '../native';
 import { space, useColors } from '../theme';
 import { Txt } from './base';
+import { glideTo } from './motion';
 import { usePaper, useReadingType } from './reading';
 
 /** The blank above and below each kind of block. */
@@ -85,6 +86,20 @@ export function BlockView({
       return <View style={[styles.rule, { backgroundColor: colors.border }]} />;
   }
 }
+
+/** While one block is read aloud, the others step back. */
+export function Heard({ index, spoken, children }: { index: number; spoken: number; children: ReactNode }) {
+  const lit = spoken < 0 || spoken === index;
+  const light = useRef(new Animated.Value(lit ? 1 : FAINT)).current;
+  const was = useRef(lit);
+  useEffect(() => {
+    if (was.current === lit) return;
+    was.current = lit;
+    glideTo(light, lit ? 1 : FAINT, 320);
+  }, [light, lit]);
+  return <Animated.View style={{ opacity: light }}>{children}</Animated.View>;
+}
+const FAINT = 0.4;
 
 /** Which pictures are drawn in ink. Asked once for each. */
 const drawings = new Map<string, boolean>();

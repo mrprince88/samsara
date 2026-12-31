@@ -12,6 +12,7 @@ import org.samsara.app.front.FanViewManager
 import org.samsara.app.front.GlideViewManager
 import org.samsara.app.pdf.PdfViewManager
 import org.samsara.app.player.PlayerModule
+import org.samsara.app.player.SoundViewManager
 
 class SamsaraPackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? = when (name) {
@@ -22,7 +23,7 @@ class SamsaraPackage : BaseReactPackage() {
   }
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
-    listOf(PdfViewManager(), GlideViewManager(), FanViewManager())
+    listOf(PdfViewManager(), GlideViewManager(), FanViewManager(), SoundViewManager())
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     listOf(PlayerModule.NAME, DownloadsModule.NAME, DeviceModule.NAME).associateWith { name ->

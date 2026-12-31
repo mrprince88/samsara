@@ -12,6 +12,10 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- The voices that can read aloud. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <!-- To find out which browser has been chosen. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
