@@ -1,11 +1,11 @@
 <p align="center"><img src="docs/icon.svg" width="96" alt=""></p>
 <h1 align="center">Samsara</h1>
-<p align="center">A world of free books and audiobooks, in one calm app for Android.</p>
+<p align="center">Free books, audiobooks and a few good articles a day, in one calm app for Android.</p>
 <p align="center"><a href="../../releases/latest"><b>Download the app</b></a></p>
 
-![The Read page, a book's page, an open book, the Listen page and the player](docs/screens.png)
+![The Read page, an open book, the day's articles, the Listen page and the player](docs/screens.png)
 
-Samsara opens up the English and Hindi books of the [Internet Archive](https://archive.org), a free library of books and recordings, with Project Gutenberg's books and LibriVox's audiobooks among them. Pick something, and start reading or listening straight away. There are no ads, no tracking, and nothing to sign up for.
+Samsara opens up the English and Hindi books of the [Internet Archive](https://archive.org), a free library of books and recordings, with Project Gutenberg's books and LibriVox's audiobooks among them. Beside them are articles from magazines such as Aeon and Nautilus. Pick something, and start reading or listening straight away. There are no ads, no tracking, and nothing to sign up for.
 
 ## What you can do
 
@@ -15,7 +15,7 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 - **Keep your books close.** What you've started, loved or downloaded is waiting on the first page.
 - **Tune in to old radio.** 45 shows from the 1930s to the 1960s, from Gunsmoke to X Minus One, with nearly 10,000 episodes sorted by year.
 - **Read and listen in Hindi.** Premchand, Manto, Tagore and many more, and you can search in Hindi or English letters.
-- **Read an article a day, or eight.** Every morning there are eight to choose from, on subjects from philosophy to politics, by Aeon, The New Yorker, Nautilus and others. They open as clean pages, and those that only their website shows open in your browser.
+- **Read an article a day, or eight.** Every morning there are eight to choose from, on subjects from philosophy to politics, by Aeon, The New Yorker, Nautilus and others. They open as clean pages with their own pictures, and those that only their website shows open in your browser. Browse the rest by subject, search them, and save the ones you like. What you've opened stays for a week, without a connection too.
 - **Go offline.** Download a book or a whole audiobook and take it with you.
 
 The app takes its colours from the cover in front of you, so it looks a little different with every book.
