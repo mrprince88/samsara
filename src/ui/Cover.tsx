@@ -22,6 +22,7 @@ export function Cover({
   shadow,
   box,
   instant,
+  stands,
   onShape,
   onFail,
   plainToo,
@@ -49,6 +50,8 @@ export function Cover({
   signed?: boolean;
   /** For a picture that's already on the screen somewhere else. */
   instant?: boolean;
+  /** How large it is there. The phone has it ready at that size, and it's shown until there's a sharper one. */
+  stands?: { width: number; height: number };
 }) {
   const colors = useColors();
   const look = useLook(uri);
@@ -88,22 +91,41 @@ export function Cover({
             height={height}
           />
         ) : (
-          <Image
-            accessibilityIgnoresInvertColors
-            fadeDuration={instant ? 0 : 200}
-            onError={() => {
-              if (!onFail?.()) setFailed(uri);
-            }}
-            onLoad={({ nativeEvent: { source } }) => {
-              // A view that's used again may still hear of the picture it had before.
-              if (source?.uri === uri && source.width > 0) onShape?.(source.height / source.width);
-              if (!look && !plainToo) lookAt(uri);
-            }}
-            resizeMethod="resize"
-            resizeMode="cover"
-            source={{ uri }}
-            style={{ width, height }}
-          />
+          <>
+            {stands && uri ? (
+              <Image
+                accessibilityIgnoresInvertColors
+                fadeDuration={0}
+                resizeMethod="resize"
+                resizeMode="cover"
+                source={{ uri }}
+                style={[
+                  styles.ready,
+                  {
+                    width: stands.width,
+                    height: stands.height,
+                    transform: [{ scaleX: width / stands.width }, { scaleY: height / stands.height }],
+                  },
+                ]}
+              />
+            ) : null}
+            <Image
+              accessibilityIgnoresInvertColors
+              fadeDuration={instant ? 0 : 200}
+              onError={() => {
+                if (!onFail?.()) setFailed(uri);
+              }}
+              onLoad={({ nativeEvent: { source } }) => {
+                // A view that's used again may still hear of the picture it had before.
+                if (source?.uri === uri && source.width > 0) onShape?.(source.height / source.width);
+                if (!look && !plainToo) lookAt(uri);
+              }}
+              resizeMethod="resize"
+              resizeMode="cover"
+              source={{ uri }}
+              style={{ width, height }}
+            />
+          </>
         )}
       </View>
       {signed && isAudioType(mediaType) ? (
@@ -118,6 +140,7 @@ export function Cover({
 const styles = StyleSheet.create({
   // The hairline keeps a dark cover from dissolving into the page.
   cover: { flex: 1, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  ready: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
   // Dark enough to be seen on a white cover.
   sign: {
     position: 'absolute',

@@ -4,7 +4,7 @@ import type { Block, Book } from '../data/epub';
 import { leafOf, leavesOf, stretchesOf, type Laid, type Leaf, type Stretch } from '../data/leaves';
 import { Loading, Txt } from './base';
 import { askSizes, BLANK, BlockView, Heard, type Seen } from './BookBlock';
-import { glideTo, Touch } from './motion';
+import { glideTo, OPENS, settleTo, Touch } from './motion';
 import { useReadingType } from './reading';
 import type { Wash } from './Washed';
 
@@ -144,7 +144,7 @@ export function PageTurner({
   const row = useRef(new Animated.Value(0)).current;
   const turn = (step: 1 | -1, byHand = true) => {
     const to = step > 0 ? next : previous;
-    if (!to) return glideTo(row, at.turned, 180);
+    if (!to) return settleTo(row, at.turned);
     const turned = at.turned + step;
     setAt({
       turned,
@@ -152,7 +152,8 @@ export function PageTurner({
       part: 0,
       leaf: { id: `${layout}/${idOf(to.of)}`, index: to.leaf },
     });
-    glideTo(row, turned, byHand ? 260 : 420);
+    if (byHand) settleTo(row, turned);
+    else glideTo(row, turned, OPENS);
     if (byHand) onTurn();
   };
   useImperativeHandle(ref, () => ({
@@ -195,9 +196,9 @@ export function PageTurner({
         const { width, turned } = latest.current;
         const far = Math.abs(g.dx) > width * 0.3 || (Math.abs(g.vx) > 0.25 && g.vx * g.dx > 0);
         if (far) latest.current.turn(g.dx < 0 ? 1 : -1);
-        else glideTo(row, turned, 180);
+        else settleTo(row, turned);
       },
-      onPanResponderTerminate: () => glideTo(row, latest.current.turned, 180),
+      onPanResponderTerminate: () => settleTo(row, latest.current.turned),
     }),
   ).current;
 

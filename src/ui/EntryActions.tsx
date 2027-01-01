@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { opensAt } from '../data/entryLook';
 import { itemsById } from '../data/library';
@@ -6,7 +6,7 @@ import { useCopies, useEntry, type Placed } from '../data/lists';
 import { Player } from '../native';
 import { useHasNuvio } from '../state/nuvio';
 import { canResume, usePlayer } from '../state/player';
-import { playNow, readOn } from '../state/start';
+import { playNow, readOn, useIsStarting } from '../state/start';
 import { useColors, useLayout } from '../theme';
 import { Button } from './base';
 import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
@@ -90,7 +90,7 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
 }
 
 /** The copy at the archive, or what the list knows of it if that isn't on the phone any more. */
-const itemOf = (id: string, entry: Placed, mediaType: string) =>
+export const itemOf = (id: string, entry: Placed, mediaType: string) =>
   itemsById([id], true).get(id) ?? {
     itemId: id,
     title: entry.title,
@@ -100,16 +100,12 @@ const itemOf = (id: string, entry: Placed, mediaType: string) =>
   };
 
 function Read({ id, entry }: { id: string; entry: Placed }) {
-  const [starting, setStarting] = useState(false);
   return (
     <Button
       icon="book"
       inBar
-      loading={starting}
-      onPress={() => {
-        setStarting(true);
-        readOn(itemOf(id, entry, 'texts')).finally(() => setStarting(false));
-      }}
+      loading={useIsStarting(id)}
+      onPress={() => readOn(itemOf(id, entry, 'texts'))}
       style={styles.main}
       testID="entry_read"
       title="Read"
@@ -121,14 +117,9 @@ function Hear({ id, entry, round }: { id: string; entry: Placed; round?: boolean
   const colors = useColors();
   const opened = usePlayer(s => s.queue.tracks[0]?.itemId === id);
   const playing = usePlayer(s => s.playing) && opened;
-  const [starting, setStarting] = useState(false);
+  const starting = useIsStarting(id);
   const title = playing ? 'Pause' : opened || canResume(id) ? 'Resume' : 'Listen';
-  const press = () => {
-    if (playing) return Player.pause();
-    if (starting) return;
-    setStarting(true);
-    playNow(itemOf(id, entry, 'audio')).finally(() => setStarting(false));
-  };
+  const press = () => (playing ? Player.pause() : playNow(itemOf(id, entry, 'audio')));
   return round ? (
     <Round
       icon={playing ? 'pause' : 'audio'}

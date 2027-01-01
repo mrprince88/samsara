@@ -1,11 +1,12 @@
 import { useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Share,
   StyleSheet,
   useWindowDimensions,
+  type ViewInstance,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -37,31 +38,31 @@ import {
 import { aloudText, type AloudText } from '../data/aloud';
 import type { Block } from '../data/epub';
 import { bookByOneOf, otherForm } from '../data/library';
-import { useEntry } from '../data/lists';
 import { copyOfPage, isCopy, isPdf, safeLink, type PageCopy } from '../data/pageCopy';
 import { minutesInto, minutesLeft, sayMinutes } from '../data/place';
 import { formatLength, sayDay, shortTitle } from '../data/text';
 import type { Item } from '../data/types';
-import { openItem } from '../nav/actions';
 import type { Route } from '../nav/types';
 import { Player } from '../native';
 import { readAloud, useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { useToday } from '../state/articles';
 import { useBookInView } from '../state/book';
 import { finish } from '../state/finished';
+import { useFlown, useIsFlying, useIsUnder } from '../state/flight';
 import { usePlayer } from '../state/player';
 import { usePrefs } from '../state/prefs';
-import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
+import { CoverTheme, radius, space, useColors, useIsDark, useLayout } from '../theme';
 import { subjectLook } from '../theme/subjects';
 import { ArticleActions, openNext, openWebsite, setBarsAway, useBarsAway, useReading } from '../ui/ArticleActions';
+import { ARTICLE_BAR as BAR, HEAD_ROUND, headPicture, HeadWords } from '../ui/ArticleHead';
 import { Button, FullMessage, Icon, Skeleton, Txt } from '../ui/base';
 import { BlockView, Heard } from '../ui/BookBlock';
-import { CuratedBadge } from '../ui/Curated';
-import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
 import { useDockSpace, usePane } from '../ui/dock';
-import { followDown } from '../ui/follow';
-import { Appear, glideTo, Press } from '../ui/motion';
+import { articleKey, openBook } from '../ui/flight';
+import { followDown, landOn } from '../ui/follow';
+import { useAtRest } from '../ui/rest';
+import { Appear, glideTo, LIGHTS, Press } from '../ui/motion';
 import { PageReader, type Outcome } from '../ui/PageReader';
 import { PlayButton } from '../ui/PlayButton';
 import { TextSettings, usePaper, useReadingType } from '../ui/reading';
@@ -206,8 +207,6 @@ function aloudArticle(title: string, blocks: readonly Block[]): AloudText {
   return { words, parts: [{ ...part, letters: part.letters + before.length }] };
 }
 
-/** The buttons at the top, and the room around them. */
-const BAR = 60;
 /** How far someone scrolls before the bars step aside or come back. */
 const TURN = 12;
 
@@ -256,6 +255,9 @@ function Page({ article }: { article: Article }) {
     readAloud({ source, title: article.title, author: sourceOf(article), cover, text }, first);
   };
 
+  // The clock is over the page it comes from until then.
+  const isComing = useIsFlying(articleKey(id));
+  const dark = useIsDark();
   const [heroHeight, setHeroHeight] = useState(480);
   const [overHero, setOverHero] = useState(true);
   const [moved, setMoved] = useState(false);
@@ -286,11 +288,7 @@ function Page({ article }: { article: Article }) {
     if (placed.current || blocks.length === 0) return;
     placed.current = true;
     const timer = setTimeout(() => {
-      list.current?.scrollToIndex({
-        index: Math.min(Math.floor(from * blocks.length), blocks.length - 1),
-        animated: false,
-        viewOffset: -(insets.top + BAR),
-      });
+      landOn(list.current, Math.min(Math.floor(from * blocks.length), blocks.length - 1), insets.top + BAR);
     }, 60);
     return () => clearTimeout(timer);
   }, [blocks, from, insets.top]);
@@ -312,10 +310,7 @@ function Page({ article }: { article: Article }) {
     return first;
   };
 
-  /** Saved once movement stops, however it began. */
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(settle.current), []);
-  const keepPlace = () => {
+  const wait = useAtRest(() => {
     dragged.current = false;
     const pages = list.current;
     const shown = pages?.computeVisibleIndices();
@@ -330,16 +325,7 @@ function Page({ article }: { article: Article }) {
     if (end && spoken < 0) finish(id, article.title);
     glideTo(read, end ? 1 : (shown.endIndex + 1) / blocks.length, 400);
     setLeft(end ? 0 : minutesLeft(sums, [], first));
-  };
-
-  const latest = useRef(keepPlace);
-  useEffect(() => {
-    latest.current = keepPlace;
   });
-  const wait = () => {
-    clearTimeout(settle.current);
-    settle.current = setTimeout(() => latest.current(), 250);
-  };
 
   const before = useRef({ y: 0, turned: 0, down: false });
   const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -381,7 +367,7 @@ function Page({ article }: { article: Article }) {
   );
   return (
     <View style={[styles.flex, { backgroundColor: paper.color }]}>
-      <StatusIcons light={overHero ? isLight(hero.ink) : paper.dark} />
+      <StatusIcons light={isComing ? dark : overHero ? isLight(hero.ink) : paper.dark} />
       {page}
       <View style={[styles.flex, { backgroundColor: paper.color }]}>
         {reader ? bar : null}
@@ -434,7 +420,7 @@ function Page({ article }: { article: Article }) {
             <ClockShade shown={!overHero} color={paper.color} />
           </>
         )}
-        {reader ? null : bar}
+        {reader ? null : <AfterFlight id={id}>{bar}</AfterFlight>}
         {status === 'text' && !reader ? <Foot read={read} left={left} margin={margin} /> : null}
       </View>
       <Settings />
@@ -486,47 +472,32 @@ function Hero({
   top: number;
   onHeight: (height: number) => void;
 }) {
-  const { fontScale } = useLayout();
-  const { ground, ink } = subjectLook(article.subject);
+  const { ground } = subjectLook(article.subject);
   const first = useReadFirst(article.id);
-  const curated = useEntry(article.id) !== null;
-  const larger = Math.min(fontScale, 1.3);
-  const across = Math.min(width, 700) - space.l * 2;
-  // The page is for reading: its title doesn't need to shout as it does on a card.
-  const { size } = cardTitleSize(article.title, across * 0.92, larger);
-  const large = Math.min(size, 46);
+  const box = useRef<ViewInstance>(null);
+  const isComing = useFlown(articleKey(article.id), box, { kind: 'article', article });
   return (
     <View
+      ref={box}
+      collapsable={false}
       onLayout={e => onHeight(e.nativeEvent.layout.height)}
-      style={[styles.hero, { backgroundColor: ground, paddingTop: top + space.m }]}
+      style={[styles.hero, { backgroundColor: ground, paddingTop: top + space.m }, isComing && styles.coming]}
     >
-      <View style={styles.heroWords}>
-        <View style={styles.subject}>
-          <Sign subject={article.subject} size={18} color={ink} />
-          <Txt kind="item" maxFontSizeMultiplier={1.3} style={{ color: ink }}>
-            {article.subject}
-          </Txt>
-          {curated ? <CuratedBadge ink={ink} /> : null}
-        </View>
-        <Txt
-          ref={first}
-          accessibilityRole="header"
-          kind="display"
-          maxFontSizeMultiplier={1.3}
-          style={[
-            styles.title,
-            { color: ink, fontSize: large, lineHeight: Math.round(large * 1.08), letterSpacing: large * -0.03 },
-          ]}
-          testID="article_title"
-        >
-          {article.title}
-        </Txt>
-        <Txt kind="item" style={[styles.source, { color: ink }]}>
-          {sourceOf(article)}
-        </Txt>
-      </View>
-      <ArticlePicture article={article} width={width} height={Math.round(Math.min(width * 0.64, 360))} />
+      <HeadWords article={article} title={first} width={width} />
+      <ArticlePicture article={article} width={width} height={headPicture(width)} />
     </View>
+  );
+}
+
+/** The head that flew here lay over the buttons. They come softly once it's gone. */
+function AfterFlight({ id, children }: { id: string; children: ReactNode }) {
+  const isUnder = useIsUnder(articleKey(id));
+  const shown = useRef(new Animated.Value(isUnder ? 0 : 1)).current;
+  useEffect(() => glideTo(shown, isUnder ? 0 : 1, isUnder ? 0 : LIGHTS), [isUnder, shown]);
+  return (
+    <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { opacity: shown }]}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -703,7 +674,7 @@ function Disc({
 function ClockShade({ shown, color }: { shown: boolean; color: string }) {
   const insets = useSafeAreaInsets();
   const lit = useRef(new Animated.Value(0)).current;
-  useEffect(() => glideTo(lit, shown ? 1 : 0, 180), [lit, shown]);
+  useEffect(() => glideTo(lit, shown ? 1 : 0, LIGHTS), [lit, shown]);
   return (
     <Animated.View
       pointerEvents="none"
@@ -766,6 +737,8 @@ function GoesWith({ article, text }: { article: Article; text: ArticleText }) {
     return () => clearTimeout(timer);
   }, [article.title, text]);
   const colors = useColors();
+  const bookCover = useRef<ViewInstance>(null);
+  const recordingCover = useRef<ViewInstance>(null);
   if (!found) return null;
   const { book, recording } = found;
   const title = shortTitle(book.title);
@@ -774,12 +747,12 @@ function GoesWith({ article, text }: { article: Article; text: ArticleText }) {
       <Press
         accessibilityLabel={`A book to go with it. ${title}${book.creator ? `, ${book.creator}` : ''}`}
         accessibilityRole="button"
-        onPress={() => openItem(book.itemId, book)}
+        onPress={() => openBook(book, bookCover)}
         shrink={0.98}
         style={[styles.card, { backgroundColor: colors.surface }]}
         testID="article_book"
       >
-        <Cover uri={book.coverArt} title={book.title} creator={book.creator} width={78} height={118} />
+        <Cover box={bookCover} uri={book.coverArt} title={book.title} creator={book.creator} width={78} height={118} />
         <View style={styles.cardWords}>
           <Txt kind="label" tone="muted">
             A book to go with it
@@ -800,12 +773,13 @@ function GoesWith({ article, text }: { article: Article; text: ArticleText }) {
           <Press
             accessibilityLabel={`Rather listen? ${title}`}
             accessibilityRole="button"
-            onPress={() => openItem(recording.itemId, recording)}
+            onPress={() => openBook(recording, recordingCover)}
             shrink={0.98}
             style={styles.recording}
             testID="article_recording"
           >
             <Cover
+              box={recordingCover}
               uri={recording.coverArt}
               mediaType={recording.mediaType}
               title={recording.title}
@@ -865,11 +839,8 @@ function Settings() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   strong: { fontWeight: '600' },
-  hero: { overflow: 'hidden', borderBottomLeftRadius: 26, borderBottomRightRadius: 26 },
-  heroWords: { width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: space.l, paddingBottom: 22 },
-  subject: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 9, rowGap: 6, minHeight: 28 },
-  title: { marginTop: 10, fontWeight: '800' },
-  source: { marginTop: space.m, fontWeight: '500' },
+  hero: { overflow: 'hidden', borderBottomLeftRadius: HEAD_ROUND, borderBottomRightRadius: HEAD_ROUND },
+  coming: { opacity: 0 },
   byline: { paddingTop: 26, paddingBottom: space.m, gap: 2 },
   inPage: { maxWidth: 460, paddingBottom: space.gutter },
   instead: { gap: space.l, paddingBottom: space.s },

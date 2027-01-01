@@ -14,8 +14,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clearMessage, useMessage } from '../state/messages';
 import { radius, space, useColors } from '../theme';
 import { Icon, TextButton, Txt } from './base';
-import { glideTo, springTo, Touch } from './motion';
+import { glideTo, LIGHTS, settleTo, Touch } from './motion';
+import { between } from './place';
 import { RowRemoval, useReadFirst } from './voice';
+
+/** Whether something that comes and goes is to be drawn at all, and how much of it is there, from 0 to 1. */
+function useComing(visible: boolean, ready = true) {
+  const [mounted, setMounted] = useState(visible);
+  if (visible && !mounted) setMounted(true);
+  const here = useRef(new Animated.Value(0)).current;
+  const isComing = visible && ready;
+  useEffect(() => {
+    if (isComing) glideTo(here, 1);
+    else if (!visible) glideTo(here, 0, LEAVES, () => setMounted(false));
+  }, [here, isComing, visible]);
+  return [mounted, here] as const;
+}
+const LEAVES = 240;
 
 export function Dialog({
   visible,
@@ -38,17 +53,21 @@ export function Dialog({
   danger?: boolean;
 }) {
   const colors = useColors();
+  const [mounted, here] = useComing(visible);
   return (
-    <Modal animationType="fade" onRequestClose={onCancel} statusBarTranslucent transparent visible={visible}>
+    <Modal animationType="none" onRequestClose={onCancel} statusBarTranslucent transparent visible={mounted}>
+      <Animated.View style={[styles.shade, { opacity: here }]} />
       <Touch accessible={false} onPress={onCancel} style={styles.scrim}>
-        <Touch accessible={false} style={[styles.dialog, { backgroundColor: colors.surface }]}>
-          <SheetTitle>{title}</SheetTitle>
-          {text ? <Txt tone="muted">{text}</Txt> : null}
-          <View style={styles.dialogActions}>
-            {cancel !== null && onCancel ? <TextButton title={cancel} tone="muted" onPress={onCancel} /> : null}
-            <TextButton title={confirm} tone={danger ? 'danger' : 'primary'} onPress={onConfirm} />
-          </View>
-        </Touch>
+        <Animated.View style={[styles.dialogBox, { opacity: here, transform: [{ scale: between(here, 0.92, 1) }] }]}>
+          <Touch accessible={false} style={[styles.dialog, { backgroundColor: colors.surface }]}>
+            <SheetTitle>{title}</SheetTitle>
+            {text ? <Txt tone="muted">{text}</Txt> : null}
+            <View style={styles.dialogActions}>
+              {cancel !== null && onCancel ? <TextButton title={cancel} tone="muted" onPress={onCancel} /> : null}
+              <TextButton title={confirm} tone={danger ? 'danger' : 'primary'} onPress={onConfirm} />
+            </View>
+          </Touch>
+        </Animated.View>
       </Touch>
     </Modal>
   );
@@ -82,9 +101,9 @@ export function Sheet({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const [mounted, setMounted] = useState(visible);
-  if (visible && !mounted) setMounted(true);
-  const hidden = useRef(new Animated.Value(1)).current;
+  // It comes up by its own height, so it can't set out before that's known.
+  const [high, setHigh] = useState(0);
+  const [mounted, here] = useComing(visible, high > 0);
   const drag = useRef(new Animated.Value(0)).current;
   const close = useRef(onClose);
   useEffect(() => {
@@ -92,13 +111,8 @@ export function Sheet({
   });
 
   useEffect(() => {
-    if (visible) {
-      drag.setValue(0);
-      springTo(hidden, 0, 3, 14);
-    } else {
-      glideTo(hidden, 1, 200, () => setMounted(false));
-    }
-  }, [visible, hidden, drag]);
+    if (visible) drag.setValue(0);
+  }, [visible, drag]);
 
   const pan = useRef(
     PanResponder.create({
@@ -106,32 +120,25 @@ export function Sheet({
       onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
       onPanResponderRelease: (_, g) => {
         if (g.dy > 90 || g.vy > 0.8) close.current();
-        else springTo(drag, 0, 0, 20);
+        else settleTo(drag, 0);
       },
-      onPanResponderTerminate: () => springTo(drag, 0, 0, 20),
+      onPanResponderTerminate: () => settleTo(drag, 0),
     }),
   ).current;
 
   return (
     <Modal animationType="none" onRequestClose={onClose} statusBarTranslucent transparent visible={mounted}>
-      <Animated.View
-        style={[styles.shade, { opacity: hidden.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
-      />
+      <Animated.View style={[styles.shade, { opacity: here }]} />
       <Touch accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={styles.flex} />
       <Animated.View
+        onLayout={e => setHigh(e.nativeEvent.layout.height)}
         style={[
           styles.sheet,
           { backgroundColor: colors.surface, maxHeight: height * 0.8 },
           tall && { height: height * 0.8 },
           {
-            transform: [
-              {
-                translateY: Animated.add(
-                  drag,
-                  hidden.interpolate({ inputRange: [0, 1], outputRange: [0, height * 0.8] }),
-                ),
-              },
-            ],
+            opacity: high > 0 ? 1 : 0,
+            transform: [{ translateY: Animated.add(drag, between(here, high, 0)) }],
           },
         ]}
       >
@@ -158,19 +165,21 @@ export function Sheet({
 
 export function MessageHost({ bottom }: { bottom: number }) {
   const colors = useColors();
-  const message = useMessage(s => s.message);
+  const now = useMessage(s => s.message);
+  // It's still there to be seen while it goes.
+  const [message, setMessage] = useState(now);
+  if (now && now !== message) setMessage(now);
   const shown = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (!message) return;
+    if (!now) return glideTo(shown, 0, LIGHTS, () => setMessage(null));
     shown.setValue(0);
-    Animated.timing(shown, {
-      toValue: 1,
-      duration: 160,
-      useNativeDriver: true,
-    }).start();
-    const timer = setTimeout(clearMessage, message.action ? 6000 : 3500);
+    glideTo(shown, 1, LIGHTS);
+  }, [now, shown]);
+  useEffect(() => {
+    if (!now) return;
+    const timer = setTimeout(clearMessage, now.action ? 6000 : 3500);
     return () => clearTimeout(timer);
-  }, [message, shown]);
+  }, [now]);
   if (!message) return null;
   return (
     <Animated.View
@@ -181,10 +190,7 @@ export function MessageHost({ bottom }: { bottom: number }) {
         {
           transform: [
             {
-              translateY: shown.interpolate({
-                inputRange: [0, 1],
-                outputRange: [16, 0],
-              }),
+              translateY: between(shown, 16, 0),
             },
           ],
         },
@@ -228,29 +234,13 @@ export function SwipeAway({ onDelete, children }: { onDelete: () => void; childr
       onPanResponderMove: (_, g) => x.setValue(Math.min(0, g.dx)),
       onPanResponderRelease: (_, g) => {
         if (g.dx < -width * 0.35 || g.vx < -0.8) {
-          Animated.timing(x, {
-            toValue: -width,
-            duration: 160,
-            useNativeDriver: true,
-          }).start(() => {
+          settleTo(x, -width, () => {
             remove.current();
             x.setValue(0);
           });
-        } else {
-          Animated.spring(x, {
-            toValue: 0,
-            bounciness: 0,
-            useNativeDriver: true,
-          }).start();
-        }
+        } else settleTo(x, 0);
       },
-      onPanResponderTerminate: () => {
-        Animated.spring(x, {
-          toValue: 0,
-          bounciness: 0,
-          useNativeDriver: true,
-        }).start();
-      },
+      onPanResponderTerminate: () => settleTo(x, 0),
     }),
   ).current;
 
@@ -276,14 +266,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scrim: {
     flex: 1,
-    backgroundColor: '#00000080',
     alignItems: 'center',
     justifyContent: 'center',
     padding: space.l,
   },
+  dialogBox: { width: '100%', maxWidth: 420 },
   dialog: {
-    width: '100%',
-    maxWidth: 420,
     borderRadius: radius.xl,
     padding: space.l,
     gap: space.m,

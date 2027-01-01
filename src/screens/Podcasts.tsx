@@ -1,9 +1,9 @@
 import { FlashList } from '@shopify/flash-list';
-import React, { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useMemo, useRef } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { lightOf } from '../data/entryLook';
 import { bySection, type Placed } from '../data/lists';
-import { openEntry, openList } from '../nav/actions';
+import { openList } from '../nav/actions';
 import { useFrontWhen } from '../state/book';
 import { pickAnother, useDate, usePicks } from '../state/picks';
 import { radius, space, useColors, useLayout } from '../theme';
@@ -12,6 +12,7 @@ import { BookmarkedShelf } from '../ui/Bookmarked';
 import { bookmarkIcon, bookmarkLabel } from '../ui/BookmarkButton';
 import { useDockSpace, usePane } from '../ui/dock';
 import { EntryCover, EntryShelf, keepEntry, OnCard, openLink } from '../ui/entry';
+import { showEntry } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
 import { Press } from '../ui/motion';
@@ -68,6 +69,7 @@ export function Podcasts({
 }
 
 function ForToday({ entry }: { entry: Placed }) {
+  const cover = useRef<ViewInstance>(null);
   const colors = useColors();
   const { fontScale } = useLayout();
   const pane = usePane();
@@ -77,10 +79,10 @@ function ForToday({ entry }: { entry: Placed }) {
       <Press
         accessibilityLabel={`For today: ${entry.title}, ${entry.creator ?? 'Podcast'}`}
         accessibilityRole="button"
-        onPress={() => openEntry(entry)}
+        onPress={() => showEntry(entry, cover)}
         testID="today_podcast"
       >
-        <EntryCover entry={entry} width={size} round={radius.l} />
+        <EntryCover box={cover} entry={entry} width={size} round={radius.l} />
       </Press>
       <View style={styles.words}>
         <Txt kind="label" maxFontSizeMultiplier={1.5}>

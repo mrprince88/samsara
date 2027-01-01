@@ -38,7 +38,7 @@ import { radius, space, type, useColors } from '../theme';
 import { forView, litOf, ON_PEN, PENS, penOf, washOf } from '../theme/pens';
 import { Icon, TextButton, Txt } from './base';
 import type { IconName } from './icons';
-import { glideTo, Press, Touch } from './motion';
+import { glideTo, LIGHTS, Press, Touch } from './motion';
 import { usePaper, useReadingType } from './reading';
 import { say, useReadFirst, useScreenReader } from './voice';
 import type { Wash } from './Washed';
@@ -268,7 +268,7 @@ export function HighlightBar({
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const shown = useRef(new Animated.Value(0)).current;
-  useEffect(() => glideTo(shown, 1, 160), [shown]);
+  useEffect(() => glideTo(shown, 1, LIGHTS), [shown]);
   const { top, bottom } = place;
   const note = open?.note;
   const larger = (Math.min(fontScale, LARGEST) - 1) * 18;
@@ -422,7 +422,7 @@ export function NotePage({ on, onClose }: { on: Highlight; onClose: () => void }
     return () => listening.forEach(one => one.remove());
   }, [height]);
   const shown = useRef(new Animated.Value(0)).current;
-  useEffect(() => glideTo(shown, 1, 200), [shown]);
+  useEffect(() => glideTo(shown, 1, LIGHTS), [shown]);
   const side = Math.max(space.l, (width - 640) / 2);
   return (
     <Animated.View

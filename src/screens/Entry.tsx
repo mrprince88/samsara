@@ -1,24 +1,31 @@
 import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Share, StyleSheet, View } from 'react-native';
+import { Animated, Share, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KIND, lightOf, lineFor, opensAt, scoredBy } from '../data/entryLook';
+import { KIND, librariesFor, lightOf, lineFor, opensAt, pictureFor, scoredBy } from '../data/entryLook';
 import { itemsById } from '../data/library';
 import { useBeside, useCopies, useEntry, type EntryLink, type Placed } from '../data/lists';
 import { plainWords } from '../data/text';
 import { openItem, openList } from '../nav/actions';
 import type { Route } from '../nav/types';
 import { useBookInView } from '../state/book';
+import { useFlown } from '../state/flight';
 import { lookForCopy } from '../state/lists';
 import { useHasNuvio } from '../state/nuvio';
+import { standCover } from '../state/opening';
+import { playNow, readOn } from '../state/start';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { FullMessage, Icon, IconButton, Txt } from '../ui/base';
+import { Choice } from '../ui/Choice';
 import { useDockSpace, usePane } from '../ui/dock';
 import { CuratedBadge } from '../ui/Curated';
 import { EntryCover, EntryShelf, openLink, Score } from '../ui/entry';
-import { EntryActions } from '../ui/EntryActions';
+import { EntryActions, itemOf } from '../ui/EntryActions';
+import { ENTRY_ROUND, entryFlown, entryKey, entryPlace, openBook } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { Press } from '../ui/motion';
+import type { Box } from '../ui/place';
+import { Sheet, SheetTitle } from '../ui/overlay';
 import { Screen, TopBar } from '../ui/screen';
 import { useReadFirst } from '../ui/voice';
 
@@ -58,11 +65,20 @@ function Page({ entry }: { entry: Placed }) {
   const scroll = useRef(new Animated.Value(0)).current;
   const [end, setEnd] = useState(420);
   const { same, section } = useBeside(entry);
+  const cover = useRef<ViewInstance>(null);
+  const picture = pictureFor(entry);
+  const { read = null, listen = null } = useCopies(entry.id) ?? {};
+  useEffect(() => (read ? standCover(read, cover, picture) : undefined), [picture, read]);
   const { title, creator, year, pages, episodes, actors, kind, list, links } = entry;
   const look = KIND[kind];
-  const isFlat = look.shape < 1;
-  const room = Math.min(pane - space.l * 2, 560);
-  const width = Math.round(isFlat ? room : Math.min(room * (look.shape === 1 ? 0.5 : 0.56), 250));
+  const place = entryPlace(entry, pane, insets);
+  const { width } = place;
+  const isComing = useFlown(entryKey(entry.id), cover, entryFlown(entry));
+  const open = read
+    ? () => readOn(itemOf(read, entry, 'texts'))
+    : listen
+    ? () => playNow(itemOf(listen, entry, 'audio'))
+    : null;
   const long = title.length;
   const size = long > 70 ? 25 : long > 34 ? 29 : 35;
   const isWatched = look.sign === 'watch';
@@ -86,11 +102,21 @@ function Page({ entry }: { entry: Placed }) {
         testID="entry_page"
       >
         <Glow height={insets.top + 64 + width * look.shape + 190} />
-        <View
-          onLayout={e => setEnd(e.nativeEvent.layout.height)}
-          style={[styles.head, { paddingTop: insets.top + 68 }]}
-        >
-          <EntryCover entry={entry} width={width} shadow />
+        <View onLayout={e => setEnd(e.nativeEvent.layout.height)} style={[styles.head, { paddingTop: place.y }]}>
+          <View style={isComing && styles.coming}>
+            <Press
+              accessibilityLabel={open ? (read ? 'Cover. Read' : 'Cover. Listen') : undefined}
+              accessibilityRole={open ? 'button' : undefined}
+              accessible={open !== null}
+              disabled={!open}
+              onPress={open ?? undefined}
+              shrink={0.98}
+              style={styles.cover}
+              testID="cover"
+            >
+              <EntryCover box={cover} entry={entry} width={width} round={ENTRY_ROUND} shadow />
+            </Press>
+          </View>
           <Txt
             ref={first}
             accessibilityRole="header"
@@ -125,7 +151,7 @@ function Page({ entry }: { entry: Placed }) {
         </View>
         {/* On a phone they're where the tabs are. */}
         {wide ? <EntryActions id={entry.id} style={styles.actions} /> : null}
-        {look.sign === 'book' ? <Copy entry={entry} /> : null}
+        {look.sign === 'book' ? <Copy entry={entry} cover={cover} /> : null}
         {others.length > 0 ? (
           <View style={styles.links}>
             {others.map(link => (
@@ -184,7 +210,7 @@ function LinkChip({ link, title }: { link: EntryLink; title: string }) {
 const bare = (title: string) => plainWords(title).replace(/[^\p{L}\p{N}]/gu, '');
 
 /** Whether the archive has the book, to read or to hear, and the way to that copy. */
-function Copy({ entry }: { entry: Placed }) {
+function Copy({ entry, cover }: { entry: Placed; cover: Box }) {
   const colors = useColors();
   const copies = useCopies(entry.id);
   const [failed, setFailed] = useState(false);
@@ -213,31 +239,65 @@ function Copy({ entry }: { entry: Placed }) {
     ? ['Looking for a free copy', 'This takes a few seconds.']
     : failed
     ? ['Couldn’t look for a free copy', 'Check your connection, and open this page again.']
-    : ['Not free to read', 'The archive has no free copy of it.'];
+    : ['Find a copy', 'Not free here. Try a library.'];
+  const canFind = !id && !unknown && !failed;
+  const [finding, setFinding] = useState(false);
+  const close = () => setFinding(false);
+  const press = () => {
+    if (canFind) setFinding(true);
+    else if (item) openBook(item, cover);
+    else if (id) openItem(id);
+  };
+  const leads = canFind || id !== null;
   return (
-    <Press
-      accessibilityLabel={`${words[0]}. ${words[1]}`}
-      accessibilityRole={id ? 'button' : 'text'}
-      disabled={!id}
-      onPress={() => id && openItem(id, item)}
-      shrink={0.98}
-      style={[styles.copy, { backgroundColor: colors.surface }]}
-      testID="entry_copy"
-    >
-      <Icon name={listen && !read ? 'audio' : 'book'} size={24} color={id ? colors.accent : colors.muted} />
-      <View style={styles.copyWords}>
-        <Txt kind="heading">{words[0]}</Txt>
-        <Txt kind="label" numberOfLines={2} tone="muted">
-          {words[1]}
-        </Txt>
-      </View>
-      {id ? <Icon name="chevron_right" size={18} color={colors.muted} /> : null}
-    </Press>
+    <>
+      <Press
+        accessibilityLabel={`${words[0]}. ${words[1]}`}
+        accessibilityRole={leads ? 'button' : 'text'}
+        disabled={!leads}
+        onPress={press}
+        shrink={0.98}
+        style={[styles.copy, { backgroundColor: colors.surface }]}
+        testID={canFind ? 'find_copy' : 'entry_copy'}
+      >
+        <Icon
+          name={canFind ? 'search' : listen && !read ? 'audio' : 'book'}
+          size={24}
+          color={leads ? colors.accent : colors.muted}
+        />
+        <View style={styles.copyWords}>
+          <Txt kind="heading">{words[0]}</Txt>
+          <Txt kind="label" numberOfLines={2} tone="muted">
+            {words[1]}
+          </Txt>
+        </View>
+        {leads ? <Icon name="chevron_right" size={18} color={colors.muted} /> : null}
+      </Press>
+      {canFind ? (
+        <Sheet visible={finding} onClose={close}>
+          <SheetTitle style={styles.findTitle}>Find a copy</SheetTitle>
+          {librariesFor(entry).map(({ name, note, url }) => (
+            <Choice
+              key={name}
+              title={name}
+              note={note}
+              onPress={() => {
+                close();
+                openLink(url);
+              }}
+              testID={`find_${name}`}
+            />
+          ))}
+        </Sheet>
+      ) : null}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   head: { paddingHorizontal: space.l },
+  coming: { opacity: 0 },
+  cover: { alignSelf: 'flex-start' },
   title: { marginTop: 22 },
   about: { paddingHorizontal: space.l, paddingTop: 6, gap: 8 },
   what: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 6 },
@@ -264,5 +324,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.l,
   },
   copyWords: { flex: 1, gap: 3 },
+  findTitle: { marginBottom: space.s },
   shelf: { paddingTop: 26 },
 });

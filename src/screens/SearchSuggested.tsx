@@ -7,7 +7,7 @@ import { entryLabel, KIND, lineFor } from '../data/entryLook';
 import { findEntries, type Placed } from '../data/lists';
 import { openedBy, type Place, type Suggestion } from '../data/suggest';
 import type { Item, Side } from '../data/types';
-import { openEntry, openPart } from '../nav/actions';
+import { openPart } from '../nav/actions';
 import type { HomePart, Nav } from '../nav/types';
 import { useHasLists } from '../state/lists';
 import { runSearch, sideFrom, useSearch, useSuggestions } from '../state/search';
@@ -19,7 +19,7 @@ import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
 import { SignedLine } from '../ui/Curated';
 import { EntryCover } from '../ui/entry';
-import { openBook } from '../ui/flight';
+import { openBook, showEntry } from '../ui/flight';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
 import { SHELF_NAME } from '../ui/OwnShelf';
@@ -273,6 +273,7 @@ const SignButton = ({ icon, label, item }: { icon: IconName; label: string; item
 
 /** Something on a curated list. What it is comes first. */
 function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
+  const cover = useRef<ViewInstance>(null);
   const { name, sign, shape } = KIND[entry.kind];
   const isEssay = entry.kind === 'essay';
   const line = [name, lineFor(entry) === name ? null : lineFor(entry)].filter(Boolean).join(' · ');
@@ -280,7 +281,7 @@ function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
     <Press
       accessibilityLabel={entryLabel(entry, true)}
       accessibilityRole="button"
-      onPress={() => openEntry(entry)}
+      onPress={() => showEntry(entry, cover)}
       shrink={0.98}
       style={styles.row}
       testID="suggested_entry"
@@ -289,7 +290,13 @@ function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
         {isEssay ? (
           <SubjectThumb id={entry.id} subject={subjectFor(entry.section)} size={COVER} round={10} />
         ) : (
-          <EntryCover entry={entry} width={COVER} height={shape > 1 ? TALL : COVER} round={shape > 1 ? 5 : 10} />
+          <EntryCover
+            box={cover}
+            entry={entry}
+            width={COVER}
+            height={shape > 1 ? TALL : COVER}
+            round={shape > 1 ? 5 : 10}
+          />
         )}
       </View>
       <View style={styles.words}>

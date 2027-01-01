@@ -25,22 +25,39 @@ AccessibilityInfo.addEventListener('reduceMotionChanged', still => useStillness.
 export const useStill = () => useStillness(s => s.still);
 export const isStill = () => useStillness.getState().still;
 
-/** Moves a value with a little give, or puts it there at once. */
-export function springTo(value: Animated.Value, toValue: number, bounciness = 6, speed = 16) {
-  if (isStill()) return value.setValue(toValue);
-  Animated.spring(value, { toValue, bounciness, speed, ...native }).start();
-}
+/**
+ * The app has one way of moving. What's pressed turns into what it stands for, and back: a cover into its page or the
+ * book itself, the bar into the player, a card into its article, a button into the settings. What has nothing to come
+ * from just grows a little as it comes. All of it goes on one curve, which starts and ends gently and never overshoots,
+ * and takes one of these times. Android's own part of it, in res/anim, has the same.
+ */
+export const EASE = Easing.bezier(0.3, 0, 0.1, 1);
+/** A page that comes, and one that goes. */
+export const OPENS = 440;
+export const SHUTS = 360;
+/** What moves within a page. */
+export const MOVES = 300;
+/** What only comes to light, or stops being seen. */
+export const LIGHTS = 180;
+/** What a finger let go of has speed already, and only has to slow down. */
+const SLOWS = Easing.out(Easing.cubic);
 
-export function glideTo(value: Animated.Value, toValue: number, duration = 260, then?: () => void) {
+function move(value: Animated.Value, toValue: number, duration: number, easing: typeof EASE, then?: () => void) {
   if (isStill()) {
     value.setValue(toValue);
     then?.();
     return;
   }
-  Animated.timing(value, { toValue, duration, easing: Easing.out(Easing.cubic), ...native }).start(
-    ({ finished }) => finished && then?.(),
-  );
+  Animated.timing(value, { toValue, duration, easing, ...native }).start(({ finished }) => finished && then?.());
 }
+
+/** Moves a value, or puts it there at once. */
+export const glideTo = (value: Animated.Value, toValue: number, duration = MOVES, then?: () => void) =>
+  move(value, toValue, duration, EASE, then);
+
+/** The same for something that a finger was moving until now. */
+export const settleTo = (value: Animated.Value, toValue: number, then?: () => void, duration = 240) =>
+  move(value, toValue, duration, SLOWS, then);
 
 /** How far a finger may stray from where it came down before it has changed its mind. */
 const STRAY = 56;
@@ -108,11 +125,11 @@ export function Press({
     <AnimatedPressable
       {...rest}
       onPressIn={event => {
-        springTo(down, 1, 0, 50);
+        glideTo(down, 1, 90);
         rest.onPressIn?.(event);
       }}
       onPressOut={event => {
-        springTo(down, 0, 10, 20);
+        glideTo(down, 0, 220);
         rest.onPressOut?.(event);
       }}
       style={[
@@ -131,21 +148,24 @@ export function Press({
 export function Appear({
   delay = 0,
   rise = 18,
+  atOnce,
   style,
   children,
 }: {
   delay?: number;
   rise?: number;
+  /** It doesn't rise this time. */
+  atOnce?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
-  const shown = useRef(new Animated.Value(isStill() ? 1 : 0)).current;
+  const shown = useRef(new Animated.Value(isStill() || atOnce ? 1 : 0)).current;
   useEffect(() => {
     const animation = Animated.timing(shown, {
       toValue: 1,
       delay,
-      duration: 380,
-      easing: Easing.out(Easing.cubic),
+      duration: OPENS,
+      easing: EASE,
       ...native,
     });
     if (!isStill()) animation.start();
@@ -160,32 +180,6 @@ export function Appear({
           transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] }) }],
         },
       ]}
-    >
-      {children}
-    </Animated.View>
-  );
-}
-
-/** Keeps the place of what isn't here yet, and fades it in once it is. */
-export function Arrive({
-  here,
-  style,
-  children,
-}: {
-  here: boolean;
-  style?: StyleProp<ViewStyle>;
-  children: ReactNode;
-}) {
-  const shown = useRef(new Animated.Value(here ? 1 : 0)).current;
-  useEffect(() => {
-    if (here) glideTo(shown, 1, 380);
-    else shown.setValue(0);
-  }, [here, shown]);
-  return (
-    <Animated.View
-      importantForAccessibility={here ? 'auto' : 'no-hide-descendants'}
-      pointerEvents={here ? 'auto' : 'none'}
-      style={[style, { opacity: shown }]}
     >
       {children}
     </Animated.View>
@@ -210,7 +204,7 @@ export function useBreath(on: boolean, duration = 900) {
   return breath;
 }
 
-/** An icon that pops when it turns into another one: play into pause, an empty bookmark into a full one. */
+/** An icon that grows into place when it turns into another one: play into pause, an empty bookmark into a full one. */
 export function SwapIcon({ name, size, color }: { name: IconName; size?: number; color?: string }) {
   const grown = useRef(new Animated.Value(1)).current;
   const before = useRef(name);
@@ -218,8 +212,8 @@ export function SwapIcon({ name, size, color }: { name: IconName; size?: number;
     if (before.current === name) return;
     before.current = name;
     if (isStill()) return;
-    grown.setValue(0.55);
-    springTo(grown, 1, 14, 18);
+    grown.setValue(0.7);
+    glideTo(grown, 1, 220);
   }, [grown, name]);
   return (
     <Animated.View style={{ transform: [{ scale: grown }] }}>

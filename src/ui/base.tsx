@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type GestureResponderEvent,
   type StyleProp,
   type TextInstance,
   type TextProps,
@@ -15,7 +16,7 @@ import { radius, space, type, useColors } from '../theme';
 import { Icon } from './icon';
 import type { IconName } from './icons';
 import { Fluttering } from './Mark';
-import { Burst, glideTo, Press, springTo, SwapIcon, Touch, useBreath } from './motion';
+import { Burst, glideTo, Press, SwapIcon, Touch, useBreath } from './motion';
 import { say } from './voice';
 
 export { Icon };
@@ -59,7 +60,7 @@ export function IconButton({
   name: IconName;
   /** Spoken by screen readers. */
   label: string;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
   onLongPress?: () => void;
   color?: string;
   size?: number;
@@ -354,7 +355,7 @@ export function Segmented<T extends string>({
   const [width, setWidth] = useState(0);
   const index = options.findIndex(option => option.value === value);
   const at = useRef(new Animated.Value(index)).current;
-  useEffect(() => springTo(at, index, 4, 18), [at, index]);
+  useEffect(() => glideTo(at, index), [at, index]);
   const each = width / options.length;
   return (
     <View
@@ -396,7 +397,7 @@ export function Segmented<T extends string>({
 export function Toggle({ on }: { on: boolean }) {
   const colors = useColors();
   const at = useRef(new Animated.Value(on ? 1 : 0)).current;
-  useEffect(() => springTo(at, on ? 1 : 0, 8, 18), [at, on]);
+  useEffect(() => glideTo(at, on ? 1 : 0, 220), [at, on]);
   return (
     <View
       style={[

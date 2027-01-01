@@ -1,7 +1,7 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import React, { useCallback, useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
-import { useArticles, type Article } from '../data/articles';
+import { getArticle, useArticles, type Article } from '../data/articles';
 import { isDoneItem, useDone } from '../data/completed';
 import { entryLabel, KIND, lightOf } from '../data/entryLook';
 import { useCopies, type Placed } from '../data/lists';
@@ -31,7 +31,7 @@ import { Cover } from '../ui/Cover';
 import { useDockSpace, usePane } from '../ui/dock';
 import { CuratedBadge, CuratedSign } from '../ui/Curated';
 import { CountedName, EntryCover, keepEntry, OnCard, Score } from '../ui/entry';
-import { openBook } from '../ui/flight';
+import { growArticle, openBook, showEntry } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
 import { Press } from '../ui/motion';
@@ -138,7 +138,7 @@ export function TodayScreen() {
               testID="today_articles"
             />
             {(essay ? articles : others).slice(0, LISTED).map(article => (
-              <ArticleRow key={article.id} article={article} size={70} round={radius.m} onOpen={openArticle} />
+              <ArticleRow key={article.id} article={article} onOpen={openArticle} />
             ))}
           </View>
         ) : null}
@@ -193,7 +193,7 @@ function GoOn({ item }: { item: Item }) {
       {audio ? (
         <PlayButton item={item} size={52} testID="go_on" />
       ) : (
-        <OnCard icon="book" label="Read on" filled size={52} onPress={() => readOn(item)} testID="go_on" />
+        <OnCard icon="book" label="Read on" filled size={52} onPress={() => readOn(item, cover)} testID="go_on" />
       )}
     </View>
   );
@@ -223,20 +223,22 @@ const filmHeight = (poster: number) => Math.round(poster * KIND.film.shape) + 2 
 function FilmTile({ entry, width }: { entry: Placed; width: number }) {
   const { fontScale } = useLayout();
   const poster = posterWidth(width, fontScale);
+  const cover = useRef<ViewInstance>(null);
+  const open = () => showEntry(entry, cover);
   return (
     <Ground entry={entry}>
       <View style={styles.film}>
         <Press
           accessibilityLabel={entryLabel(entry)}
           accessibilityRole="button"
-          onPress={() => openEntry(entry)}
+          onPress={open}
           shrink={0.97}
           testID="today_film"
         >
-          <EntryCover entry={entry} width={poster} />
+          <EntryCover box={cover} entry={entry} width={poster} />
         </Press>
         <View style={styles.filmWords}>
-          <Press accessible={false} onPress={() => openEntry(entry)} shrink={1}>
+          <Press accessible={false} onPress={open} shrink={1}>
             <View style={styles.what}>
               <Txt kind="label">{KIND[entry.kind].name}</Txt>
               <CuratedBadge />
@@ -289,6 +291,7 @@ const WORDS = 2 * type.heading.lineHeight + type.small.lineHeight + 4;
 function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'listen'; width: number }) {
   const { title, creator } = entry;
   const name = slot === 'book' ? KIND[entry.kind].name : 'Audiobook';
+  const cover = useRef<ViewInstance>(null);
   // The cover of a book is too tall for a recording, which has a square one of its own.
   const recording = useCopies(entry.id)?.listen;
   const pictured =
@@ -299,7 +302,7 @@ function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'list
         <Press
           accessibilityLabel={`${name} for today. ${entryLabel(entry)}`}
           accessibilityRole="button"
-          onPress={() => openEntry(entry)}
+          onPress={() => showEntry(entry, cover)}
           shrink={0.97}
           style={styles.small}
           testID={`today_${slot}`}
@@ -307,7 +310,13 @@ function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'list
           <TileName name={name} curated />
           <View style={styles.smallCover}>
             {slot === 'book' ? (
-              <EntryCover entry={entry} width={Math.round(COVER.book / 1.48)} height={COVER.book} round={radius.s} />
+              <EntryCover
+                box={cover}
+                entry={entry}
+                width={Math.round(COVER.book / 1.48)}
+                height={COVER.book}
+                round={radius.s}
+              />
             ) : (
               <EntryCover entry={pictured} width={COVER.listen} height={COVER.listen} round={radius.l} />
             )}
@@ -394,6 +403,7 @@ const TileWords = ({ title, line }: { title: string; line: string | null }) => (
 function EssayTile({ entry, width }: { entry: Placed; width: number }) {
   return (
     <PaperTile
+      id={entry.id}
       name="Essay"
       curated
       title={entry.title}
@@ -420,6 +430,7 @@ function ArticleTile({ article, width }: { article: Article; width: number }) {
   const navigation = useNavigation<Nav>();
   return (
     <PaperTile
+      id={article.id}
       name="Article"
       title={article.title}
       line={article.source}
@@ -431,6 +442,7 @@ function ArticleTile({ article, width }: { article: Article; width: number }) {
 }
 
 function PaperTile({
+  id,
   name,
   curated,
   title,
@@ -440,6 +452,8 @@ function PaperTile({
   onPress,
   children,
 }: {
+  /** Of the article. */
+  id: string;
   name: string;
   curated?: boolean;
   title: string;
@@ -454,36 +468,43 @@ function PaperTile({
   // The sign stands beside the words, and never behind them.
   const { size, lines } = cardTitleSize(title, width - 22 - BESIDE, Math.min(fontScale, 1.3));
   const fitting = Math.min(size, 38);
+  const box = useRef<ViewInstance>(null);
+  const face = (
+    <>
+      <View style={styles.paperSign}>
+        <Sign subject={subject} size={150} color={tint} />
+      </View>
+      <View style={styles.what}>
+        <Txt kind="label" maxFontSizeMultiplier={1.3} style={[styles.strong, { color: ink }]}>
+          {name}
+        </Txt>
+        {curated ? <CuratedBadge ink={ink} /> : null}
+      </View>
+      <Txt
+        kind="display"
+        maxFontSizeMultiplier={1.3}
+        numberOfLines={lines}
+        style={[styles.paperTitle, { color: ink, fontSize: fitting, lineHeight: Math.round(fitting * 1.1) }]}
+      >
+        {title}
+      </Txt>
+      <Txt kind="label" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.paperLine, { color: ink }]}>
+        {line}
+      </Txt>
+    </>
+  );
+  const open = () => growArticle(getArticle(id), { box, face: <View style={styles.paper}>{face}</View> }, onPress);
   return (
-    <View>
+    <View ref={box} collapsable={false}>
       <Press
         accessibilityLabel={`${name} for today. ${title}, ${line}`}
         accessibilityRole="button"
-        onPress={onPress}
+        onPress={open}
         shrink={0.98}
         style={[styles.tile, styles.paper, { backgroundColor: ground }]}
         testID="today_essay"
       >
-        <View style={styles.paperSign}>
-          <Sign subject={subject} size={150} color={tint} />
-        </View>
-        <View style={styles.what}>
-          <Txt kind="label" maxFontSizeMultiplier={1.3} style={[styles.strong, { color: ink }]}>
-            {name}
-          </Txt>
-          {curated ? <CuratedBadge ink={ink} /> : null}
-        </View>
-        <Txt
-          kind="display"
-          maxFontSizeMultiplier={1.3}
-          numberOfLines={lines}
-          style={[styles.paperTitle, { color: ink, fontSize: fitting, lineHeight: Math.round(fitting * 1.1) }]}
-        >
-          {title}
-        </Txt>
-        <Txt kind="label" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.paperLine, { color: ink }]}>
-          {line}
-        </Txt>
+        {face}
       </Press>
       {children}
     </View>

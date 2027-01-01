@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import React, { useState, type Ref } from 'react';
+import { Image, StyleSheet, View, type ViewInstance } from 'react-native';
 import { pictureOf, type Article } from '../data/articles';
 import { radius, useColors } from '../theme';
 import { signColor, subjectLook, type Subject } from '../theme/subjects';
@@ -22,7 +22,7 @@ export function Sign({ subject, size, color }: { subject: Subject; size: number;
 const DRAWN = { width: 342, height: 260 };
 
 /** The drawing of a subject, over the whole width of what it's on. */
-export const Art = ({ subject, width }: { subject: Subject; width: number }) => (
+const Art = ({ subject, width }: { subject: Subject; width: number }) => (
   <Image
     fadeDuration={0}
     source={arts[subject]}
@@ -66,12 +66,28 @@ function usePicture(article: Article, size: 'large' | 'small') {
 }
 
 /** Fills the rest of a card with the article's picture, or with its subject's drawing if it hasn't one. */
-export function ArticlePicture({ article, width, height }: { article: Article; width: number; height?: number }) {
+export function ArticlePicture({
+  article,
+  width,
+  height,
+  box,
+  instant,
+  onReady,
+}: {
+  article: Article;
+  width: number;
+  height?: number;
+  box?: Ref<ViewInstance>;
+  /** For a picture that's already on the screen somewhere else. */
+  instant?: boolean;
+  /** Called once there's a picture to see. */
+  onReady?: () => void;
+}) {
   const picture = usePicture(article, 'large');
   return (
-    <View style={[styles.picture, height ? { height } : styles.rest]}>
+    <View ref={box} collapsable={false} style={[styles.picture, height ? { height } : styles.rest]}>
       {picture ? (
-        <Image {...picture} style={StyleSheet.absoluteFill} />
+        <Image {...picture} fadeDuration={instant ? 0 : 200} onLoad={onReady} style={StyleSheet.absoluteFill} />
       ) : (
         <>
           {/* It stands at the foot of the card, and goes on below it when the words need the room. */}

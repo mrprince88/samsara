@@ -2,29 +2,26 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { useIsCompleted } from '../data/completed';
-import { getFile, getPlayable, useDetail, useIsLoved, useIssueToRead, useProgress } from '../data/library';
+import { getFile, getPlayable, useDetail, useIsLoved } from '../data/library';
 import { isAudioType } from '../data/mappers';
-import { partOf } from '../data/issues';
 import { showOf } from '../data/ours';
 import { formatSize } from '../data/text';
 import type { Item, ItemDetail } from '../data/types';
-import { Downloads, Player } from '../native';
-import { navigationRef, openFiles } from '../nav/actions';
-import { markOpened, setLoved } from '../state/account';
+import { Downloads } from '../native';
+import { openFiles } from '../nav/actions';
+import { setLoved } from '../state/account';
 import { useUnavailable } from '../state/book';
 import { startDownload, useDownloads } from '../state/downloads';
 import { complete } from '../state/finished';
-import { canResume, usePlayer } from '../state/player';
-import { playNow, readOn } from '../state/start';
 import { radius, useColors, useLayout } from '../theme';
 import { Button, ProgressRing } from './base';
 import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { completedIcon, completedLabel } from './Completed';
 import { DOCK_GAP, TAB_BAR } from './dock';
-import { openCover } from './Hinged';
 import type { IconName } from './icons';
 import { Burst, Press, SwapIcon } from './motion';
 import { Dialog } from './overlay';
+import { useStart } from './starting';
 
 /** What can be done with a book, where a thumb finds it: read or play it, put a bookmark on it, be done with it, keep it on the phone. */
 export function PageActions({ item, style }: { item: Item; style?: StyleProp<ViewStyle> }) {
@@ -35,7 +32,7 @@ export function PageActions({ item, style }: { item: Item; style?: StyleProp<Vie
   if (useUnavailable(item.itemId) || (!detail && !item.title)) return null;
   return (
     <View style={[styles.row, style]}>
-      <Start item={item} detail={detail} />
+      <Start item={item} />
       <Round
         icon={bookmarkIcon(loved)}
         label={bookmarkLabel(loved)}
@@ -59,46 +56,10 @@ export function PageActions({ item, style }: { item: Item; style?: StyleProp<Vie
   );
 }
 
-function Start({ item, detail }: { item: Item; detail: ItemDetail | null }) {
-  const audio = isAudioType((detail ?? item).mediaType);
-  const opened = usePlayer(s => audio && s.queue.tracks[0]?.itemId === item.itemId);
-  const playing = usePlayer(s => s.playing) && opened;
-  const begun = useProgress().has(item.itemId);
-  const next = useIssueToRead(detail);
-  const [starting, setStarting] = useState(false);
-
-  // A few hold something else entirely, such as a program or a set of pictures.
-  const elsewhere = detail && !detail.lent && (audio ? detail.parts === 0 : !detail.mainFile);
-  let title: string;
-  if (elsewhere) title = 'Open on archive.org';
-  else if (audio) title = playing ? 'Pause' : opened || canResume(item.itemId) ? 'Resume' : 'Play';
-  else if (next)
-    title = next.begun ? 'Read on' : next.issue.number ? `Read ${partOf(detail ?? item)} ${next.issue.number}` : 'Read';
-  else title = detail?.lent ? 'Borrow' : begun ? 'Read on' : 'Read';
-
-  const start = () => {
-    if (elsewhere) {
-      navigationRef.navigate('Web', { url: `https://archive.org/details/${detail.itemId}`, title: detail.title });
-      return;
-    }
-    if (playing) return Player.pause();
-    if (detail?.lent) {
-      navigationRef.navigate('OnlineReader', { itemId: detail.itemId, fileId: detail.mainFile ?? '' });
-      return markOpened(detail);
-    }
-    if (detail && !audio) return openCover(item.itemId, () => readOn(detail));
-    setStarting(true);
-    (audio ? playNow : readOn)(detail ?? item).finally(() => setStarting(false));
-  };
+function Start({ item }: { item: Item }) {
+  const { title, icon, start, starting } = useStart(item);
   return (
-    <Button
-      icon={audio && !elsewhere ? (playing ? 'pause' : 'play') : 'book'}
-      loading={starting}
-      onPress={start}
-      style={styles.start}
-      testID="primary_action"
-      title={title}
-    />
+    <Button icon={icon} loading={starting} onPress={start} style={styles.start} testID="primary_action" title={title} />
   );
 }
 

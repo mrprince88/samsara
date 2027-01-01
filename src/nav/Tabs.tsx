@@ -2,7 +2,7 @@ import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigat
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AllScreen } from '../screens/All';
 import { EntryScreen } from '../screens/Entry';
@@ -27,12 +27,14 @@ import { setFrom } from '../state/search';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { Txt } from '../ui/base';
 import { DOCK_GAP, TAB_BAR, useDockHeight, useKeyboardLift, useSide } from '../ui/dock';
+import { FlightHost } from '../ui/flight';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
+import { useIsCovered } from '../ui/leaving';
 import { MiniPlayer } from '../ui/MiniPlayer';
 import { ArticleActions, useBarsAway } from '../ui/ArticleActions';
 import { EntryActions } from '../ui/EntryActions';
-import { Appear, Burst, glideTo, isStill, springTo, Touch } from '../ui/motion';
+import { Appear, Burst, glideTo, isStill, LIGHTS, MOVES, Touch, useStill } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
 import { usePaper } from '../ui/reading';
 import { SearchField } from '../ui/SearchField';
@@ -53,12 +55,7 @@ function tabStack(first: 'Today' | 'Read' | 'Listen' | 'Watch' | 'Search') {
     return (
       <Stack.Navigator
         initialRouteName={first}
-        screenOptions={{
-          headerShown: false,
-          // Covers do the moving; pages only fade in behind them.
-          animation: 'fade',
-          animationDuration: 220,
-        }}
+        screenOptions={{ headerShown: false, animation: useStill() ? 'none' : 'fade_from_bottom' }}
       >
         {first === 'Today' ? <Stack.Screen name="Today" component={TodayScreen} /> : null}
         {first === 'Read' ? <Stack.Screen name="Read" component={ReadScreen} /> : null}
@@ -110,20 +107,35 @@ function ColoredTabBar(props: BottomTabBarProps) {
   );
 }
 
-const renderBar = (props: BottomTabBarProps) => <ColoredTabBar {...props} />;
+/** What flies from page to page is over the pages and under the bar. */
+const renderBar = (props: BottomTabBarProps) => (
+  <>
+    <FlightHost />
+    <ColoredTabBar {...props} />
+  </>
+);
+
+/** One tab turns into another as the parts of a page do. */
+const CHANGES = { animation: 'timing', config: { duration: LIGHTS, easing: Easing.linear } } as const;
 
 export function TabsScreen() {
   const { wide } = useLayout();
+  const still = useStill();
   const insets = useSafeAreaInsets();
   const colors = useColors();
   // Its place is kept while they're on their way, so the bar doesn't change under anyone's thumb.
   const hasWatch = useLists(s => s.where !== 'none');
   return (
-    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+    <Seen style={[styles.flex, { backgroundColor: colors.background }]}>
       <View style={styles.flex}>
         <Tab.Navigator
           backBehavior="history"
-          screenOptions={{ headerShown: false, tabBarPosition: wide ? 'left' : 'bottom' }}
+          screenOptions={{
+            headerShown: false,
+            tabBarPosition: wide ? 'left' : 'bottom',
+            animation: still ? 'none' : 'fade',
+            transitionSpec: CHANGES,
+          }}
           tabBar={renderBar}
         >
           <Tab.Screen name="TodayTab" component={TodayTab} />
@@ -138,8 +150,13 @@ export function TabsScreen() {
           <MiniPlayer />
         </View>
       ) : null}
-    </View>
+    </Seen>
   );
+}
+
+/** Isn't drawn while a page lies over all of it. */
+function Seen({ style, children }: { style: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  return <View style={[style, useIsCovered() && styles.covered]}>{children}</View>;
 }
 
 const EDGE = 5;
@@ -153,7 +170,7 @@ const HOME: Partial<Record<string, SearchSide>> = {
 };
 
 function TabBar({ state, navigation }: BottomTabBarProps) {
-  const { width, wide, expanded } = useLayout();
+  const { width, wide, lying, expanded } = useLayout();
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const height = useDockHeight();
@@ -196,6 +213,11 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
     };
   });
 
+  // What stands there instead of the tabs. They come back as softly as it came.
+  const isOther = Boolean(typing || book || article || entry);
+  const [wasOther, setWasOther] = useState(false);
+  if (isOther && !wasOther) setWasOther(true);
+
   if (wide) {
     return (
       <View
@@ -204,8 +226,8 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
           styles.side,
           {
             width: sideWidth,
-            gap: expanded ? space.xs : space.s,
-            paddingTop: insets.top + space.l,
+            gap: lying ? 0 : expanded ? space.xs : space.s,
+            paddingTop: insets.top + (lying ? 0 : space.l),
             paddingLeft: insets.left,
             backgroundColor: colors.background,
             borderColor: colors.border,
@@ -221,17 +243,20 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
               onPress={tab.onPress}
               style={[
                 expanded ? styles.drawerTab : styles.railTab,
+                lying && styles.lowTab,
                 tab.selected && { backgroundColor: colors.primary },
               ]}
             >
               <TabIcon icon={tab.icon} color={color} selected={tab.selected} hops={tab.hops} />
-              <Txt
-                kind={expanded ? 'item' : 'small'}
-                maxFontSizeMultiplier={expanded ? undefined : 1.3}
-                style={[{ color }, tab.selected && styles.selected]}
-              >
-                {tab.title}
-              </Txt>
+              {lying && !expanded ? null : (
+                <Txt
+                  kind={expanded ? 'item' : 'small'}
+                  maxFontSizeMultiplier={expanded ? undefined : 1.3}
+                  style={[{ color }, tab.selected && styles.selected]}
+                >
+                  {tab.title}
+                </Txt>
+              )}
             </Touch>
           );
         })}
@@ -287,28 +312,30 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
             <EntryActions id={entry} style={styles.flex} />
           </Appear>
         ) : null}
-        {typing || book || article || entry ? null : (
-          <View accessibilityRole="tablist" style={styles.bar}>
-            <Places tabs={tabs.slice(0, -1)} width={whole - TAB_BAR - DOCK_GAP} />
-            <Touch
-              {...spoken(search)}
-              onPress={search.onPress}
-              style={[
-                styles.search,
-                {
-                  borderColor: colors.border,
-                  backgroundColor: search.selected ? colors.primary : colors.surface,
-                },
-              ]}
-            >
-              <TabIcon
-                icon={search.icon}
-                color={search.selected ? colors.onPrimary : colors.text}
-                selected={search.selected}
-                hops={0}
-              />
-            </Touch>
-          </View>
+        {isOther ? null : (
+          <Appear atOnce={!wasOther} style={styles.bar}>
+            <View accessibilityRole="tablist" style={styles.row}>
+              <Places tabs={tabs.slice(0, -1)} width={whole - TAB_BAR - DOCK_GAP} />
+              <Touch
+                {...spoken(search)}
+                onPress={search.onPress}
+                style={[
+                  styles.search,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: search.selected ? colors.primary : colors.surface,
+                  },
+                ]}
+              >
+                <TabIcon
+                  icon={search.icon}
+                  color={search.selected ? colors.onPrimary : colors.text}
+                  selected={search.selected}
+                  hops={0}
+                />
+              </Touch>
+            </View>
+          </Appear>
         )}
         {typing ? <SearchBar whole={whole} /> : null}
       </View>
@@ -339,13 +366,20 @@ const GROWN = 2.4;
 const ICON = 24;
 const NARROWEST = 48;
 
+/** How wide their names were. The bar comes back from every page, and its icons shouldn't look for their places anew. */
+let measured: { fontScale: number; names: Record<string, number> } = { fontScale: 0, names: {} };
+
 /**
  * The places to go. The one that's open has room for its name, and the others are only their icons, so that
  * nothing is squeezed on a narrow phone.
  */
 function Places({ tabs, width }: { tabs: readonly OneTab[]; width: number }) {
   const colors = useColors();
-  const [names, setNames] = useState<Record<string, number>>({});
+  const { fontScale } = useLayout();
+  const [names, setNames] = useState(() => (measured.fontScale === fontScale ? measured.names : {}));
+  useEffect(() => {
+    measured = { fontScale, names };
+  }, [fontScale, names]);
   const open = tabs.findIndex(tab => tab.selected);
   const inner = width - EDGE * 2;
   const closed = open < 0 ? inner / tabs.length : Math.max(NARROWEST, inner / (tabs.length - 1 + GROWN));
@@ -391,12 +425,10 @@ function Places({ tabs, width }: { tabs: readonly OneTab[]; width: number }) {
   );
 }
 
-const GLIDE = 340;
-
 /** Moves to its new place in the bar from wherever it was. `from` is where what it's in starts. */
 function Gliding({ to, from, children }: { to: number; from: number; children: React.ReactNode }) {
   const x = useRef(new Animated.Value(to)).current;
-  useEffect(() => glideTo(x, to, GLIDE), [to, x]);
+  useEffect(() => glideTo(x, to), [to, x]);
   return (
     <Animated.View pointerEvents="none" style={[styles.gliding, { left: -from, transform: [{ translateX: x }] }]}>
       {children}
@@ -408,7 +440,7 @@ function Gliding({ to, from, children }: { to: number; from: number; children: R
 function PlaceName({ shown, title, onWidth }: { shown: boolean; title: string; onWidth: (width: number) => void }) {
   const { onPrimary } = useColors();
   const lit = useRef(new Animated.Value(shown ? 1 : 0)).current;
-  useEffect(() => glideTo(lit, shown ? 1 : 0, shown ? GLIDE : 120), [lit, shown]);
+  useEffect(() => glideTo(lit, shown ? 1 : 0, shown ? MOVES : 120), [lit, shown]);
   return (
     <Animated.View
       importantForAccessibility="no-hide-descendants"
@@ -431,8 +463,8 @@ function PlaceMark({ at, width }: { at: number | null; width: number }) {
   const x = useRef(new Animated.Value(at ?? 0)).current;
   const lit = useRef(new Animated.Value(at === null ? 0 : 1)).current;
   useEffect(() => {
-    glideTo(lit, at === null ? 0 : 1, 200);
-    if (at !== null) glideTo(x, at, GLIDE);
+    glideTo(lit, at === null ? 0 : 1, LIGHTS);
+    if (at !== null) glideTo(x, at);
   }, [at, lit, x]);
   return (
     <Animated.View
@@ -463,7 +495,7 @@ function bookOn(top: TopPage | undefined): Item | null {
 function SearchBar({ whole }: { whole: number }) {
   const colors = useColors();
   const open = useRef(new Animated.Value(isStill() ? 1 : 0)).current;
-  useEffect(() => glideTo(open, 1, GLIDE), [open]);
+  useEffect(() => glideTo(open, 1), [open]);
   return (
     <View style={[styles.bar, { width: whole }]}>
       <Animated.View
@@ -510,7 +542,7 @@ function TabIcon({
       setCaught(hops);
       if (isStill()) return;
       leap.setValue(1);
-      springTo(leap, 0, 18, 9);
+      glideTo(leap, 0);
     }, 260);
     return () => clearTimeout(timer);
   }, [caught, hops, leap]);
@@ -518,7 +550,7 @@ function TabIcon({
   useEffect(() => {
     if (!selected) return;
     raised.setValue(1);
-    springTo(raised, 0, 16, 10);
+    glideTo(raised, 0);
   }, [raised, selected]);
   return (
     <Animated.View
@@ -537,11 +569,13 @@ function TabIcon({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  covered: { opacity: 0 },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: DOCK_GAP },
   below: { gap: DOCK_GAP, paddingTop: DOCK_GAP },
   // Rounding would otherwise leave a line of the page showing at the very bottom.
   shade: { position: 'absolute', left: 0, right: 0, bottom: -2 },
   bar: { flexDirection: 'row', alignSelf: 'center', gap: DOCK_GAP },
+  row: { flexDirection: 'row', gap: DOCK_GAP },
   sides: {
     height: TAB_BAR,
     padding: EDGE,
@@ -574,6 +608,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space.xs,
   },
+  lowTab: { minHeight: 48 },
   drawerTab: {
     minHeight: 54,
     marginHorizontal: space.m,

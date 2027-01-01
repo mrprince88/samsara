@@ -155,7 +155,7 @@ export function Heard({
   useEffect(() => {
     if (was.current === lit) return;
     was.current = lit;
-    glideTo(light, lit ? 1 : FAINT, 320);
+    glideTo(light, lit ? 1 : FAINT);
   }, [light, lit]);
   return (
     <Animated.View nativeID={String(index)} style={{ opacity: light }}>

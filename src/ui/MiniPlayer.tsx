@@ -1,18 +1,28 @@
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  PanResponder,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { sayMinutes } from '../data/place';
-import { navigationRef } from '../nav/actions';
 import { Player } from '../native';
 import { useCurrentTrack, usePlayer, usePosition, type Track } from '../state/player';
+import { addBar, endPull, openPlayer, pullUp } from '../state/rising';
 import { radius, space, useColors, useLayout } from '../theme';
 import { IconButton, Txt } from './base';
 import { Cover } from './Cover';
 import { PLAYER_BAR } from './dock';
-import { isStill, springTo, Touch } from './motion';
+import { glideTo, isStill, settleTo, Touch } from './motion';
+import { placeOf } from './place';
 
-const openPlayer = () => navigationRef.navigate('Player');
+/** The sizes of what's in the bar, which the player's parts set out from. */
+export const BAR = { edge: 9, cover: 46, end: 6, button: 48, sign: 28, line: 2.5, round: 11 } as const;
 
-/** Tap or swipe up to open the player; swipe it aside to stop. */
+/** Tap it or pull it up, and it grows into the player. Swipe it aside to stop. */
 export function MiniPlayer() {
   const track = useCurrentTrack();
   if (!track) return null;
@@ -27,88 +37,108 @@ function Bar() {
   const playing = usePlayer(s => s.playing);
   const buffering = usePlayer(s => s.buffering);
   const x = useRef(new Animated.Value(0)).current;
-  const risen = useRef(new Animated.Value(isStill() ? 1 : 0)).current;
-  useEffect(() => springTo(risen, 1, 8, 12), [risen]);
+  const here = useRef(new Animated.Value(isStill() ? 1 : 0)).current;
+  useEffect(() => glideTo(here, 1), [here]);
+  const box = useRef<ViewInstance>(null);
+  useEffect(() => addBar({ box, colors }), [colors]);
 
+  /** Whether it's pulled up rather than to a side, and how far up it can go then. */
+  const isUp = useRef(false);
+  const pull = useRef<number | null>(null);
   const pan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 || g.dy < -12,
-      onPanResponderMove: (_, g) => x.setValue(Math.abs(g.dx) > Math.abs(g.dy) ? g.dx : 0),
+      onMoveShouldSetPanResponder: (_, g) => {
+        // Only known here: the way it has come so far is forgotten once it's the bar's.
+        isUp.current = g.dy < -12 && Math.abs(g.dy) > Math.abs(g.dx);
+        return isUp.current || Math.abs(g.dx) > 12;
+      },
+      // It may have grown out from under the finger, which is still pulling it.
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        pull.current = isUp.current ? placeOf(box.current)?.y ?? null : null;
+      },
+      onPanResponderMove: (_, g) => {
+        if (pull.current) pullUp(-g.dy / pull.current);
+        else x.setValue(g.dx);
+      },
+      onPanResponderTerminate: () => {
+        if (pull.current) endPull(false);
+        x.setValue(0);
+      },
       onPanResponderRelease: (_, g) => {
-        if (g.dy < -30 && Math.abs(g.dy) > Math.abs(g.dx)) openPlayer();
+        if (pull.current) return endPull(-g.dy > pull.current * 0.3 || g.vy < -0.4);
         if (Math.abs(g.dx) > width * 0.35) {
-          Animated.timing(x, {
-            toValue: Math.sign(g.dx) * width,
-            duration: 160,
-            useNativeDriver: true,
-          }).start(() => Player.stop());
-        } else {
-          Animated.spring(x, {
-            toValue: 0,
-            bounciness: 0,
-            useNativeDriver: true,
-          }).start();
-        }
+          settleTo(x, Math.sign(g.dx) * width, () => Player.stop());
+        } else settleTo(x, 0);
       },
     }),
   ).current;
 
   if (!track) return null;
   return (
-    <Animated.View
-      {...pan.panHandlers}
-      style={[
-        styles.bar,
-        { backgroundColor: colors.surface, borderColor: colors.border },
-        {
-          opacity: Animated.multiply(risen, x.interpolate({ inputRange: [-width, 0, width], outputRange: [0, 1, 0] })),
-          transform: [
-            { translateX: x },
-            { translateY: risen.interpolate({ inputRange: [0, 1], outputRange: [PLAYER_BAR, 0] }) },
-          ],
-        },
-      ]}
-      testID="mini_player"
-    >
-      <Touch
-        accessibilityActions={[{ name: 'dismiss', label: 'Stop' }]}
-        accessibilityLabel={`${
-          track.title === track.album ? track.title : `${track.title}, ${track.album}`
-        }. Open player`}
-        accessibilityRole="button"
-        onAccessibilityAction={() => Player.stop()}
-        onPress={openPlayer}
-        style={styles.press}
+    <View ref={box} collapsable={false} style={styles.place}>
+      <Animated.View
+        {...pan.panHandlers}
+        style={[
+          styles.bar,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+          {
+            opacity: Animated.multiply(here, x.interpolate({ inputRange: [-width, 0, width], outputRange: [0, 1, 0] })),
+            transform: [
+              { translateX: x },
+              { translateY: here.interpolate({ inputRange: [0, 1], outputRange: [PLAYER_BAR, 0] }) },
+            ],
+          },
+        ]}
+        testID="mini_player"
       >
-        <Cover uri={track.cover} width={46} height={46} mediaType="audio" round={11} />
-        <View style={styles.names}>
-          <Txt kind="item" maxFontSizeMultiplier={1.4} numberOfLines={1}>
-            {track.title}
-          </Txt>
-          {track.aloud ? (
-            <Left track={track} />
-          ) : (
-            <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} tone="muted">
-              {track.album}
-            </Txt>
-          )}
-        </View>
-      </Touch>
-      {wide ? <IconButton name="previous" label="Previous part" onPress={() => Player.previous()} /> : null}
-      {buffering ? (
-        <ActivityIndicator color={colors.text} style={styles.spinner} />
+        <Touch
+          accessibilityActions={[{ name: 'dismiss', label: 'Stop' }]}
+          accessibilityLabel={`${
+            track.title === track.album ? track.title : `${track.title}, ${track.album}`
+          }. Open player`}
+          accessibilityRole="button"
+          onAccessibilityAction={() => Player.stop()}
+          onPress={openPlayer}
+          style={styles.press}
+        >
+          <Cover uri={track.cover} width={BAR.cover} height={BAR.cover} mediaType="audio" round={BAR.round} />
+          <BarNames track={track} />
+        </Touch>
+        {wide ? <IconButton name="previous" label="Previous part" onPress={() => Player.previous()} /> : null}
+        {buffering ? (
+          <ActivityIndicator color={colors.text} style={styles.spinner} />
+        ) : (
+          <IconButton
+            name={playing ? 'pause' : 'play'}
+            label={playing ? 'Pause' : 'Play'}
+            size={BAR.sign}
+            onPress={() => (playing ? Player.pause() : Player.play())}
+            testID="mini_play_pause"
+          />
+        )}
+        {wide ? <IconButton name="next" label="Next part" onPress={() => Player.next()} /> : null}
+        <Place />
+      </Animated.View>
+    </View>
+  );
+}
+
+/** What the bar says. */
+export function BarNames({ track }: { track: Track }) {
+  return (
+    <View style={styles.names}>
+      <Txt kind="item" maxFontSizeMultiplier={1.4} numberOfLines={1}>
+        {track.title}
+      </Txt>
+      {track.aloud ? (
+        <Left track={track} />
       ) : (
-        <IconButton
-          name={playing ? 'pause' : 'play'}
-          label={playing ? 'Pause' : 'Play'}
-          size={28}
-          onPress={() => (playing ? Player.pause() : Player.play())}
-          testID="mini_play_pause"
-        />
+        <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1} tone="muted">
+          {track.album}
+        </Txt>
       )}
-      {wide ? <IconButton name="next" label="Next part" onPress={() => Player.next()} /> : null}
-      <Place />
-    </Animated.View>
+    </View>
   );
 }
 
@@ -140,19 +170,19 @@ function Place() {
 }
 
 const styles = StyleSheet.create({
+  place: { marginHorizontal: space.m },
   bar: {
     minHeight: PLAYER_BAR,
-    marginHorizontal: space.m,
     borderRadius: radius.l,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingRight: 6,
+    paddingRight: BAR.end,
   },
-  press: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: 9 },
+  press: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: BAR.edge },
   names: { flex: 1, paddingVertical: space.s, gap: 1 },
   spinner: { width: 48 },
-  track: { position: 'absolute', left: space.l, right: space.l, bottom: 0, height: 2.5, borderRadius: 2 },
-  line: { height: 2.5, borderRadius: 2 },
+  track: { position: 'absolute', left: space.l, right: space.l, bottom: 0, height: BAR.line, borderRadius: 2 },
+  line: { height: BAR.line, borderRadius: 2 },
 });

@@ -34,7 +34,7 @@ export function Pile({
   const step = large ? STEP * 1.4 : STEP;
   const up = useRef(new Animated.Value(hidden === undefined || isStill() ? 1 : 0)).current;
   useEffect(() => {
-    if (hidden === false) glideTo(up, 1, 320);
+    if (hidden === false) glideTo(up, 1);
   }, [hidden, up]);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>

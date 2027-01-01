@@ -106,7 +106,7 @@ const OnShelf = memo(function OnShelf({
       accessibilityLabel={`${bookLabel(item)}, ${words}${part > 0 && left === undefined ? ' read' : ''}`}
       accessibilityRole="button"
       onLongPress={() => openBook(item, cover)}
-      onPress={() => (goOn ? (side === 'read' ? readOn(item) : playNow(item)) : openBook(item, cover))}
+      onPress={() => (goOn ? (side === 'read' ? readOn(item, cover) : playNow(item)) : openBook(item, cover))}
       style={{ width }}
       testID="mine_item"
     >

@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import type { Item } from '../data/types';
 import { Player } from '../native';
 import { useCurrentTrack, usePlayer } from '../state/player';
-import { playNow } from '../state/start';
+import { playNow, useIsStarting } from '../state/start';
 import { radius, useColors } from '../theme';
 import { Press, SwapIcon } from './motion';
 
@@ -23,18 +23,14 @@ export function PlayButton({
   const colors = useColors();
   const current = useCurrentTrack()?.itemId === item.itemId;
   const playing = usePlayer(s => s.playing) && current;
-  const [starting, setStarting] = useState(false);
+  const starting = useIsStarting(item.itemId);
   const color = quiet ? colors.text : colors.onPrimary;
   return (
     <Press
       accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${item.title}`}
       accessibilityRole="button"
       accessibilityState={{ busy: starting }}
-      onPress={() => {
-        if (playing) return Player.pause();
-        setStarting(true);
-        playNow(item).finally(() => setStarting(false));
-      }}
+      onPress={() => (playing ? Player.pause() : playNow(item))}
       shrink={0.88}
       style={[styles.play, { width: size, height: size, backgroundColor: quiet ? colors.raised : colors.primary }]}
       testID={testID}

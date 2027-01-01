@@ -1,17 +1,20 @@
-import React, { useRef, type ReactNode } from 'react';
-import { Animated, Image, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, type ReactNode } from 'react';
+import { Animated, Image, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isAudioType } from '../data/mappers';
 import type { Item } from '../data/types';
+import { useFlown, type Seen } from '../state/flight';
+import { standCover } from '../state/opening';
 import { space, useColors, useLayout } from '../theme';
 import { useLook } from '../theme/looks';
 import { Txt } from './base';
 import { Cover } from './Cover';
-import { coverPlace, pageCorners, useInFlight } from './flight';
+import { coverPlace, itemFlown, itemKey, pageCorners } from './flight';
 import { Glow } from './Glow';
-import { Hinged } from './Hinged';
-import { Appear, glideTo, isStill } from './motion';
+import { Appear, glideTo, isStill, Press } from './motion';
+import type { Place } from './place';
 import { Pile } from './Pile';
+import { useStart } from './starting';
 import { useReadFirst } from './voice';
 
 /** The cover in its own light, with what there is to know beside it, the title under it, and whatever goes under that. */
@@ -33,8 +36,11 @@ export function Hero({
   const insets = useSafeAreaInsets();
   const audio = isAudioType(book.mediaType);
   const place = coverPlace(wide ? 420 : width, insets, audio);
-  const arriving = useInFlight(book.itemId);
   const first = useReadFirst(book.itemId);
+  const cover = useRef<ViewInstance>(null);
+  const { open, title } = useStart(book);
+  const arriving = useFlown(itemKey(book.itemId), cover, itemFlown(book, book.coverArt), at => standsAt(at, place));
+  useEffect(() => standCover(book.itemId, cover, book.coverArt), [book.coverArt, book.itemId]);
   const leaving = { inputRange: [0, place.height], extrapolate: 'clamp' } as const;
   const long = book.title.length;
   const size = long > 70 ? 25 : long > 34 ? 29 : 35;
@@ -53,16 +59,25 @@ export function Hero({
             style={[
               styles.standing,
               {
-                opacity: scroll.interpolate({ ...leaving, outputRange: [1, 0.2] }),
-                transform: [{ scale: scroll.interpolate({ ...leaving, outputRange: [1, 0.76] }) }],
+                opacity: scroll.interpolate({ ...leaving, outputRange: [1, FADED] }),
+                transform: [{ scale: scroll.interpolate({ ...leaving, outputRange: [1, SHRUNK] }) }],
               },
             ]}
           >
-            {book.issues === undefined ? null : (
-              <Pile uri={book.coverArt} width={place.width} round={pageCorners(false)} large hidden={arriving} />
-            )}
-            <Hinged itemId={book.itemId} width={place.width} height={place.height} round={pageCorners(audio)}>
+            <Press
+              accessibilityLabel={open ? `Cover. ${title}` : undefined}
+              accessibilityRole={open ? 'button' : undefined}
+              accessible={open !== null}
+              disabled={!open}
+              onPress={open ?? undefined}
+              shrink={0.98}
+              testID="cover"
+            >
+              {book.issues === undefined ? null : (
+                <Pile uri={book.coverArt} width={place.width} round={pageCorners(false)} large hidden={arriving} />
+              )}
               <Cover
+                box={cover}
                 uri={book.coverArt}
                 width={place.width}
                 height={place.height}
@@ -72,7 +87,7 @@ export function Hero({
                 round={pageCorners(audio)}
                 shadow
               />
-            </Hinged>
+            </Press>
           </Animated.View>
         </View>
         {facts ? (
@@ -123,6 +138,21 @@ export function Hero({
       </Appear>
     </View>
   );
+}
+
+/** What's left of the cover once it has been scrolled by its own height. */
+const FADED = 0.2;
+const SHRUNK = 0.76;
+
+/** What's to be seen of it while the page is scrolled, as the layout knows nothing of that. `place` is its own. */
+function standsAt(at: Place, place: Place): Seen {
+  const gone = Math.max(0, Math.min(1, (place.y - at.y) / place.height));
+  const scale = 1 - (1 - SHRUNK) * gone;
+  const height = at.height * scale;
+  return {
+    at: { x: at.x, y: at.y + at.height - height, width: at.width * scale, height },
+    seen: 1 - (1 - FADED) * gone,
+  };
 }
 
 /** A recording's cover, out of focus, fills the top of its page. */

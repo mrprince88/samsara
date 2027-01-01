@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space, useColors } from '../theme';
 import { IconButton, Txt } from './base';
 import { Glow } from './Glow';
-import { glideTo } from './motion';
+import { glideTo, LIGHTS } from './motion';
 import { SystemBars } from './SystemBars';
 import { useReadFirst } from './voice';
 
@@ -139,20 +139,6 @@ export function TopBar({
   );
 }
 
-/** The name at the top of a tab. */
-export function Heading({ title, left, right }: { title: string; left?: ReactNode; right?: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.heading, { paddingTop: insets.top + space.m }]}>
-      {left}
-      <Txt accessibilityRole="header" kind="display" style={styles.flex}>
-        {title}
-      </Txt>
-      {right}
-    </View>
-  );
-}
-
 /** Between the clock and the page that goes by under it. */
 function ClockShade({
   opacity,
@@ -191,7 +177,7 @@ export function useClockShade(list?: string) {
     (on: boolean) => {
       if (on === scrolled.current) return;
       scrolled.current = on;
-      glideTo(shown, on ? 1 : 0, 180);
+      glideTo(shown, on ? 1 : 0, LIGHTS);
     },
     [shown],
   );
@@ -249,17 +235,35 @@ export function useParts<T extends string>(first: T, asked: { part?: T; at?: num
 /** One part of a home. It's built when it's first opened, and keeps its place from then on. */
 export function Parted<T extends string>({ part, open, children }: { part: T; open: T; children: ReactNode }) {
   const shown = part === open;
+  const [isFirst] = useState(shown);
   const [begun, setBegun] = useState(shown);
   if (shown && !begun) setBegun(true);
-  return begun ? <Layer shown={shown}>{children}</Layer> : null;
+  return begun ? (
+    <SoftLayer shown={shown} isFirst={isFirst}>
+      {children}
+    </SoftLayer>
+  ) : null;
 }
 
-/** The same, but it comes and goes little by little. `atOnce` is for when something else takes its place. */
-export function SoftLayer({ shown, atOnce, children }: { shown: boolean; atOnce: boolean; children: ReactNode }) {
-  const [opacity] = useState(() => new Animated.Value(shown && atOnce ? 1 : 0));
+/**
+ * The same, but it comes and goes little by little. `atOnce` is for when something else takes its place, and `isFirst`
+ * for what's there when the page opens.
+ */
+export function SoftLayer({
+  shown,
+  atOnce,
+  isFirst,
+  children,
+}: {
+  shown: boolean;
+  atOnce?: boolean;
+  isFirst?: boolean;
+  children: ReactNode;
+}) {
+  const [opacity] = useState(() => new Animated.Value(shown && (atOnce || isFirst) ? 1 : 0));
   useLayoutEffect(() => {
     if (atOnce) opacity.setValue(shown ? 1 : 0);
-    else glideTo(opacity, shown ? 1 : 0, 180);
+    else glideTo(opacity, shown ? 1 : 0, LIGHTS);
   }, [atOnce, opacity, shown]);
   return (
     <Animated.View
@@ -289,13 +293,4 @@ const styles = StyleSheet.create({
   title: { paddingHorizontal: space.xs },
   names: { gap: 4, paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: 18 },
   name: { fontSize: 36, lineHeight: 41, letterSpacing: -0.9, fontWeight: '800' },
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: space.gutter,
-    paddingRight: space.xs,
-    paddingBottom: space.m,
-    minHeight: 56,
-    gap: space.s,
-  },
 });

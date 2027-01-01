@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  How a page comes over another. This and the next three take the place of files of the same names in
+  react-native-screens, which has its own times and curves for them and takes no others on Android. They go by
+  OPENS and SHUTS in src/ui/motion.tsx, so pages keep time with the covers that fly to them.
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:shareInterpolator="false">
+    <alpha
+        android:duration="180"
+        android:fromAlpha="0"
+        android:interpolator="@android:interpolator/linear"
+        android:toAlpha="1" />
+    <scale
+        android:duration="440"
+        android:fromXScale="0.95"
+        android:fromYScale="0.95"
+        android:interpolator="@interpolator/samsara_ease"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:toXScale="1"
+        android:toYScale="1" />
+</set>

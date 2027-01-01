@@ -46,7 +46,7 @@ export function useBarsAway(onArticle = true): [value: Animated.Value, away: boo
   const reader = useScreenReader();
   const away = useReading(s => s.away) && !reader && onArticle;
   const value = useRef(new Animated.Value(away ? 1 : 0)).current;
-  useEffect(() => glideTo(value, away ? 1 : 0, 220), [away, value]);
+  useEffect(() => glideTo(value, away ? 1 : 0), [away, value]);
   return [value, away];
 }
 

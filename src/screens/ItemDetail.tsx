@@ -43,7 +43,6 @@ import { Details, factsBeside, PARTS } from '../ui/Details';
 import { useDockSpace } from '../ui/dock';
 import { openBook, PAGE_BAR } from '../ui/flight';
 import { Hero } from '../ui/Hero';
-import { openCover } from '../ui/Hinged';
 import { ACROSS, inRows, IssueRow, IssuesWaiting } from '../ui/Issues';
 import { Appear, Press } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
@@ -339,7 +338,7 @@ function HowItBegins({ detail }: { detail: ItemDetail }) {
           <Press
             accessibilityHint="Opens the book"
             accessibilityRole="button"
-            onPress={() => openCover(detail.itemId, () => readOn(detail))}
+            onPress={() => readOn(detail)}
             shrink={0.985}
             testID="opening"
           >

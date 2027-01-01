@@ -4,7 +4,7 @@ import { setPrefs, usePrefs, type PaperName, type ReaderFont, type ReaderWay } f
 import { radius, space, TEXT, useColors, useIsDark } from '../theme';
 import { PAPERS } from '../theme/papers';
 import { Segmented, Txt } from './base';
-import { Press, springTo, Touch } from './motion';
+import { glideTo, Press, Touch } from './motion';
 import { Sheet, SheetTitle } from './overlay';
 import { Slide } from './Slide';
 
@@ -190,7 +190,7 @@ const KNOB = 28;
 function Sizes({ at, step }: { at: number; step: number }) {
   const colors = useColors();
   const x = useRef(new Animated.Value(at * step)).current;
-  useEffect(() => springTo(x, at * step, 4, 18), [at, step, x]);
+  useEffect(() => glideTo(x, at * step), [at, step, x]);
   const whole = step * (SIZES.length - 1);
   return (
     <>

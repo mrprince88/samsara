@@ -1,7 +1,7 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { originOf, sourceOf, useArticles, useSubjectCounts, type Article } from '../data/articles';
 import { bySection, useEntriesOf, useListsOf } from '../data/lists';
@@ -17,6 +17,7 @@ import { Button, Chip, FullMessage, Skeleton, Txt } from '../ui/base';
 import { BookmarkedRow } from '../ui/Bookmarked';
 import { cardTitleSize } from '../ui/cardTitle';
 import { useDockHeight, useDockSpace, usePane } from '../ui/dock';
+import { growArticle } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { EssayTiles } from '../ui/EssayTiles';
 import { Lights, useFront } from '../ui/Lights';
@@ -285,39 +286,46 @@ const Card = memo(function Card({ article, width, height }: { article: Article; 
   const { ground, ink } = subjectLook(article.subject);
   const larger = Math.min(fontScale, LARGEST);
   const { size, lines } = cardTitleSize(article.title, width - CARD_EDGE * 2, larger);
+  const box = useRef<ViewInstance>(null);
+  const picture = useRef<ViewInstance>(null);
+  const words = (
+    <View style={styles.cardWords}>
+      <View style={styles.cardSubject}>
+        <Sign subject={article.subject} size={18} color={ink} />
+        <Txt kind="item" maxFontSizeMultiplier={LARGEST} style={{ color: ink }}>
+          {article.subject}
+        </Txt>
+      </View>
+      <Txt
+        kind="display"
+        maxFontSizeMultiplier={LARGEST}
+        numberOfLines={lines}
+        style={[
+          styles.cardTitle,
+          { color: ink, fontSize: size, lineHeight: Math.round(size * 1.06), letterSpacing: size * -0.03 },
+        ]}
+      >
+        {article.title}
+      </Txt>
+      <Txt kind="item" maxFontSizeMultiplier={LARGEST} style={[styles.cardSource, { color: ink }]}>
+        {sourceOf(article)}
+      </Txt>
+    </View>
+  );
+  const open = () =>
+    growArticle(article, { box, picture, face: words }, () => navigation.navigate('Article', { id: article.id }));
   return (
-    <View>
+    <View ref={box} collapsable={false}>
       <Press
         accessibilityLabel={`${article.title}. ${article.subject}. ${originOf(article)}`}
         accessibilityRole="button"
-        onPress={() => navigation.navigate('Article', { id: article.id })}
+        onPress={open}
         shrink={0.985}
         style={[styles.card, { height, backgroundColor: ground }]}
         testID="article_card"
       >
-        <View style={styles.cardWords}>
-          <View style={styles.cardSubject}>
-            <Sign subject={article.subject} size={18} color={ink} />
-            <Txt kind="item" maxFontSizeMultiplier={LARGEST} style={{ color: ink }}>
-              {article.subject}
-            </Txt>
-          </View>
-          <Txt
-            kind="display"
-            maxFontSizeMultiplier={LARGEST}
-            numberOfLines={lines}
-            style={[
-              styles.cardTitle,
-              { color: ink, fontSize: size, lineHeight: Math.round(size * 1.06), letterSpacing: size * -0.03 },
-            ]}
-          >
-            {article.title}
-          </Txt>
-          <Txt kind="item" maxFontSizeMultiplier={LARGEST} style={[styles.cardSource, { color: ink }]}>
-            {sourceOf(article)}
-          </Txt>
-        </View>
-        <ArticlePicture article={article} width={width} />
+        {words}
+        <ArticlePicture article={article} box={picture} width={width} />
       </Press>
       <View style={styles.cardBookmark}>
         <SaveButton article={article} ink={ink} />

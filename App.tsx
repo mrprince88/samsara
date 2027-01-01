@@ -17,12 +17,20 @@ import { checkNotices } from './src/state/notices';
 import { ThemeProvider, useColors, useIsDark } from './src/theme';
 import { CoverForSystem } from './src/ui/CoverForSystem';
 import { useDockHeight } from './src/ui/dock';
-import { FlightHost } from './src/ui/flight';
+import { useStill } from './src/ui/motion';
 import { Notices } from './src/ui/Notices';
 import { MessageHost } from './src/ui/overlay';
+import { OpeningHost } from './src/ui/Pages';
 import { SystemBars } from './src/ui/SystemBars';
 
 const Stack = createNativeStackNavigator<RootParams>();
+
+/** For pages that grow out of something on the page before, which has to be seen behind them for that. */
+const MOVES_ITSELF = {
+  presentation: 'transparentModal',
+  animation: 'none',
+  contentStyle: { backgroundColor: 'transparent' },
+} as const;
 
 export default function App() {
   const book = useAppBook();
@@ -75,14 +83,23 @@ function Screens() {
     <>
       <SystemBars light={useIsDark()} />
       <NavigationContainer linking={linking} ref={navigationRef} theme={theme}>
-        <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_bottom', animationDuration: 260 }}>
+        <Stack.Navigator screenOptions={{ headerShown: false, animation: useStill() ? 'none' : 'fade_from_bottom' }}>
           <Stack.Screen name="Tabs" component={TabsScreen} />
           {/* Loaded the first time they're opened, so they cost a launch nothing. */}
-          <Stack.Screen name="Player" getComponent={() => require('./src/screens/Player').PlayerScreen} />
-          <Stack.Screen name="Reader" getComponent={() => require('./src/screens/Reader').ReaderScreen} />
+          <Stack.Screen
+            name="Player"
+            getComponent={() => require('./src/screens/Player').PlayerScreen}
+            options={MOVES_ITSELF}
+          />
+          <Stack.Screen
+            name="Reader"
+            getComponent={() => require('./src/screens/Reader').ReaderScreen}
+            options={MOVES_ITSELF}
+          />
           <Stack.Screen
             name="OnlineReader"
             getComponent={() => require('./src/screens/OnlineReader').OnlineReaderScreen}
+            options={MOVES_ITSELF}
           />
           <Stack.Screen name="Web" getComponent={() => require('./src/screens/Web').WebScreen} />
           <Stack.Screen
@@ -93,7 +110,7 @@ function Screens() {
           <Stack.Screen name="Login" getComponent={() => require('./src/screens/Login').LoginScreen} />
         </Stack.Navigator>
       </NavigationContainer>
-      <FlightHost />
+      <OpeningHost />
       <Messages />
       <Notices />
       <CoverForSystem />

@@ -115,7 +115,7 @@ function Ideas({ ideas }: { ideas: readonly string[] }) {
       glideTo(turn, 2, 220, () => {
         setAt(n => n + 1);
         turn.setValue(0);
-        glideTo(turn, 1, 320);
+        glideTo(turn, 1);
       });
     }, 3400);
     return () => clearInterval(timer);

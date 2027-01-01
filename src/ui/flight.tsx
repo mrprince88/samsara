@@ -1,32 +1,26 @@
-import React, { useEffect, useRef, type RefObject } from 'react';
-import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
-import { create } from 'zustand';
+import { pictureOf, type Article } from '../data/articles';
+import { KIND, pictureFor } from '../data/entryLook';
+import type { Placed } from '../data/lists';
 import { isAudioType } from '../data/mappers';
 import type { Item } from '../data/types';
-import { openItem } from '../nav/actions';
-import { space, useLayout } from '../theme';
+import { openEntry, openItem } from '../nav/actions';
+import { flyTo, show, useFlight, type Flight, type Flown } from '../state/flight';
+import { radius, space, useColors, useLayout } from '../theme';
+import { subjectLook } from '../theme/subjects';
+import { ARTICLE_BAR, HEAD_ROUND, headPicture, HeadWords } from './ArticleHead';
 import { Cover } from './Cover';
-import { isStill } from './motion';
+import { EASE, OPENS, SHUTS } from './motion';
+import { between, during, type Box, type Place } from './place';
+import { ArticlePicture } from './SubjectArt';
+import { isScreenReaderOn } from './voice';
 
-interface Place {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-interface Flight {
-  item: Item;
-  uri: string;
-  from: Place;
-}
-
-/** The cover on its way from a shelf to its own page. */
-const useFlight = create<{ flight: Flight | null; landed: boolean }>(() => ({ flight: null, landed: false }));
-
-/** Its page keeps the place empty until the cover gets there. */
-export const useInFlight = (itemId: string) => useFlight(s => s.flight?.item.itemId === itemId && !s.landed);
+/**
+ * What's pressed goes along to its page: a cover to its place there, and the card of an article grows into the head of
+ * it. They go back the same way.
+ */
 
 export const PAGE_BAR = 56;
 
@@ -44,91 +38,317 @@ export function coverPlace(width: number, insets: EdgeInsets, audio: boolean): P
   };
 }
 
-/** Opens a book, with the cover that was pressed flying to its place on the page. */
-export function openBook(item: Item, cover?: RefObject<ViewInstance | null>, uri = item.coverArt) {
-  const from = isStill() ? null : cover?.current?.getBoundingClientRect();
-  if (from && from.width > 0) {
-    useFlight.setState({
-      landed: false,
-      flight: {
-        item,
-        uri,
-        from: { x: from.x, y: from.y, width: from.width, height: from.height },
-      },
-    });
-  }
-  openItem(item.itemId, item);
+/** The same for what's on a curated list. */
+export function entryPlace(entry: Pick<Placed, 'kind'>, width: number, insets: EdgeInsets): Place {
+  const { shape } = KIND[entry.kind];
+  const room = Math.min(width - space.l * 2, 560);
+  const across = Math.round(shape < 1 ? room : Math.min(room * (shape === 1 ? 0.5 : 0.56), 250));
+  return { x: space.l, y: insets.top + 68, width: across, height: Math.round(across * shape) };
 }
 
+export const itemKey = (itemId: string) => `item/${itemId}`;
+export const entryKey = (id: string) => `entry/${id}`;
+export const articleKey = (id: string) => `article/${id}`;
+
+export const itemFlown = (item: Pick<Item, 'title' | 'creator' | 'mediaType'>, uri: string): Flown => ({
+  kind: 'cover',
+  uri,
+  title: item.title,
+  creator: item.creator,
+  mediaType: item.mediaType,
+  round: pageCorners(isAudioType(item.mediaType)),
+});
+
+/** How round the corners of an entry's picture are on its page. */
+export const ENTRY_ROUND = radius.m;
+export const entryFlown = (entry: Placed): Flown => ({
+  kind: 'cover',
+  uri: pictureFor(entry),
+  title: entry.title,
+  creator: entry.creator,
+  round: ENTRY_ROUND,
+  plainToo: true,
+});
+
+/** The window and what's cut off it, for those who open something outside of a component. */
+let room: { width: number; insets: EdgeInsets; wide: boolean } | null = null;
+
+/** Opens a book, with the cover that was pressed flying to its place on the page. */
+export function openBook(item: Item, cover?: Box, uri = item.coverArt) {
+  const go = () => openItem(item.itemId, item);
+  if (!cover || !room || room.wide) return go();
+  const large = coverPlace(room.width, room.insets, isAudioType(item.mediaType));
+  flyTo({ key: itemKey(item.itemId), box: cover }, itemFlown(item, uri), large, go);
+}
+
+/** Opens something from a curated list in the same way. An essay has no picture of its own to go along. */
+export function showEntry(entry: Placed, cover?: Box) {
+  const go = () => openEntry(entry);
+  if (!cover || !room || room.wide || entry.kind === 'essay') return go();
+  const large = entryPlace(entry, room.width, room.insets);
+  flyTo({ key: entryKey(entry.id), box: cover }, entryFlown(entry), large, go);
+}
+
+/** Opens an article out of its card. `face` is what's written there, and `picture` where its picture is. */
+export function growArticle(
+  article: Article | null,
+  card: { box: Box; picture?: Box; face: ReactNode },
+  go: () => void,
+) {
+  // The page keeps its words out from under the bar for a screen reader, so they wouldn't land where they stand.
+  if (!article || !room || room.wide || isScreenReaderOn()) return go();
+  flyTo({ key: articleKey(article.id), ...card }, { kind: 'article', article }, null, go);
+}
+
+/** It's under the tabs and the player, as the pages are. */
 export function FlightHost() {
   const flight = useFlight(s => s.flight);
   const { wide } = useLayout();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  useLayoutEffect(() => {
+    room = { width, insets, wide };
+  }, [insets, wide, width]);
   // Beside a tablet's tabs a page has two halves and no single place to fly to.
   useEffect(() => {
-    if (flight && wide) useFlight.setState({ flight: null });
+    if (!flight || !wide) return;
+    show(flight.origin.box, true);
+    useFlight.setState({ flight: null });
   }, [flight, wide]);
-  return flight && !wide ? <Flying key={flight.item.itemId} flight={flight} /> : null;
-}
-
-function Flying({ flight }: { flight: Flight }) {
-  const { width } = useLayout();
-  const insets = useSafeAreaInsets();
-  const { from, item, uri } = flight;
-  const to = coverPlace(width, insets, isAudioType(item.mediaType));
-  const way = useRef(new Animated.Value(0)).current;
-  const seen = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    const land = Animated.sequence([
-      Animated.timing(way, {
-        toValue: 1,
-        duration: 420,
-        easing: Easing.bezier(0.2, 0.9, 0.25, 1),
-        useNativeDriver: true,
-      }),
-      // The page's own cover is under it by now; this one steps aside.
-      Animated.timing(seen, { toValue: 0, duration: 160, delay: 60, useNativeDriver: true }),
-    ]);
-    const landing = setTimeout(() => useFlight.setState({ landed: true }), 420);
-    land.start(() => useFlight.setState({ flight: null, landed: false }));
-    return () => {
-      clearTimeout(landing);
-      land.stop();
-    };
-  }, [way, seen]);
-
-  const between = (a: number, b: number) => way.interpolate({ inputRange: [0, 1], outputRange: [a, b] });
+  if (!flight || wide) return null;
+  const { key } = flight.origin;
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.View
-        style={[
-          styles.cover,
-          { left: to.x, top: to.y, width: to.width, height: to.height, opacity: seen },
-          {
-            transform: [
-              { translateX: between(from.x + from.width / 2 - (to.x + to.width / 2), 0) },
-              { translateY: between(from.y + from.height / 2 - (to.y + to.height / 2), 0) },
-              { scaleX: between(from.width / to.width, 1) },
-              { scaleY: between(from.height / to.height, 1) },
-            ],
-          },
-        ]}
-      >
-        <Cover
-          uri={uri}
-          width={to.width}
-          height={to.height}
-          mediaType={item.mediaType}
-          title={item.title}
-          creator={item.creator}
-          round={pageCorners(isAudioType(item.mediaType))}
-          instant
-        />
-      </Animated.View>
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+    >
+      {flight.what.kind === 'cover' ? (
+        <FlyingCover key={`${key}${flight.back}`} flight={flight} what={flight.what} />
+      ) : (
+        <FlyingHead key={`${key}${flight.back}`} flight={flight} article={flight.what.article} />
+      )}
     </View>
   );
 }
 
+/** From 0, where it was pressed, to 1, its place on the page, or back. It waits until `ready`. */
+function useWay(flight: Flight, ready = true) {
+  const { back, origin } = flight;
+  const way = useRef(new Animated.Value(back ? 1 : 0)).current;
+  const latest = useRef(flight);
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const now = latest.current;
+    let timer: ReturnType<typeof setTimeout>;
+    const duration = back ? SHUTS : OPENS;
+    const animation = Animated.timing(way, {
+      toValue: back ? 0 : 1,
+      duration,
+      easing: EASE,
+      useNativeDriver: true,
+    });
+    const frame = requestAnimationFrame(() => {
+      animation.start(({ finished }) => {
+        if (!finished) return;
+        show(now.origin.box, true);
+        useFlight.setState({ landed: true });
+        // What it stands for is under it by now. It stays until that's certain to have been drawn.
+        timer = setTimeout(() => {
+          if (useFlight.getState().flight === now) useFlight.setState({ flight: null, landed: false });
+        }, 90);
+      });
+      show(now.origin.box, false);
+      now.begun();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      animation.stop();
+      show(now.origin.box, true);
+    };
+  }, [back, origin, ready, way]);
+  return way;
+}
+
+const middle = ({ x, y, width, height }: Place) => ({ x: x + width / 2, y: y + height / 2 });
+
+/** Something made for `large`, at `small` while `way` is 0. */
+function fromTo(way: Animated.Value, small: Place, large: Place) {
+  const from = middle(small);
+  const to = middle(large);
+  return [
+    { translateX: between(way, from.x - to.x, 0) },
+    { translateY: between(way, from.y - to.y, 0) },
+    { scaleX: between(way, small.width / large.width, 1) },
+    { scaleY: between(way, small.height / large.height, 1) },
+  ];
+}
+
+const at = ({ x, y, width, height }: Place) => ({ left: x, top: y, width, height });
+
+function FlyingCover({ flight, what }: { flight: Flight; what: Extract<Flown, { kind: 'cover' }> }) {
+  const way = useWay(flight);
+  const { dark } = useColors();
+  const { small, seen } = flight;
+  const large = flight.large ?? small;
+  const { round, ...cover } = what;
+  const size = { width: Math.round(large.width), height: Math.round(large.height) };
+  return (
+    <Animated.View
+      needsOffscreenAlphaCompositing={seen < 1}
+      style={[styles.flying, at(large), { opacity: between(way, 1, seen), transform: fromTo(way, small, large) }]}
+    >
+      {/* It lies flat where it was pressed, and only its page lifts it up. */}
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { borderRadius: round, boxShadow: `0px 18px 44px ${dark ? '#000000A6' : '#00000040'}`, opacity: way },
+        ]}
+      />
+      <Cover {...cover} {...size} round={round} instant stands={small} />
+    </Animated.View>
+  );
+}
+
+/** The card of an article on its way to being the head of its page. */
+function FlyingHead({ flight, article }: { flight: Flight; article: Article }) {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const words = useRef<ViewInstance>(null);
+  const isPhoto = pictureOf(article.picture, 'large') !== null;
+  const [high, setHigh] = useState(0);
+  useLayoutEffect(() => {
+    setHigh(words.current?.getBoundingClientRect().height ?? 0);
+  }, []);
+  // The card stays where it is until there's a picture to take along.
+  const [ready, setReady] = useState(!isPhoto || !flight.picture);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), 150);
+    return () => clearTimeout(timer);
+  }, []);
+  const isReady = high > 0 && ready;
+  const way = useWay(flight, isReady);
+  const { small, origin } = flight;
+  const top = insets.top + ARTICLE_BAR + space.m;
+  const pictured = headPicture(width);
+  const y = flight.large?.y ?? 0;
+  const head = { x: 0, y, width, height: top + high + pictured };
+  const shownAt = { x: 0, y: y + top + high, width, height: pictured };
+  const shift = { x: between(way, small.x, 0), y: between(way, small.y, y) };
+  const shrunk = {
+    x: between(way, small.width / width, 1),
+    y: between(way, high > 0 ? small.height / head.height : 1, 1),
+  };
+  const picture = flight.picture ?? { ...small, y: small.y + small.height, height: 1 };
+  // A photograph is cut off at the top and the bottom, and a drawing only at the bottom.
+
+  return (
+    <Animated.View
+      style={[
+        styles.window,
+        {
+          width,
+          height: head.height,
+          opacity: isReady ? 1 : 0,
+          backgroundColor: subjectLook(article.subject).ground,
+          borderTopLeftRadius: between(way, HEAD_ROUND, 0),
+          borderTopRightRadius: between(way, HEAD_ROUND, 0),
+          borderBottomLeftRadius: HEAD_ROUND,
+          borderBottomRightRadius: HEAD_ROUND,
+          transform: [{ translateX: shift.x }, { translateY: shift.y }, { scaleX: shrunk.x }, { scaleY: shrunk.y }],
+        },
+      ]}
+    >
+      {/* In here everything has its place on the screen, whatever the card does. */}
+      <Animated.View
+        style={[
+          styles.screen,
+          {
+            width,
+            height: head.height,
+            transform: [
+              { scaleX: Animated.divide(1, shrunk.x) },
+              { scaleY: Animated.divide(1, shrunk.y) },
+              { translateX: between(way, -small.x, 0) },
+              { translateY: between(way, -small.y, -y) },
+            ],
+          },
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.picture,
+            at(shownAt),
+            { opacity: flight.picture ? 1 : during(way, 0.3, 0.8, 0, 1), transform: fromTo(way, picture, shownAt) },
+          ]}
+        >
+          <Animated.View
+            style={{
+              transformOrigin: isPhoto ? 'center' : 'top',
+              transform: [
+                {
+                  scaleY: Animated.divide(
+                    between(way, picture.width / width, 1),
+                    between(way, picture.height / pictured, 1),
+                  ),
+                },
+              ],
+            }}
+          >
+            {/* The phone has the card's own picture ready. Of the one for the page more is to be seen, and it's made from
+                the website's anew. */}
+            {isPhoto && flight.picture && !flight.back ? (
+              <View style={styles.ready}>
+                <View style={{ transform: [{ scale: width / picture.width }] }}>
+                  <ArticlePicture
+                    article={article}
+                    width={picture.width}
+                    height={picture.height}
+                    instant
+                    onReady={() => setReady(true)}
+                  />
+                </View>
+              </View>
+            ) : null}
+            <ArticlePicture article={article} width={width} height={pictured} instant onReady={() => setReady(true)} />
+          </Animated.View>
+        </Animated.View>
+        <Animated.View
+          style={[
+            styles.face,
+            at(small),
+            {
+              opacity: during(way, 0, 0.45, 1, 0),
+              transform: [{ translateY: between(way, 0, y + top - small.y - space.l) }],
+            },
+          ]}
+        >
+          {origin.face}
+        </Animated.View>
+        <Animated.View
+          style={[
+            styles.face,
+            { left: 0, top: y + top, width },
+            {
+              opacity: during(way, 0.4, 0.95, 0, 1),
+              transform: [{ translateY: between(way, small.y + space.l - y - top, 0) }],
+            },
+          ]}
+        >
+          <HeadWords box={words} article={article} width={width} />
+        </Animated.View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
-  cover: { position: 'absolute' },
+  flying: { position: 'absolute' },
+  window: { position: 'absolute', left: 0, top: 0, overflow: 'hidden', transformOrigin: [0, 0, 0] },
+  screen: { position: 'absolute', left: 0, top: 0, transformOrigin: [0, 0, 0] },
+  picture: { position: 'absolute', overflow: 'hidden' },
+  face: { position: 'absolute' },
+  ready: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
 });

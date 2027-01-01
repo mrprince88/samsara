@@ -6,7 +6,7 @@ import { runSearch } from '../state/search';
 import { radius, space, useColors } from '../theme';
 import { Icon, IconButton, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
-import { isStill, Press } from '../ui/motion';
+import { EASE, isStill, MOVES, Press } from '../ui/motion';
 import { useClockShade } from '../ui/screen';
 import { SearchTop } from '../ui/SearchTop';
 
@@ -73,7 +73,9 @@ function Row({ past: { term, filters } }: { past: PastSearch }) {
   const forget = () => {
     if (isStill()) return forgetSearch(term);
     setLeaving(height.current);
-    Animated.timing(left, { toValue: 0, duration: 200, useNativeDriver: false }).start(() => forgetSearch(term));
+    Animated.timing(left, { toValue: 0, duration: MOVES, easing: EASE, useNativeDriver: false }).start(() =>
+      forgetSearch(term),
+    );
   };
   return (
     <Animated.View

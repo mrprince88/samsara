@@ -242,7 +242,13 @@ function Now({ item, side, read }: { item: Item; side: Side; read: number }) {
           </>
         ) : null}
         {side === 'read' ? (
-          <Button icon="book" title="Read on" onPress={() => readOn(item)} style={styles.goOn} testID="read_on" />
+          <Button
+            icon="book"
+            title="Read on"
+            onPress={() => readOn(item, cover)}
+            style={styles.goOn}
+            testID="read_on"
+          />
         ) : (
           <View style={styles.play}>
             <PlayButton item={item} size={56} testID="play_on" />

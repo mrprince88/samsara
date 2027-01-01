@@ -16,7 +16,7 @@ import { around, canFind, findIn, rowsOf, rowsWithPlaces, type Find, type FindRo
 import { radius, space, type, useColors } from '../theme';
 import { litOf } from '../theme/pens';
 import { Icon, IconButton, TextButton, Txt } from './base';
-import { glideTo, Touch } from './motion';
+import { glideTo, LIGHTS, Touch } from './motion';
 import { usePaper, useReadingType } from './reading';
 import { say } from './voice';
 import { Washed, type Wash } from './Washed';
@@ -90,7 +90,7 @@ export function SearchInside({
     wasBlank.current = blank;
   }, [blank]);
   useEffect(() => {
-    glideTo(light, shown ? 1 : 0, shown ? 200 : 160);
+    glideTo(light, shown ? 1 : 0, LIGHTS);
     if (!shown) return Keyboard.dismiss();
     // Whoever comes back to what they found wants to see it, not the keyboard.
     if (wasBlank.current) input.current?.focus();

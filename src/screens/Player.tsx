@@ -20,17 +20,21 @@ import type { Nav } from '../nav/types';
 import { useLowMessages } from '../state/messages';
 import { useCurrentTrack, usePlayer, usePosition, type Track } from '../state/player';
 import { setPrefs, usePrefs } from '../state/prefs';
+import { risen } from '../state/rising';
 import { openAloud, readFromHere } from '../state/together';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { IconButton, Txt } from '../ui/base';
 import { Chapters, ChaptersSheet, usePartsName } from '../ui/Chapters';
 import { Cover } from '../ui/Cover';
 import { PAGE_BAR } from '../ui/flight';
+import { Glow } from '../ui/Glow';
+import { BAR } from '../ui/MiniPlayer';
+import { between, during } from '../ui/place';
+import { Joins, Rising, Travels, useBar } from '../ui/Rising';
 import { FromHere } from '../ui/FromHere';
-import { Press, springTo, SwapIcon, useBreath } from '../ui/motion';
+import { glideTo, LIGHTS, OPENS, Press, SwapIcon, useBreath } from '../ui/motion';
 import { SHEET_SIDE } from '../ui/overlay';
 import { PlaySettings } from '../ui/PlaySettings';
-import { Screen } from '../ui/screen';
 import { useReadFirst } from '../ui/voice';
 
 /** A message would be over the play button otherwise. */
@@ -46,21 +50,32 @@ function useMessagesBelow() {
 export function PlayerScreen() {
   useMessagesBelow();
   const navigation = useNavigation<Nav>();
-  const track = useCurrentTrack();
+  const now = useCurrentTrack();
+  // Once it's stopped, this is still what goes out of sight.
+  const [track, setTrack] = useState(now);
+  if (now && now !== track) setTrack(now);
   const { height } = useWindowDimensions();
   const { wide } = useLayout();
-  const loaded = track !== undefined;
+  const loaded = now !== undefined;
+  const top = useRef(true);
   useEffect(() => {
     if (!loaded) navigation.goBack();
   }, [loaded, navigation]);
-  if (!track) return null;
   return (
-    <CoverTheme itemId={track.itemId} cover={track.cover} dark>
-      <Screen glow={height * 0.82}>
-        {wide ? null : <Light />}
-        <Head title={track.album} twice={track.album === track.title} />
-        <Layout />
-      </Screen>
+    <CoverTheme itemId={track?.itemId} cover={track?.cover} dark>
+      <Rising
+        track={track}
+        top={top}
+        behind={
+          <>
+            <Glow height={height * 0.82} />
+            {wide ? null : <Light />}
+          </>
+        }
+      >
+        {track ? <Head title={track.album} twice={track.album === track.title} /> : null}
+        <Layout top={top} />
+      </Rising>
     </CoverTheme>
   );
 }
@@ -69,13 +84,13 @@ export function PlayerScreen() {
 function Head({ title, twice }: { title: string; twice: boolean }) {
   const navigation = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
-  const { wide } = useLayout();
+  const { wide, lying } = useLayout();
   const parts = usePlayer(s => s.queue.tracks.length);
   const partsName = usePartsName();
   const [listing, setListing] = useState(false);
   const first = useReadFirst(title);
   return (
-    <View style={[styles.head, { paddingTop: insets.top, minHeight: insets.top + PAGE_BAR }]}>
+    <Joins style={[styles.head, { paddingTop: insets.top, minHeight: insets.top + PAGE_BAR }]}>
       <IconButton
         name="chevron_down"
         label="Close player"
@@ -93,30 +108,34 @@ function Head({ title, twice }: { title: string; twice: boolean }) {
       >
         {title}
       </Txt>
-      {parts > 1 && !wide ? (
+      {parts > 1 && (!wide || lying) ? (
         <IconButton name="list" label={partsName} filled onPress={() => setListing(true)} testID="player_chapters" />
       ) : (
         <View style={styles.noButton} />
       )}
       <ChaptersSheet visible={listing} onClose={() => setListing(false)} />
-    </View>
+    </Joins>
   );
 }
 
-function Layout() {
-  const { wide } = useLayout();
+function Layout({ top }: { top: { current: boolean } }) {
+  const { wide, lying } = useLayout();
   const insets = useSafeAreaInsets();
   const parts = usePlayer(s => s.queue.tracks.length);
   const playing = (
     <ScrollView
-      contentContainerStyle={[styles.playing, { paddingBottom: insets.bottom + space.gutter }]}
+      contentContainerStyle={[styles.playing, lying && styles.lying, { paddingBottom: insets.bottom + space.gutter }]}
+      onScroll={e => {
+        top.current = e.nativeEvent.contentOffset.y <= 0;
+      }}
+      scrollEventThrottle={16}
       showsVerticalScrollIndicator={false}
       style={styles.flex}
     >
       <NowPlaying />
     </ScrollView>
   );
-  if (!wide || parts < 2) return playing;
+  if (!wide || lying || parts < 2) return playing;
   return (
     <View style={styles.panes}>
       <ResizablePane>
@@ -163,11 +182,11 @@ function ResizablePane({ children }: { children: React.ReactNode }) {
 function NowPlaying() {
   const track = useCurrentTrack();
   const article = usePlayer(s => s.queue.aloud?.kind === 'article');
+  const { lying } = useLayout();
   if (!track) return null;
-  return (
+  const rest = (
     <>
-      <Artwork />
-      <View style={styles.names}>
+      <Joins style={styles.names}>
         <Press
           accessibilityHint={track.aloud ? 'Opens the page' : 'Opens the book'}
           accessibilityRole="button"
@@ -201,13 +220,26 @@ function NowPlaying() {
             </Txt>
           </Press>
         ) : null}
-      </View>
+      </Joins>
       <SeekBar />
       <Controls />
-      <View style={styles.settings}>
+      <Joins style={styles.settings}>
         <PlaySettings />
         <ToText track={track} />
-      </View>
+      </Joins>
+    </>
+  );
+  return (
+    <>
+      {/* Beside the cover there's room for the buttons on the screen of a phone that's held sideways. */}
+      {lying ? (
+        <View style={styles.beside}>
+          <Artwork />
+        </View>
+      ) : (
+        <Artwork />
+      )}
+      {lying ? <View style={styles.flex}>{rest}</View> : rest}
     </>
   );
 }
@@ -268,10 +300,15 @@ function Light() {
 
 /** As large as leaves the controls on the screen. */
 function useArtworkSize() {
-  const { width, wide } = useLayout();
+  const { width, wide, lying } = useLayout();
   const { height } = useWindowDimensions();
-  return Math.round(Math.min(wide ? 380 : width - 72, height * 0.34));
+  return Math.round(Math.min(wide ? 380 : width - 72, height * (lying ? 0.5 : 0.34)));
 }
+
+const IN_BAR = { width: BAR.cover, height: BAR.cover };
+
+/** How large the cover is while nothing plays. */
+const PAUSED = 0.84;
 
 /** Swiping the artwork moves between tracks. It steps forward while the book plays, and back when it's paused. */
 function Artwork() {
@@ -279,8 +316,9 @@ function Artwork() {
   const { width } = useLayout();
   const playing = usePlayer(s => s.playing || s.buffering);
   const forward = useRef(new Animated.Value(playing ? 1 : 0)).current;
-  useEffect(() => springTo(forward, playing ? 1 : 0, 10, 8), [forward, playing]);
-  const scale = forward.interpolate({ inputRange: [0, 1], outputRange: [0.84, 1] });
+  useEffect(() => glideTo(forward, playing ? 1 : 0, OPENS), [forward, playing]);
+  const scale = forward.interpolate({ inputRange: [0, 1], outputRange: [PAUSED, 1] });
+  const bar = useBar();
   const [page, setPage] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);
   const tracks = usePlayer(s => s.queue.tracks);
@@ -308,22 +346,43 @@ function Artwork() {
       showsHorizontalScrollIndicator={false}
       style={styles.artwork}
     >
-      {pages.map(track => (
-        <View key={track.id} style={[styles.artworkPage, { width: page || width }]}>
+      {pages.map((track, i) => {
+        const picture = (
           <Animated.View style={{ transform: [{ scale }] }}>
-            <Cover
-              uri={track.cover}
-              width={size}
-              height={size}
-              mediaType="audio"
-              title={track.album}
-              creator={track.artist}
-              round={radius.xl}
-              shadow
-            />
+            <Animated.View style={[styles.shadow, { opacity: during(risen, 0.6, 1, 0, 1) }]} />
+            {/* Its corners look the same all the way, however small it is. */}
+            <Animated.View
+              style={[
+                styles.picture,
+                { borderRadius: bar ? between(risen, (BAR.round * size) / BAR.cover, radius.xl) : radius.xl },
+              ]}
+            >
+              <Cover
+                uri={track.cover}
+                width={size}
+                height={size}
+                mediaType="audio"
+                title={track.album}
+                creator={track.artist}
+                round={0}
+                instant
+                stands={bar ? IN_BAR : undefined}
+              />
+            </Animated.View>
           </Animated.View>
-        </View>
-      ))}
+        );
+        return (
+          <View key={track.id} style={[styles.artworkPage, { width: page || width }]}>
+            {first + i === index ? (
+              <Travels part="cover" across={size * (playing ? 1 : PAUSED)}>
+                {picture}
+              </Travels>
+            ) : (
+              picture
+            )}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -350,18 +409,18 @@ function SeekBar() {
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: e => {
         latest.current.grabbed = e.nativeEvent.locationX;
-        springTo(held, 1, 8, 24);
+        glideTo(held, 1, LIGHTS);
         setDragging(clamp(e.nativeEvent.locationX / latest.current.width));
       },
       onPanResponderMove: (_, g) => setDragging(clamp((latest.current.grabbed + g.dx) / latest.current.width)),
       onPanResponderRelease: (_, g) => {
         Player.seekTo(clamp((latest.current.grabbed + g.dx) / latest.current.width) * latest.current.duration);
-        springTo(held, 0, 4, 20);
+        glideTo(held, 0, LIGHTS);
         // The player's own position takes over once it has moved.
         setTimeout(() => setDragging(null), 250);
       },
       onPanResponderTerminate: () => {
-        springTo(held, 0, 4, 20);
+        glideTo(held, 0, LIGHTS);
         setDragging(null);
       },
     }),
@@ -371,66 +430,73 @@ function SeekBar() {
   const shown = dragging === null ? position : dragging * duration;
   return (
     <View style={styles.seek}>
-      <View
-        {...pan.panHandlers}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        accessibilityLabel="Position"
-        accessibilityRole="adjustable"
-        accessibilityValue={{
-          text: `${sayClock(shown / 1000)} of ${sayClock(duration / 1000)}`,
-        }}
-        accessible
-        onAccessibilityAction={e => Player.seekBy(e.nativeEvent.actionName === 'increment' ? 10_000 : -10_000)}
-        onLayout={e => setWidth(e.nativeEvent.layout.width)}
-        style={styles.seekTouch}
-        testID="seek_bar"
-      >
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.seekTrack,
-            { backgroundColor: `${colors.text}2E` },
-            { transform: [{ scaleY: held.interpolate({ inputRange: [0, 1], outputRange: [1, 2] }) }] },
-          ]}
+      <Travels part="line">
+        <View
+          {...pan.panHandlers}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          accessibilityLabel="Position"
+          accessibilityRole="adjustable"
+          accessibilityValue={{
+            text: `${sayClock(shown / 1000)} of ${sayClock(duration / 1000)}`,
+          }}
+          accessible
+          onAccessibilityAction={e => Player.seekBy(e.nativeEvent.actionName === 'increment' ? 10_000 : -10_000)}
+          onLayout={e => setWidth(e.nativeEvent.layout.width)}
+          style={styles.seekTouch}
+          testID="seek_bar"
         >
-          <View
+          <Animated.View
+            pointerEvents="none"
             style={[
-              styles.seekPart,
-              {
-                width: `${duration > 0 ? clamp(buffered / duration) * 100 : 0}%`,
-                backgroundColor: `${colors.text}38`,
-              },
+              styles.seekTrack,
+              { backgroundColor: `${colors.text}2E` },
+              { transform: [{ scaleY: held.interpolate({ inputRange: [0, 1], outputRange: [1, 2] }) }] },
+            ]}
+          >
+            <View
+              style={[
+                styles.seekPart,
+                {
+                  width: `${duration > 0 ? clamp(buffered / duration) * 100 : 0}%`,
+                  backgroundColor: `${colors.text}38`,
+                },
+              ]}
+            />
+            <View style={[styles.seekPart, { width: `${part * 100}%`, backgroundColor: colors.accent }]} />
+          </Animated.View>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.thumb,
+              { left: part * width - 6, backgroundColor: colors.accent },
+              { transform: [{ scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }] },
             ]}
           />
-          <View style={[styles.seekPart, { width: `${part * 100}%`, backgroundColor: colors.accent }]} />
-        </Animated.View>
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.thumb,
-            { left: part * width - 6, backgroundColor: colors.accent },
-            { transform: [{ scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }] },
-          ]}
-        />
-      </View>
-      <View importantForAccessibility="no-hide-descendants" style={styles.times}>
-        <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={styles.clock} testID="player_position">
-          {formatClock(shown / 1000)}
-        </Txt>
-        {duration > 0 ? (
-          <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" testID="player_left">
-            {sayMinutes(Math.max(0, duration - shown) / 60_000 / speed)} left
+        </View>
+      </Travels>
+      <Joins>
+        <View importantForAccessibility="no-hide-descendants" style={styles.times}>
+          <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={styles.clock} testID="player_position">
+            {formatClock(shown / 1000)}
           </Txt>
-        ) : null}
-        <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={[styles.clock, styles.length]}>
-          {formatClock(duration / 1000)}
-        </Txt>
-      </View>
+          {duration > 0 ? (
+            <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" testID="player_left">
+              {sayMinutes(Math.max(0, duration - shown) / 60_000 / speed)} left
+            </Txt>
+          ) : null}
+          <Txt kind="label" maxFontSizeMultiplier={1.5} tone="muted" style={[styles.clock, styles.length]}>
+            {formatClock(duration / 1000)}
+          </Txt>
+        </View>
+      </Joins>
     </View>
   );
 }
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
+
+/** How large the sign on the play button is. */
+const SIGN = 42;
 
 function Controls() {
   const colors = useColors();
@@ -438,50 +504,60 @@ function Controls() {
   const buffering = usePlayer(s => s.buffering);
   return (
     <View style={styles.controls}>
-      <IconButton
-        name="previous"
-        size={28}
-        label="Previous part"
-        onPress={() => Player.previous()}
-        testID="player_previous"
-      />
-      <IconButton
-        name="rewind"
-        size={40}
-        label="Back 10 seconds"
-        onPress={() => Player.seekBy(-10_000)}
-        testID="player_rewind"
-      >
-        <Txt allowFontScaling={false} style={styles.ten}>
-          10
-        </Txt>
-      </IconButton>
-      <Press
-        accessibilityLabel={playing || buffering ? 'Pause' : 'Play'}
-        accessibilityRole="button"
-        onPress={() => (playing || buffering ? Player.pause() : Player.play())}
-        shrink={0.88}
-        style={[styles.play, { backgroundColor: colors.primary }]}
-        testID="player_play_pause"
-      >
-        {buffering ? (
-          <ActivityIndicator color={colors.onPrimary} />
-        ) : (
-          <SwapIcon name={playing ? 'pause' : 'play'} size={42} color={colors.onPrimary} />
-        )}
-      </Press>
-      <IconButton
-        name="forward"
-        size={40}
-        label="Forward 10 seconds"
-        onPress={() => Player.seekBy(10_000)}
-        testID="player_forward"
-      >
-        <Txt allowFontScaling={false} style={styles.ten}>
-          10
-        </Txt>
-      </IconButton>
-      <IconButton name="next" size={28} label="Next part" onPress={() => Player.next()} testID="player_next" />
+      <Joins>
+        <IconButton
+          name="previous"
+          size={28}
+          label="Previous part"
+          onPress={() => Player.previous()}
+          testID="player_previous"
+        />
+      </Joins>
+      <Joins>
+        <IconButton
+          name="rewind"
+          size={40}
+          label="Back 10 seconds"
+          onPress={() => Player.seekBy(-10_000)}
+          testID="player_rewind"
+        >
+          <Txt allowFontScaling={false} style={styles.ten}>
+            10
+          </Txt>
+        </IconButton>
+      </Joins>
+      <Travels part="play" across={SIGN}>
+        <Press
+          accessibilityLabel={playing || buffering ? 'Pause' : 'Play'}
+          accessibilityRole="button"
+          onPress={() => (playing || buffering ? Player.pause() : Player.play())}
+          shrink={0.88}
+          style={[styles.play, { backgroundColor: colors.primary }]}
+          testID="player_play_pause"
+        >
+          {buffering ? (
+            <ActivityIndicator color={colors.onPrimary} />
+          ) : (
+            <SwapIcon name={playing ? 'pause' : 'play'} size={SIGN} color={colors.onPrimary} />
+          )}
+        </Press>
+      </Travels>
+      <Joins>
+        <IconButton
+          name="forward"
+          size={40}
+          label="Forward 10 seconds"
+          onPress={() => Player.seekBy(10_000)}
+          testID="player_forward"
+        >
+          <Txt allowFontScaling={false} style={styles.ten}>
+            10
+          </Txt>
+        </IconButton>
+      </Joins>
+      <Joins>
+        <IconButton name="next" size={28} label="Next part" onPress={() => Player.next()} testID="player_next" />
+      </Joins>
     </View>
   );
 }
@@ -505,10 +581,14 @@ const styles = StyleSheet.create({
   unseen: { opacity: 0 },
   // What room there is goes between the cover, the names, the line, the buttons and the settings.
   playing: { flexGrow: 1, justifyContent: 'space-between', width: '100%', maxWidth: 640, alignSelf: 'center' },
+  lying: { flexDirection: 'row', maxWidth: 840 },
+  beside: { width: '36%' },
   settings: { gap: space.s, marginTop: 20 },
   light: { position: 'absolute', left: '50%' },
   // The cover's shadow is longer than the room under it, and a list that scrolls cuts off what's outside.
-  artwork: { flexGrow: 0, marginBottom: -32 },
+  artwork: { flexGrow: 0, marginBottom: -32, overflow: 'visible' },
+  shadow: { ...StyleSheet.absoluteFill, borderRadius: radius.xl, boxShadow: '0px 18px 44px #000000A6' },
+  picture: { overflow: 'hidden' },
   // The room under it is for its shadow, which the pager would cut off.
   artworkPage: { alignItems: 'center', paddingTop: space.s, paddingBottom: 66 },
   names: { paddingHorizontal: space.l, marginTop: -space.s },
