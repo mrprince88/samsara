@@ -29,6 +29,8 @@ export const icons = {
   list: require('./list.xml'),
   files: require('./files.xml'),
   check: require('./check.xml'),
+  done: require('./done.xml'),
+  done_filled: require('./done_filled.xml'),
   mark_page: require('./mark_page.xml'),
   mark_tail: require('./mark_tail.xml'),
   mark_feelers: require('./mark_feelers.xml'),

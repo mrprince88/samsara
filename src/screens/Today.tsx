@@ -2,6 +2,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import React, { useCallback, useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useArticles, type Article } from '../data/articles';
+import { isDoneItem, useDone } from '../data/completed';
 import { entryLabel, KIND, lightOf } from '../data/entryLook';
 import { useCopies, type Placed } from '../data/lists';
 import { useOpened, useProgress } from '../data/library';
@@ -45,6 +46,8 @@ const sayDate = (now: Date) => `${WEEKDAYS[now.getDay()]}, ${now.getDate()} ${MO
 
 /** How many of the day's articles are listed. The rest are behind their name. */
 const LISTED = 4;
+/** How many of the last things opened are looked through for one to go on with. */
+const LOOK_BACK = 12;
 /** On a tablet the tiles don't get wider than this. */
 const WIDEST = 720;
 
@@ -62,13 +65,17 @@ export function TodayScreen() {
   const articles = useArticles(ids);
   const sections = useHomeSections();
   const { shade, onScroll } = useClockShade();
-  const [last] = useOpened(1);
+  const done = useDone();
+  const last = useOpened(LOOK_BACK).find(item => !isDoneItem(done, item));
 
   // Without the lists, and until it's known which of their books were recorded, the app has something to offer.
   const own = useMemo(() => {
     const oneOf = (items: readonly Item[]) => items[date % Math.max(1, items.length)] as Item | undefined;
-    return { read: oneOf(shelvesOf(sections, 'read').front), listen: oneOf(shelvesOf(sections, 'listen').front) };
-  }, [date, sections]);
+    return {
+      read: oneOf(shelvesOf(sections, 'read', done).front),
+      listen: oneOf(shelvesOf(sections, 'listen', done).front),
+    };
+  }, [date, done, sections]);
 
   const light = film ?? book ?? essay;
   const key = light?.id ?? own.read?.itemId;

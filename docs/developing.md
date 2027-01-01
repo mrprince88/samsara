@@ -155,6 +155,12 @@ A book's page shows how it begins. For about a hundred well-known books the word
 - **There's one bookmark for everything** (`src/ui/BookmarkButton.tsx`). The archive's books and recordings, entries of the curated lists, and articles each keep theirs in a table of their own. `src/state/bookmarked.ts` puts them together, and knows which part of the app each belongs to.
 - **It's always in the same place:** the button at the top of every home opens what belongs to the part that's open, and a shelf of the part, right under what someone has begun there, has the newest of it. Articles have a list of theirs beside the day's (`src/ui/Bookmarked.tsx`).
 
+### What's completed
+
+- **Everything can be marked as completed** with the tick beside its bookmark (`CompletedRound` in `src/ui/PageActions.tsx`), and nothing picks it again: not the day's picks, the front and the shelves of each home, the day's articles, nor any button that picks one (`src/data/completed.ts`). Lists, search and bookmarks go on showing it.
+- **A book is done in all its editions.** A book on the curated lists and the archive's copies of it count as one, and so do books with the same title by the same author.
+- **Only someone's own press completes something.** An article that was read here to its end isn't picked again either, but it isn't on the page of what's completed.
+
 ### Looks
 
 - `src/theme/colors.ts` turns a cover into the light behind a page, its panels and its buttons. The cover gives the hue and strength; how light or dark each part is stays fixed, so text stays readable on any cover. Dark yellow looks like mud, so it becomes chestnut. Green only counts if at least a quarter of the cover is green, and even then it's muted to nearly grey.

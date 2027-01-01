@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { entriesLeft, whatsDone } from '../data/completed';
 import { manyOf } from '../data/entryLook';
 import type { Placed, Section } from '../data/lists';
 import { openEntry } from '../nav/actions';
@@ -21,7 +22,11 @@ const idOf = ({ id }: Placed) => id;
 const asRow = (entry: Placed) => <EntryRow entry={entry} keeps />;
 const asCover = (entry: Placed, width: number) => <WallEntry entry={entry} width={width} />;
 
-const pickOne = (entries: readonly Placed[]) => openEntry(entries[Math.floor(Math.random() * entries.length)]);
+/** One they aren't done with. */
+function pickOne(entries: readonly Placed[]) {
+  const left = entriesLeft(whatsDone(), entries);
+  openEntry(left[Math.floor(Math.random() * left.length)]);
+}
 
 const choicesOf = (parts: readonly Section[], free?: boolean): Choice<string | null>[] => [
   { of: null, title: 'All', testID: 'list_all' },

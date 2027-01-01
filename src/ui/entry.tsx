@@ -191,9 +191,12 @@ export const EntryRow = memo(function EntryRow({
   entry,
   keeps,
   signed,
+  end,
 }: {
   entry: Placed;
   keeps?: boolean;
+  /** Stands where its bookmark would. */
+  end?: React.ReactNode;
   /** With the sign of the curated lists, where others aren't from there. */
   signed?: boolean;
 }) {
@@ -238,7 +241,8 @@ export const EntryRow = memo(function EntryRow({
           </View>
         )}
       </Press>
-      {keeps ? <BookmarkButton name={title} on={entry.kept} onPress={() => keepEntry(entry)} testID="keep" /> : null}
+      {end ??
+        (keeps ? <BookmarkButton name={title} on={entry.kept} onPress={() => keepEntry(entry)} testID="keep" /> : null)}
     </View>
   );
 });

@@ -78,6 +78,11 @@ const LAYOUTS = [
     // Texts used to be kept without their links, and code as if it were a paragraph. They're fetched again when opened.
     "DELETE FROM article_texts WHERE json <> 'null'",
   ],
+  [
+    // What someone is done with. `item` is what's known of a book or a recording of the archive's, and null for what
+    // the phone knows by its id: an entry of the curated lists, or an article.
+    'CREATE TABLE completed (id TEXT PRIMARY KEY, item TEXT, at INTEGER NOT NULL) WITHOUT ROWID',
+  ],
 ];
 
 function bringUpToDate(db: DB) {

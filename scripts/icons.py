@@ -8,6 +8,20 @@ BOOKMARK = "M8.5,4 H15.5 a1.5,1.5 0 0 1 1.5,1.5 V20 L12,16 L7,20 V5.5 a1.5,1.5 0
 at = lambda r, a: f"{12 + r * math.sin(math.radians(a)):.2f},{12 - r * math.cos(math.radians(a)):.2f}"
 ROSETTE = f"M{at(9, 0)} " + " ".join(f"A3.9,3.9 0 0 1 {at(9, 45 * k)}" for k in range(1, 9)) + " Z " + " ".join(
     "ML"[i > 0] + at(2.5 if i % 2 else 5.6, -36 * i) for i in range(10)) + " Z"
+# A tick, and the same cut out of a disc: its outline, drawn the other way round.
+def outline(points, half):
+    (ax, ay), (bx, by), (cx, cy) = points
+    unit = lambda x, y: (x / math.hypot(x, y), y / math.hypot(x, y))
+    (ux, uy), (vx, vy) = unit(bx - ax, by - ay), unit(cx - bx, cy - by)
+    turn = half / (1 + ux * vx + uy * vy)
+    joint = (turn * (uy + vy), -turn * (ux + vx))
+    side = lambda x, y, dx, dy: f"{x + dx:.2f},{y + dy:.2f}"
+    arc = f"A{half},{half} 0 0 0 "
+    return " ".join([
+        "M" + side(ax, ay, half * uy, -half * ux), arc + side(ax, ay, -half * uy, half * ux),
+        "L" + side(bx, by, -joint[0], -joint[1]), "L" + side(cx, cy, -half * vy, half * vx),
+        arc + side(cx, cy, half * vy, -half * vx), "L" + side(bx, by, *joint), "Z"])
+TICK = ((8, 12.3), (10.9, 15.2), (16.1, 9.3))
 ICONS = {
   "home": "M4,11 L12,4 L20,11 V20 H14.5 V14.5 H9.5 V20 H4 Z",
   "search": C(10.5, 10.5, 6.5) + " M15.3,15.3 L20,20",
@@ -37,6 +51,8 @@ ICONS = {
   "list": "M4,6.5 H20 M4,12 H20 M4,17.5 H20",
   "files": "M6,3.5 H14 L18.5,8 V20.5 H6 Z M14,3.5 V8 H18.5",
   "check": "M5,12.5 L10,17.5 L19.5,7",
+  "done": C(12, 12, 8.5) + " M" + " L".join(f"{x},{y}" for x, y in TICK),
+  "done_filled": "#" + C(12, 12, 9.5) + " " + outline(TICK, 1),
   # Samsara: a butterfly whose wings are an open book. ui/Mark.tsx puts it together.
   "mark_page": "#M12.7,7.6 C14.6,5.4 17.6,4.3 21,4.4 a1,1 0 0 1 1,1 V13.6 a1,1 0 0 1 -1,1 C17.6,14.5 14.8,15 12.7,16.6 Z",
   "mark_tail": "#M12.7,17.6 C14.6,16.2 16.9,15.7 19.4,15.7 C20.3,18.4 18.4,21.2 15.8,21.2 C13.9,21.2 12.7,19.8 12.7,17.6 Z",

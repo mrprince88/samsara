@@ -15,6 +15,7 @@ import { ArticleRow } from './ArticleRow';
 import { Txt } from './base';
 import { bookLabel, kindName, lineOf } from './book';
 import { BookmarkButton } from './BookmarkButton';
+import { CompletedTick } from './Completed';
 import { Cover } from './Cover';
 import { CoverShelf, EntryCard, EntryRow } from './entry';
 import { openBook } from './flight';
@@ -137,26 +138,33 @@ function ArticleCard({ article, width }: { article: Article; width: number }) {
 
 const SMALL = 60;
 
-/** One of them in a list, with its bookmark to take off. */
-export const BookmarkedRow = memo(function BookmarkedRow({ one }: { one: Bookmarked }) {
+function titleOf(one: Bookmarked): string {
+  if (one.type === 'item') return one.item.title;
+  return one.type === 'entry' ? one.entry.title : one.article.title;
+}
+
+/** One of them in a list, with its bookmark to take off, or the tick of what's completed. */
+export const BookmarkedRow = memo(function BookmarkedRow({ one, completed }: { one: Bookmarked; completed?: boolean }) {
   const open = useOpenArticle();
+  const item = one.type === 'item' ? one.item : undefined;
+  const end = completed ? <CompletedTick id={one.id} name={titleOf(one)} item={item} /> : undefined;
   switch (one.type) {
     case 'entry':
-      return <Entry id={one.id} />;
+      return <Entry id={one.id} end={end} />;
     case 'item':
-      return <ItemRow item={one.item} />;
+      return <ItemRow item={one.item} end={end} />;
     case 'article':
-      return <ArticleRow article={one.article} size={SMALL} round={radius.m} onOpen={open} />;
+      return <ArticleRow article={one.article} size={SMALL} round={radius.m} onOpen={open} end={end} />;
   }
 });
 
 /** As it is now, as its bookmark may have been taken off. */
-function Entry({ id }: { id: string }) {
+function Entry({ id, end }: { id: string; end?: React.ReactNode }) {
   const entry = useEntry(id);
-  return entry ? <EntryRow entry={entry} keeps signed /> : null;
+  return entry ? <EntryRow entry={entry} keeps signed end={end} /> : null;
 }
 
-function ItemRow({ item }: { item: Item }) {
+function ItemRow({ item, end }: { item: Item; end?: React.ReactNode }) {
   const cover = useRef<ViewInstance>(null);
   const loved = useIsLoved(item.itemId);
   return (
@@ -179,7 +187,7 @@ function ItemRow({ item }: { item: Item }) {
           </Txt>
         </View>
       </Press>
-      <BookmarkButton name={item.title} on={loved} onPress={() => setLoved(item, !loved)} testID="keep" />
+      {end ?? <BookmarkButton name={item.title} on={loved} onPress={() => setLoved(item, !loved)} testID="keep" />}
     </View>
   );
 }

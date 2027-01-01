@@ -22,12 +22,15 @@ export const ArticleRow = memo(function ArticleRow({
   size,
   round,
   onOpen,
+  end,
 }: {
   article: Article;
   /** Of its picture. */
   size: number;
   round: number;
   onOpen: (article: Article) => void;
+  /** Stands where its bookmark would. */
+  end?: React.ReactNode;
 }) {
   const about = aboutArticle(article, usePartRead(article.id));
   return (
@@ -50,7 +53,7 @@ export const ArticleRow = memo(function ArticleRow({
           </Txt>
         </View>
       </Press>
-      <SaveButton article={article} />
+      {end ?? <SaveButton article={article} />}
     </View>
   );
 });

@@ -60,12 +60,11 @@ export function useBookmarked(part?: HomePart): Bookmarked[] {
   }, [articles, entries, items, part]);
 }
 
-/**
- * The same for a list of them. What loses its bookmark there stays in its place until the list is left, so that it can
- * have it back.
- */
-export function useBookmarkedList(part?: HomePart): Bookmarked[] {
-  const now = useBookmarked(part);
+/** The same for a list of them. */
+export const useBookmarkedList = (part?: HomePart): Bookmarked[] => useStaying(useBookmarked(part));
+
+/** What goes from a list while someone is looking stays in its place until they leave, so that it can be put back. */
+export function useStaying(now: Bookmarked[]): Bookmarked[] {
   const [before] = useState(now);
   return useMemo(() => {
     const known = new Set(before.map(({ id }) => id));

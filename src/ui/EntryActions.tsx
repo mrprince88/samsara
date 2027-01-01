@@ -13,7 +13,7 @@ import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { DOCK_GAP, TAB_BAR } from './dock';
 import { keepEntry, openLink } from './entry';
 import { Burst } from './motion';
-import { Round } from './PageActions';
+import { CompletedRound, Round } from './PageActions';
 
 /**
  * What can be done with something on a curated list. A book that's free is there to be read, and a talk to be watched; of
@@ -42,6 +42,7 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
       <Burst on={kept} colors={[colors.primary, colors.accent, colors.text]} />
     </Round>
   );
+  const completed = <CompletedRound id={id} />;
   const opens = opensAt(entry, hasNuvio);
   const nuvio = Boolean(opens?.startsWith('nuvio:'));
   // What can't be opened here can still be kept for later, which is what most people will want with it.
@@ -58,6 +59,7 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
           testID="entry_next"
           title={bookmarkLabel(kept)}
         />
+        {completed}
       </View>
     );
   }
@@ -82,6 +84,7 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
       )}
       {hear}
       {bookmark}
+      {completed}
     </View>
   );
 }

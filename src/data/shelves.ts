@@ -1,3 +1,4 @@
+import { isDoneItem, NOTHING_DONE, type Done } from './completed';
 import { oncePerTitle } from './library';
 import { sideOf } from './mappers';
 import type { HomeSection, Item, Side } from './types';
@@ -13,8 +14,11 @@ export interface Shelves {
 
 const FRONT = 9;
 
-/** `lists` go one after another: what's in a later one never comes before what's in an earlier one. */
-export function shelvesOf(lists: readonly (readonly HomeSection[])[], side: Side): Shelves {
+/**
+ * `lists` go one after another: what's in a later one never comes before what's in an earlier one. What someone is `done`
+ * with isn't there, and everything else keeps its order.
+ */
+export function shelvesOf(lists: readonly (readonly HomeSection[])[], side: Side, done: Done = NOTHING_DONE): Shelves {
   const inTurn: Item[] = [];
   const subjects = new Set<string>();
   for (const sections of lists) {
@@ -26,6 +30,6 @@ export function shelvesOf(lists: readonly (readonly HomeSection[])[], side: Side
     const longest = Math.max(0, ...shelves.map(shelf => shelf.length));
     for (let i = 0; i < longest; i++) for (const shelf of shelves) if (shelf[i]) inTurn.push(shelf[i]);
   }
-  const all = oncePerTitle(inTurn, '');
+  const all = oncePerTitle(inTurn, '').filter(item => !isDoneItem(done, item));
   return { front: all.slice(0, FRONT), picks: all.slice(FRONT), subjects: [...subjects] };
 }

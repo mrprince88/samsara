@@ -30,6 +30,8 @@ export type TabStackParams = {
   Yours: undefined;
   /** All that's bookmarked, or at first only what belongs to one part of a home. */
   Bookmarked: { part?: HomePart } | undefined;
+  /** All that's completed. */
+  Completed: undefined;
   /** Everything that was highlighted, book by book. */
   Highlights: undefined;
   Subject: { subject: Subject };

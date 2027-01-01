@@ -1,6 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useItemsLeft } from '../data/completed';
 import { lightOf } from '../data/entryLook';
 import { listsOf, useEntriesOf } from '../data/lists';
 import { COMICS } from '../data/query';
@@ -45,9 +46,10 @@ export function Comics({ shown, top }: { shown: boolean; top: React.ReactNode })
   const categories = useMemo(() => listsOf(curated, ({ section }) => section), [curated]);
   const [language, setLanguage] = useState<string>(COMICS.all);
   const browsed = useSubject('read', language);
+  const left = useItemsLeft(browsed.items);
   return (
     <Wall
-      data={browsed.items ?? NONE}
+      data={left ?? NONE}
       footer={<SubjectEnd browsed={browsed} />}
       header={
         <>

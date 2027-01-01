@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { allArticles, chooseToday, fetchArticles, saveArticle, type Article } from '../data/articles';
+import { isCompleted } from '../data/completed';
 import { getValue, setValue } from '../data/db';
 import { arrived } from './arrivals';
 import { dateOf } from './turn';
@@ -58,7 +59,8 @@ const wait = (time: number) => new Promise<void>(resolve => setTimeout(resolve, 
 /** Chooses the day's articles from what the phone has. They stay the same until the next morning. */
 function choose(day: number) {
   const shown = getValue<string[]>('articlesShown', []);
-  const ids = chooseToday(allArticles(), new Set(shown), day).map(({ id }) => id);
+  const left = allArticles().filter(({ id }) => !isCompleted(id));
+  const ids = chooseToday(left, new Set(shown), day).map(({ id }) => id);
   if (ids.length === 0) return useToday.setState({ status: 'failed' });
   setValue('articlesToday', { day, ids });
   setValue('articlesShown', [...ids, ...shown.filter(id => !ids.includes(id))].slice(0, MOST_SHOWN));

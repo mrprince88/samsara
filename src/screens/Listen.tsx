@@ -2,6 +2,7 @@ import { useRoute } from '@react-navigation/native';
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import React, { memo, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import { useDone, useItemsLeft } from '../data/completed';
 import { useEntriesOf } from '../data/lists';
 import { useListensOfLength } from '../data/library';
 import { shelvesOf } from '../data/shelves';
@@ -94,12 +95,14 @@ function Audiobooks({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const { height } = useWindowDimensions();
   const bottom = useDockSpace();
   const lists = useHomeSections();
+  const done = useDone();
   const turn = useTurn(s => s.turn);
-  const { front, picks, subjects } = useMemo(() => shelvesOf(lists, 'listen'), [lists]);
+  const { front, picks, subjects } = useMemo(() => shelvesOf(lists, 'listen', done), [done, lists]);
   const [subject, setSubject] = useState<string | null>(null);
   const browsed = useSubject('listen', subject);
   const { shade, onScroll } = useClockShade();
-  const items = subject ? browsed.items ?? [] : picks;
+  const onSubject = useItemsLeft(browsed.items);
+  const items = subject ? onSubject ?? [] : picks;
   return (
     <>
       <FlashList
@@ -178,11 +181,13 @@ function Front({ picks, shown, top }: { picks: Item[]; shown: boolean; top: Reac
   const step = wheelStep(width);
   const [length, setLength] = useState(0);
   const { from, to } = LENGTHS[length];
-  const found = useListensOfLength(
-    from,
-    to,
-    ON_WHEEL,
-    usePrefs(s => s.hideAdult),
+  const found = useItemsLeft(
+    useListensOfLength(
+      from,
+      to,
+      ON_WHEEL,
+      usePrefs(s => s.hideAdult),
+    ),
   );
   const items = length === 0 && picks.length > 0 ? picks : found;
   const [at, setAt] = useState(0);

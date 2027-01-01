@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { entriesLeft, useDone } from '../data/completed';
 import { lightOf, nuvioLink, playsAt, scoreOf, wholePage } from '../data/entryLook';
 import type { Placed } from '../data/lists';
 import { openEntry } from '../nav/actions';
@@ -124,7 +125,8 @@ export function EntryFeature({
   const { pane, beside, under, height, picture, words } = usePlaces(wide);
   // The order stays as it is until the page is built again.
   const [ids, setIds] = useState(() => shuffled(entries));
-  const byId = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
+  const done = useDone();
+  const byId = useMemo(() => new Map(entriesLeft(done, entries).map(entry => [entry.id, entry])), [done, entries]);
   const held = useMemo(() => ids.flatMap(id => byId.get(id) ?? []), [byId, ids]);
   const x = useRef(new Animated.Value(0)).current;
   const pager = useRef<ScrollViewInstance>(null);

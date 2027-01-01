@@ -1,6 +1,7 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 import { articlesApi } from '../config';
 import { isSubject, subjectFor, SUBJECTS, type Subject } from '../theme/subjects';
+import { isCompleted } from './completed';
 import { all, first, getValue, setValue, useLive, write, writeBatch } from './db';
 import { placeLinks, readArticle, type Block } from './epub';
 import { getJson } from './http';
@@ -112,6 +113,7 @@ export async function fetchArticles(keep: readonly string[], signal?: AbortSigna
       [
         `DELETE FROM articles WHERE id NOT IN (SELECT value FROM json_each(?))
           AND id NOT IN (SELECT id FROM article_marks WHERE savedAt IS NOT NULL)
+          AND id NOT IN (SELECT id FROM completed)
           AND id NOT IN (SELECT id FROM article_texts WHERE json <> 'null')`,
         [JSON.stringify(ids)],
       ],
@@ -146,6 +148,14 @@ function getEssay(id: string): Article | null {
 }
 
 export const allArticles = (): Article[] => all<Article>(`SELECT ${ARTICLE} FROM articles ORDER BY at DESC, id`);
+
+/** Those of them that the phone has. */
+export const allArticlesById = (ids: readonly string[]): Map<string, Article> =>
+  new Map(
+    all<Article>(`SELECT ${ARTICLE} FROM articles WHERE id IN (SELECT value FROM json_each(?))`, [
+      JSON.stringify(ids),
+    ]).map(article => [article.id, article]),
+  );
 
 export const useArticle = (id: string): Article | null => useLive(['articles', 'entries'], () => getArticle(id), [id]);
 
@@ -235,11 +245,15 @@ export const keepPart = (id: string, part: number): void =>
 export const BEGUN = 0.03;
 export const FINISHED = 0.95;
 
-const isRead = (id: string) => partRead(id) >= FINISHED;
+const isRead = (id: string) => partRead(id) >= FINISHED || isCompleted(id);
+
+/** The ones that have been read here to their end. */
+export const readToTheEnd = (): Set<string> =>
+  new Set(all<{ id: string }>('SELECT id FROM article_marks WHERE part >= ?', [FINISHED]).map(({ id }) => id));
 
 /**
  * What to read after an article: the next of the day's if it's one of those, and otherwise the next older one on its
- * subject. One that has been read already is passed over.
+ * subject. One that has been read or completed already is passed over.
  */
 export function articleAfter(id: string, today: readonly string[]): Article | null {
   const at = today.indexOf(id);

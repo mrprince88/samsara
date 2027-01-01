@@ -15,7 +15,7 @@ import { DOCK_GAP, TAB_BAR } from './dock';
 import { keepEntry } from './entry';
 import type { IconName } from './icons';
 import { Burst, glideTo } from './motion';
-import { Round } from './PageActions';
+import { CompletedRound, Round } from './PageActions';
 import { useScreenReader } from './voice';
 
 /** What the bar at the bottom and the page of an article have to know of each other. */
@@ -59,7 +59,7 @@ export function openWebsite(link: string, { background, dark }: { background: st
 export const openNext = (id: string) => navigationRef.dispatch(StackActions.replace('Article', { id }));
 
 /**
- * What can be done with an article, where a thumb finds it: go on to the next, keep it, choose the letters. One that can't
+ * What can be done with an article, where a thumb finds it: go on to the next, keep it, be done with it, choose the letters. One that can't
  * be read here has the way to it in the first place, and the next one is right below it on the page.
  */
 export function ArticleActions({ id, style }: { id: string; style?: StyleProp<ViewStyle> }) {
@@ -100,6 +100,7 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
       >
         <Burst on={kept} colors={[colors.primary, colors.accent, colors.text]} />
       </Round>
+      <CompletedRound id={id} />
       <Round label="Letters and paper" onPress={() => useReading.setState({ setting: true })} testID="article_text">
         <Txt kind="title" allowFontScaling={false}>
           Aa

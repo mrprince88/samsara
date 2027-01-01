@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { APP_VERSION_CODE } from '../config';
 import { getValue, setValue, useLive } from '../data/db';
 import { genreBooks } from '../data/chosen';
+import { whatsDone } from '../data/completed';
 import { comics, hindiBooks } from '../data/ours';
 import { buildSections, itemIdsOf, makeShuffle } from '../data/homepage';
 import { isForGrownUps } from '../data/mappers';
@@ -100,8 +101,9 @@ const AT_LEAST = 1 / 3;
 async function fetchCovers(sections: HomeSection[]): Promise<number> {
   let wanted = 0;
   let missed = 0;
+  const done = whatsDone();
   for (const side of ['read', 'listen'] as const) {
-    const { front, picks } = shelvesOf([sections], side);
+    const { front, picks } = shelvesOf([sections], side, done);
     const covers = [...front, ...picks].slice(0, IN_SIGHT).map(item => item.coverArt);
     wanted += covers.length;
     const takeTurns = async () => {

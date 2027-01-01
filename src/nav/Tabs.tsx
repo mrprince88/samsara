@@ -17,7 +17,7 @@ import { SearchScreen } from '../screens/Search';
 import { SubjectScreen } from '../screens/Subject';
 import { SummaryScreen } from '../screens/Summary';
 import { TodayScreen } from '../screens/Today';
-import { BookmarkedScreen } from '../screens/Bookmarked';
+import { BookmarkedScreen, CompletedScreen } from '../screens/Bookmarked';
 import { WatchScreen } from '../screens/Watch';
 import { YoursScreen } from '../screens/Yours';
 import { useArrivals } from '../state/arrivals';
@@ -67,6 +67,7 @@ function tabStack(first: 'Today' | 'Read' | 'Listen' | 'Watch' | 'Search') {
         {first === 'Search' ? <Stack.Screen name="Search" component={SearchScreen} /> : null}
         <Stack.Screen name="Yours" component={YoursScreen} />
         <Stack.Screen name="Bookmarked" component={BookmarkedScreen} />
+        <Stack.Screen name="Completed" component={CompletedScreen} />
         <Stack.Screen name="Mine" component={MineScreen} />
         <Stack.Screen name="Highlights" component={HighlightsScreen} />
         <Stack.Screen name="CuratedBooks" component={CuratedBooksScreen} />

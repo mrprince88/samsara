@@ -2,6 +2,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
+import { readToTheEnd } from '../data/articles';
+import { isCompleted, isDoneEntry, whatsDone } from '../data/completed';
 import { getValue, setValue, useLive } from '../data/db';
 import { entriesOf, getEntry, LIST_TABLES, type EntryKind, type Placed } from '../data/lists';
 import { COMIC_KINDS, DOCUMENTARIES, ESSAYS, FILMS, ONLY_BOOKS, PODCASTS, SHOWS, useHasLists } from './lists';
@@ -36,25 +38,29 @@ const suits = (slot: Slot, { aloud, cover }: Placed) =>
 
 const oneOf = <T>(some: readonly T[]): T | undefined => some[Math.floor(Math.random() * some.length)];
 
-/** Any of those that suit, but not the one that's there, nor what stands beside it. */
+/** Any of those that suit, but nothing they're done with, nor the one that's there or what stands beside it. */
 function choose(slot: Slot, ids: Picks['ids']): string | undefined {
   const others = new Set(Object.values(ids));
+  const done = whatsDone();
+  const read = slot === 'essay' ? readToTheEnd() : null;
   const openIn = (kinds: readonly EntryKind[]) =>
-    entriesOf(kinds).filter(entry => suits(slot, entry) && !others.has(entry.id));
+    entriesOf(kinds).filter(
+      entry => suits(slot, entry) && !others.has(entry.id) && !read?.has(entry.id) && !isDoneEntry(done, entry),
+    );
   const open = openIn(oneOf(KINDS[slot])!);
   return oneOf(open.length > 0 ? open : openIn(KINDS[slot].flat()))?.id;
 }
 
 const SLOTS = Object.keys(KINDS) as Slot[];
 
-/** Chooses what's missing for the day. What's there stays. */
+/** Chooses what's missing for the day. What's there stays, until they've completed it. */
 function chooseDay(date: number) {
   const now = usePicked.getState();
   const ids = now.date === date ? { ...now.ids } : {};
   let changed = now.date !== date;
   for (const slot of SLOTS) {
     const id = ids[slot];
-    if (id && getEntry(id)) continue;
+    if (id && getEntry(id) && !isCompleted(id)) continue;
     // An audiobook can only be chosen once it's known which books were recorded. Until then the app has one of its own.
     const found = choose(slot, ids);
     if (!found && !id) continue;

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
+import { useIsCompleted } from '../data/completed';
 import { getFile, getPlayable, useDetail, useIsLoved, useIssueToRead, useProgress } from '../data/library';
 import { isAudioType } from '../data/mappers';
 import { partOf } from '../data/issues';
@@ -14,16 +15,17 @@ import { useUnavailable } from '../state/book';
 import { startDownload, useDownloads } from '../state/downloads';
 import { canResume, usePlayer } from '../state/player';
 import { playNow, readOn } from '../state/start';
-import { radius, useColors } from '../theme';
+import { radius, useColors, useLayout } from '../theme';
 import { Button, ProgressRing } from './base';
 import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
+import { complete, completedIcon, completedLabel } from './Completed';
 import { DOCK_GAP, TAB_BAR } from './dock';
 import { openCover } from './Hinged';
 import type { IconName } from './icons';
 import { Burst, Press, SwapIcon } from './motion';
 import { Dialog } from './overlay';
 
-/** What can be done with a book, where a thumb finds it: read or play it, put a bookmark on it, keep it on the phone. */
+/** What can be done with a book, where a thumb finds it: read or play it, put a bookmark on it, be done with it, keep it on the phone. */
 export function PageActions({ item, style }: { item: Item; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
   const detail = useDetail(item.itemId);
@@ -43,6 +45,7 @@ export function PageActions({ item, style }: { item: Item; style?: StyleProp<Vie
       >
         <Burst on={loved} colors={[colors.primary, colors.accent, colors.text]} />
       </Round>
+      <CompletedRound id={item.itemId} item={detail ?? item} />
       {/* Its place is there from the start, so the others don't move when it's known what can be downloaded. */}
       {(detail ?? item).issues !== undefined ? null : showOf(item.itemId) ? ( // Hundreds of comics would fill the phone. Each has the button on its own pages.
         <EpisodesToKeep itemId={item.itemId} />
@@ -202,6 +205,24 @@ function Keep({ detail }: { detail: ItemDetail }) {
 const RING = 50;
 
 /** One of the round buttons beside the main one. It shows its icon, or what's inside it if it has none. */
+/** Says that someone is done with it. In every bar it's beside the bookmark. */
+export function CompletedRound({ id, item }: { id: string; item?: Item }) {
+  const colors = useColors();
+  const on = useIsCompleted(id);
+  return (
+    <Round
+      icon={completedIcon(on)}
+      label={completedLabel(on)}
+      color={on ? colors.accent : colors.text}
+      selected={on}
+      onPress={() => complete(id, !on, item)}
+      testID="completed"
+    >
+      <Burst on={on} colors={[colors.primary, colors.accent, colors.text]} />
+    </Round>
+  );
+}
+
 export function Round({
   icon,
   label,
@@ -222,6 +243,7 @@ export function Round({
   children?: React.ReactNode;
 }) {
   const colors = useColors();
+  const { width } = useLayout();
   return (
     <Press
       accessibilityLabel={label}
@@ -230,7 +252,11 @@ export function Round({
       disabled={disabled}
       onPress={onPress}
       shrink={0.9}
-      style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      style={[
+        styles.round,
+        width < NARROW && styles.narrow,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
       testID={testID}
     >
       {children}
@@ -243,6 +269,9 @@ export function Round({
   );
 }
 
+/** On a phone this narrow the main button needs some of their room. */
+const NARROW = 350;
+
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: DOCK_GAP },
   start: { flex: 1, height: TAB_BAR },
@@ -254,6 +283,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  narrow: { width: 50 },
   off: { opacity: 0.45 },
   ring: { position: 'absolute', width: RING, height: RING },
 });

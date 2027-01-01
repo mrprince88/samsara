@@ -242,7 +242,7 @@ export interface Edition {
 }
 
 /** The family name of whoever comes first: "austen" for "Jane Austen, Anna Quindlen". */
-const surnameOf = (creator: string | null | undefined) => {
+export const surnameOf = (creator: string | null | undefined) => {
   const [name] = (creator ?? '').split(', ');
   const words = name.replace(/ (?:jr|sr|ii|iii|iv)\.?$/i, '').split(/[\s-]+/);
   return nameKey(words[words.length - 1]);

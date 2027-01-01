@@ -6,6 +6,7 @@ import { useHighlightCount } from '../data/highlights';
 import { openPart } from '../nav/actions';
 import type { HomePart, Nav, OwnPart } from '../nav/types';
 import { useBookmarked } from '../state/bookmarked';
+import { useCompleted } from '../state/completed';
 import { useKept } from '../state/kept';
 import { COMIC_KINDS, DOCUMENTARIES, ESSAYS, FILMS, ONLY_BOOKS, PODCASTS, SHOWS, TALKS } from '../state/lists';
 import { radius, space, useColors } from '../theme';
@@ -35,7 +36,7 @@ const GROUPS: readonly Group[] = [
   { name: 'Talks', icon: 'watch', kinds: TALKS },
 ];
 
-/** What's bookmarked, begun or on the phone, and the curated lists. Each has one way in. */
+/** What's bookmarked, begun, completed or on the phone, and the curated lists. Each has one way in. */
 export function YoursScreen() {
   const navigation = useNavigation<Nav>();
   const bottom = useDockSpace();
@@ -51,6 +52,7 @@ export function YoursScreen() {
   const comics = useKept('Comics').length;
   const audiobooks = useKept('Audiobooks').length;
   const radio = useKept('Radio').length;
+  const completed = useCompleted().length;
   const highlights = useHighlightCount();
   const tiles = [
     { name: 'Bookmarked', count: bookmarked, open: () => navigation.navigate('Bookmarked') },
@@ -58,6 +60,7 @@ export function YoursScreen() {
     ...(comics > 0 ? [mine('Comics', comics)] : []),
     mine('Audiobooks', audiobooks),
     ...(radio > 0 ? [mine('Radio', radio)] : []),
+    { name: 'Completed', count: completed, open: () => navigation.navigate('Completed') },
     { name: 'Highlights', count: highlights, open: () => navigation.navigate('Highlights') },
   ];
   /** Books and comics stand beside the archive's, so the curated ones have a page of their own. */

@@ -2,6 +2,7 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useDone, useItemsLeft } from '../data/completed';
 import { useListsOf } from '../data/lists';
 import { HINDI } from '../data/query';
 import { shelvesOf } from '../data/shelves';
@@ -73,16 +74,18 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const navigation = useNavigation<Nav>();
   const curated = useListsOf(ONLY_BOOKS);
   const lists = useHomeSections();
+  const done = useDone();
   const turn = useTurn(s => s.turn);
   const { shade, onScroll } = useClockShade();
-  const { front, picks, subjects } = useMemo(() => shelvesOf(lists, 'read'), [lists]);
+  const { front, picks, subjects } = useMemo(() => shelvesOf(lists, 'read', done), [done, lists]);
   const chips = useMemo(() => [HINDI, ...subjects], [subjects]);
   const [subject, setSubject] = useState<string | null>(null);
   const browsed = useSubject('read', subject);
   const [room, setRoom] = useState(width);
   const columns = wide ? 4 : 2;
   const across = Math.floor((room - space.l * 2 - GAP * (columns - 1)) / columns);
-  const books = subject ? browsed.items ?? [] : picks;
+  const onSubject = useItemsLeft(browsed.items);
+  const books = subject ? onSubject ?? [] : picks;
 
   const renderBook = useCallback(
     ({ item, index }: { item: Item; index: number }) => (

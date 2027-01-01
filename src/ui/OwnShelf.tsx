@@ -2,6 +2,7 @@ import { useNavigation } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useMemo } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useItemsLeft } from '../data/completed';
 import type { Collection } from '../data/ours';
 import type { Item } from '../data/types';
 import type { IconName } from './icons';
@@ -42,7 +43,7 @@ export function OwnShelf({
   style?: StyleProp<ViewStyle>;
 }) {
   const navigation = useNavigation<Nav>();
-  const items = useOwnShelf(shelf);
+  const items = useItemsLeft(useOwnShelf(shelf));
   const shown = useMemo(() => items.filter(item => item.itemId !== except).slice(0, ON_SHELF), [items, except]);
   return (
     <CardShelf
