@@ -5,23 +5,24 @@ import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { originOf, sourceOf, useArticles, useSavedArticles, useSubjectCounts, type Article } from '../data/articles';
 import { bySection, useEntriesOf, useListsOf, useNextOf } from '../data/lists';
-import { openList } from '../nav/actions';
 import type { Nav } from '../nav/types';
 import { openDay, useToday } from '../state/articles';
 import { setFrontBook } from '../state/book';
 import { ESSAYS } from '../state/lists';
-import { radius, space, useColors, useLayout } from '../theme';
-import { subjectFor, SUBJECTS, subjectLook, type Subject } from '../theme/subjects';
+import { space, useColors, useLayout } from '../theme';
+import { SUBJECTS, subjectLook } from '../theme/subjects';
 import { ArticleRow, SaveButton } from '../ui/ArticleRow';
 import { Button, Chip, FullMessage, Skeleton, Txt } from '../ui/base';
 import { cardTitleSize } from '../ui/cardTitle';
 import { useDockHeight, useDockSpace, usePane } from '../ui/dock';
 import { Glow } from '../ui/Glow';
+import { EssayTiles } from '../ui/ListTiles';
 import { Lights, useFront } from '../ui/Lights';
 import { EntryRow } from '../ui/entry';
 import { glideTo, Press } from '../ui/motion';
 import { PARTS_HEIGHT } from '../ui/PartNames';
 import { Layer } from '../ui/screen';
+import { SignTile, SignTiles } from '../ui/SignTile';
 import { ArticlePicture, Sign } from '../ui/SubjectArt';
 import { useScreenReader } from '../ui/voice';
 
@@ -342,7 +343,6 @@ function TheEnd({ height, onSubjects }: { height: number; onSubjects: () => void
 /** The essays on the curated lists, by their sections. */
 function Essays() {
   const bottom = useDockSpace();
-  const { wide, fontScale } = useLayout();
   const essays = useEntriesOf(ESSAYS);
   const sections = useMemo(() => bySection(essays), [essays]);
   return (
@@ -351,41 +351,7 @@ function Essays() {
       showsVerticalScrollIndicator={false}
       testID="curated_essays"
     >
-      <View style={styles.tiles}>
-        {sections.map(({ name, entries }) => {
-          const subject = subjectFor(name);
-          const { ground, ink, tint } = subjectLook(subject);
-          const done = entries.filter(({ mark }) => mark === 'done').length;
-          const count = done > 0 ? `${done} of ${entries.length} read` : `${entries.length} essays`;
-          return (
-            <View key={name} style={wide ? styles.quarter : styles.half}>
-              <Press
-                accessibilityLabel={`${name}, ${count}`}
-                accessibilityRole="button"
-                onPress={() => openList(entries[0].list, name)}
-                shrink={0.97}
-                style={[styles.tile, { height: 124 + 32 * fontScale, backgroundColor: ground }]}
-                testID="essay_section"
-              >
-                <View style={styles.tileSign}>
-                  <Sign subject={subject} size={112} color={tint} />
-                </View>
-                <Txt
-                  kind="title"
-                  maxFontSizeMultiplier={1.3}
-                  numberOfLines={4}
-                  style={[styles.essayName, { color: ink }]}
-                >
-                  {name}
-                </Txt>
-                <Txt kind="label" maxFontSizeMultiplier={1.3} style={{ color: ink }}>
-                  {count}
-                </Txt>
-              </Press>
-            </View>
-          );
-        })}
-      </View>
+      <EssayTiles sections={sections} />
     </ScrollView>
   );
 }
@@ -403,37 +369,22 @@ function Subjects() {
 
 const countArticles = (count: number) => `${count} ${count === 1 ? 'article' : 'articles'}`;
 
-export function SubjectTiles() {
+function SubjectTiles() {
   const navigation = useNavigation<Nav>();
-  const colors = useColors();
-  const { wide, fontScale } = useLayout();
   const counts = useSubjectCounts();
-  const open = (subject: Subject) => navigation.navigate('Subject', { subject });
   return (
-    <View style={styles.tiles}>
+    <SignTiles>
       {SUBJECTS.map(subject => (
-        <View key={subject} style={wide ? styles.quarter : styles.half}>
-          <Press
-            accessibilityLabel={`${subject}, ${countArticles(counts[subject])}`}
-            accessibilityRole="button"
-            onPress={() => open(subject)}
-            shrink={0.97}
-            style={[styles.tile, { height: 116 + 28 * fontScale, backgroundColor: colors.surface }]}
-            testID={`subject_${subject}`}
-          >
-            <View style={styles.tileSign}>
-              <Sign subject={subject} size={118} />
-            </View>
-            <Txt kind="title" maxFontSizeMultiplier={1.4} style={styles.tileName}>
-              {subject}
-            </Txt>
-            <Txt kind="label" maxFontSizeMultiplier={1.4} tone="muted">
-              {countArticles(counts[subject])}
-            </Txt>
-          </Press>
-        </View>
+        <SignTile
+          key={subject}
+          name={subject}
+          count={countArticles(counts[subject])}
+          subject={subject}
+          onPress={() => navigation.navigate('Subject', { subject })}
+          testID={`subject_${subject}`}
+        />
       ))}
-    </View>
+    </SignTiles>
   );
 }
 
@@ -472,9 +423,12 @@ function Saved() {
         }
         ListEmptyComponent={
           next.length > 0 ? null : (
-            <Txt style={styles.noneSaved} tone="muted">
-              Press the bookmark on an article to keep it here.
-            </Txt>
+            <FullMessage
+              quiet
+              icon="bookmark"
+              title="Nothing saved yet"
+              text="Press the bookmark on an article or an essay to keep it here."
+            />
           )
         }
         renderItem={({ item }) => <ArticleRow article={item} size={88} round={18} onOpen={open} />}
@@ -493,7 +447,6 @@ const styles = StyleSheet.create({
   secondName: { paddingTop: space.m },
   chipRow: { flexGrow: 0 },
   chips: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.s },
-  essayName: { fontSize: 18, lineHeight: 22, marginBottom: 2 },
   waiting: { gap: GAP, paddingHorizontal: space.gutter, width: '100%', maxWidth: WIDEST + 32, alignSelf: 'center' },
   onPile: { position: 'absolute', alignSelf: 'center', transformOrigin: 'top' },
   card: { borderRadius: 26, overflow: 'hidden', boxShadow: '0px -6px 24px #00000047' },
@@ -508,11 +461,4 @@ const styles = StyleSheet.create({
   endTitle: { fontSize: 38, lineHeight: 40, fontWeight: '800', letterSpacing: -1.1, marginBottom: 10 },
   endSigns: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', rowGap: 22 },
   endSign: { width: '25%', alignItems: 'center' },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.l - 6, paddingVertical: 6 },
-  half: { width: '50%', padding: 6 },
-  quarter: { width: '25%', padding: 6 },
-  tile: { borderRadius: radius.l, overflow: 'hidden', padding: space.gutter },
-  tileName: { fontSize: 20, lineHeight: 25 },
-  tileSign: { position: 'absolute', right: -20, bottom: -28 },
-  noneSaved: { paddingHorizontal: space.l, paddingTop: space.s },
 });

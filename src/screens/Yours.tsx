@@ -7,13 +7,12 @@ import { useStarted } from '../data/library';
 import type { Nav, WatchPart } from '../nav/types';
 import { BOOKS, DOCUMENTARIES, ESSAYS, FILMS, PODCASTS, SHOWS, TALKS } from '../state/lists';
 import { radius, space, useColors } from '../theme';
-import { Chip, Icon, IconButton, Progress, Txt } from '../ui/base';
+import { Chip, Icon, IconButton, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { EntryShelf } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
-import { PullDown } from '../ui/PullDown';
 import { Screen, useClockShade } from '../ui/screen';
 import { MINE } from '../ui/Shelf';
 import { useReadFirst } from '../ui/voice';
@@ -59,7 +58,7 @@ const GROUPS: readonly Group[] = [
   },
 ];
 
-/** What's up next, what's begun, and how far someone has come with the curated lists. */
+/** What's up next, what's begun, and the curated lists. */
 export function YoursScreen() {
   const navigation = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
@@ -78,7 +77,6 @@ export function YoursScreen() {
       <ScrollView
         contentContainerStyle={{ paddingBottom: bottom }}
         onScroll={onScroll}
-        refreshControl={<PullDown />}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         testID="yours"
@@ -119,14 +117,12 @@ export function YoursScreen() {
           Curated lists
         </Txt>
         {GROUPS.map(({ name, icon, kinds, open }) => {
-          const all = kinds.map(kind => counts.get(kind)).filter(one => one !== undefined);
-          const count = all.reduce((sum, one) => sum + one.count, 0);
-          const done = all.reduce((sum, one) => sum + one.done, 0);
+          const count = kinds.reduce((sum, kind) => sum + (counts.get(kind)?.count ?? 0), 0);
           if (count === 0) return null;
           return (
             <Press
               key={name}
-              accessibilityLabel={`${name}, ${done} of ${count} finished`}
+              accessibilityLabel={`${name}, ${count}`}
               accessibilityRole="button"
               onPress={() => open(navigation)}
               shrink={0.98}
@@ -134,17 +130,12 @@ export function YoursScreen() {
               testID="yours_group"
             >
               <Icon name={icon} size={23} />
-              <View style={styles.groupWords}>
-                <View style={styles.line}>
-                  <Txt kind="heading" style={styles.flex}>
-                    {name}
-                  </Txt>
-                  <Txt kind="label" tone="muted">
-                    {done} of {count.toLocaleString('en')}
-                  </Txt>
-                </View>
-                <Progress value={done / count} none={done === 0} />
-              </View>
+              <Txt kind="heading" style={styles.flex}>
+                {name}
+              </Txt>
+              <Txt kind="label" tone="muted">
+                {count.toLocaleString('en')}
+              </Txt>
             </Press>
           );
         })}
@@ -183,7 +174,5 @@ const styles = StyleSheet.create({
   shelf: { paddingTop: 22 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l, paddingTop: 22 },
   name: { paddingHorizontal: space.l, paddingTop: 28, paddingBottom: 6 },
-  group: { flexDirection: 'row', alignItems: 'center', gap: 18, minHeight: 64, paddingHorizontal: space.l },
-  groupWords: { flex: 1, gap: 9 },
-  line: { flexDirection: 'row', alignItems: 'baseline', gap: space.s },
+  group: { flexDirection: 'row', alignItems: 'center', gap: 18, minHeight: 56, paddingHorizontal: space.l },
 });

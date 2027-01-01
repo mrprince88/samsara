@@ -5,6 +5,8 @@ import type { Entry, EntryKind, EntryLink, Placed } from './lists';
 
 interface Kind {
   name: string;
+  /** What several are called. */
+  many: string;
   /** What one says of it when it's done. */
   done: string;
   sign: 'book' | 'article' | 'watch' | 'audio';
@@ -14,20 +16,30 @@ interface Kind {
 
 const POSTER = 1.48;
 const WIDE = 9 / 16;
-const kind = (name: string, done: string, sign: Kind['sign'], shape: number): Kind => ({ name, done, sign, shape });
+const kind = (name: string, many: string, done: string, sign: Kind['sign'], shape: number): Kind => ({
+  name,
+  many,
+  done,
+  sign,
+  shape,
+});
 
 export const KIND: Record<EntryKind, Kind> = {
-  book: kind('Book', 'Finished', 'book', POSTER),
-  comic: kind('Comic', 'Finished', 'book', POSTER),
-  manga: kind('Manga', 'Finished', 'book', POSTER),
-  essay: kind('Essay', 'Read', 'article', 1),
-  film: kind('Film', 'Watched', 'watch', POSTER),
-  tv: kind('Series', 'Watched', 'watch', POSTER),
-  anime: kind('Anime', 'Watched', 'watch', POSTER),
-  doc: kind('Documentary', 'Watched', 'watch', POSTER),
-  talk: kind('Talk', 'Watched', 'watch', WIDE),
-  podcast: kind('Podcast', 'Heard', 'audio', 1),
+  book: kind('Book', 'books', 'Finished', 'book', POSTER),
+  comic: kind('Comic', 'comics', 'Finished', 'book', POSTER),
+  manga: kind('Manga', 'manga', 'Finished', 'book', POSTER),
+  essay: kind('Essay', 'essays', 'Read', 'article', 1),
+  film: kind('Film', 'films', 'Watched', 'watch', POSTER),
+  tv: kind('Series', 'shows', 'Watched', 'watch', POSTER),
+  anime: kind('Anime', 'anime', 'Watched', 'watch', POSTER),
+  doc: kind('Documentary', 'documentaries', 'Watched', 'watch', POSTER),
+  talk: kind('Talk', 'talks', 'Watched', 'watch', WIDE),
+  podcast: kind('Podcast', 'podcasts', 'Heard', 'audio', 1),
 };
+
+/** "1 book", "160 books" */
+export const manyOf = (of: EntryKind, count: number): string =>
+  `${count} ${count === 1 ? KIND[of].name.toLowerCase() : KIND[of].many}`;
 
 /** Drawn covers in these colours and shapes, one section after the other. Straw and pink are too light to stand in a row. */
 const LOOKS: readonly [colours: number, motif: Motif][] = [

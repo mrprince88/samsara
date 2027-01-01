@@ -22,7 +22,7 @@ export type TabStackParams = {
   List: { list: string; section?: string };
   /** One thing on a curated list. */
   Entry: { id: string };
-  /** What's up next, and how far someone has come. */
+  /** What's up next, what's begun, and the curated lists. */
   Yours: undefined;
   /** All of it, or what belongs to one part of the app. */
   UpNext: { kinds: readonly EntryKind[] } | undefined;

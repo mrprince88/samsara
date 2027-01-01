@@ -12,18 +12,19 @@ import type { Nav } from '../nav/types';
 import { useHasLists } from '../state/lists';
 import { runSearch, sideFrom, useSearch, useSuggestions } from '../state/search';
 import { radius, space, useColors } from '../theme';
+import { subjectFor } from '../theme/subjects';
 import { Icon, Skeleton, Txt } from '../ui/base';
 import { bookLabel, kindName, lineOf } from '../ui/book';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
-import { EntryCover, EssaySign } from '../ui/entry';
+import { EntryCover } from '../ui/entry';
 import { openBook } from '../ui/flight';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
 import { SHELF_NAME } from '../ui/OwnShelf';
 import { useClockShade } from '../ui/screen';
 import { SearchTop } from '../ui/SearchTop';
-import { ArticleThumb } from '../ui/SubjectArt';
+import { ArticleThumb, SubjectThumb } from '../ui/SubjectArt';
 import { say } from '../ui/voice';
 
 /** What someone may be typing, to go straight to it. */
@@ -277,7 +278,7 @@ function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
     >
       <View style={styles.cover}>
         {isEssay ? (
-          <EssaySign section={entry.section} size={COVER} />
+          <SubjectThumb id={entry.id} subject={subjectFor(entry.section)} size={COVER} round={10} />
         ) : (
           <EntryCover entry={entry} width={COVER} height={shape > 1 ? TALL : COVER} round={shape > 1 ? 5 : 10} />
         )}

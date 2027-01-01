@@ -33,7 +33,14 @@ export function Txt({
   const colors = useColors();
   // Android enlarges line heights less than letters, which would cut the tails off g and y in large text.
   const large = PixelRatio.getFontScale() > 1.2;
-  return <Text {...rest} style={[type[kind], large && styles.naturalLines, { color: colors[tone] }, style]} />;
+  return (
+    <Text
+      // A long word may not fit under a cover any more.
+      android_hyphenationFrequency={large ? 'normal' : 'none'}
+      {...rest}
+      style={[type[kind], large && styles.naturalLines, { color: colors[tone] }, style]}
+    />
+  );
 }
 
 export function IconButton({
@@ -401,10 +408,10 @@ export function Toggle({ on }: { on: boolean }) {
 }
 
 /** How far through something you are. Always goes with words that say the same. */
-export function Progress({ value, none }: { value: number; none?: boolean }) {
+export function Progress({ value }: { value: number }) {
   const colors = useColors();
-  // A little of it always shows, unless there's nothing at all.
-  const part = none ? 0 : Math.max(0.02, Math.min(1, value));
+  // A little of it always shows.
+  const part = Math.max(0.02, Math.min(1, value));
   const filled = useRef(new Animated.Value(0)).current;
   useEffect(() => glideTo(filled, part, 700), [filled, part]);
   return (

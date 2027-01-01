@@ -1,4 +1,4 @@
-import React, { memo, useCallback } from 'react';
+import React, { memo } from 'react';
 import { Linking, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { entryLabel, KIND, lineFor, pictureFor, scoreOf } from '../data/entryLook';
@@ -8,11 +8,12 @@ import { arrived } from '../state/arrivals';
 import { showMessage } from '../state/messages';
 import { radius, space, useColors, useLayout } from '../theme';
 import { inkOn } from '../theme/colors';
-import { subjectFor, subjectLook } from '../theme/subjects';
+import { subjectFor } from '../theme/subjects';
 import { Icon, Txt } from './base';
+import { cardHeight } from './book';
 import { Cover } from './Cover';
 import { Burst, Press, SwapIcon } from './motion';
-import { Sign } from './SubjectArt';
+import { SubjectThumb } from './SubjectArt';
 import { say } from './voice';
 
 /** What's shown of an entry of the curated lists wherever it stands. */
@@ -74,42 +75,51 @@ export function Score({ entry, by, color }: { entry: Pick<Entry, 'score'>; by?: 
   );
 }
 
-/** One entry in a grid or on a shelf. */
-export const EntryCard = memo(function EntryCard({
-  entry,
-  width,
-  ticks,
-}: {
-  entry: Placed;
-  width: number;
-  /** There's a ring on each to tick it off with. Without it, only those that are ticked have a sign. */
-  ticks?: boolean;
-}) {
-  const { title, mark } = entry;
-  const off = mark === 'done' || mark === 'no';
-  const open = useCallback(() => openEntry(entry), [entry]);
+/** One entry on a shelf. */
+export const EntryCard = memo(function EntryCard({ entry, width }: { entry: Placed; width: number }) {
   return (
     <View style={{ width }}>
-      <Press accessibilityLabel={entryLabel(entry)} accessibilityRole="button" onPress={open} testID="entry">
+      <Card entry={entry} width={width} />
+    </View>
+  );
+});
+
+/** A large one, as the books of the Read page are. */
+export const WallEntry = memo(function WallEntry({ entry, width }: { entry: Placed; width: number }) {
+  return (
+    <View style={[styles.onWall, { width }]}>
+      <Card entry={entry} width={width} onWall />
+    </View>
+  );
+});
+
+/** Its picture and its name, with a sign if it's ticked off or wanted soon. */
+function Card({ entry, width, onWall }: { entry: Placed; width: number; onWall?: boolean }) {
+  const { title, mark } = entry;
+  const off = mark === 'done' || mark === 'no';
+  return (
+    <>
+      <Press
+        accessibilityLabel={entryLabel(entry)}
+        accessibilityRole="button"
+        onPress={() => openEntry(entry)}
+        testID="entry"
+      >
         <View style={off && styles.off}>
-          <EntryCover entry={entry} width={width} />
+          <EntryCover entry={entry} width={width} round={onWall ? radius.s : undefined} />
         </View>
         {entry.free || entry.aloud ? <Free aloud={!entry.free} small={width < 100} /> : null}
-        <Txt kind="item" numberOfLines={1} style={styles.title}>
+        <Txt kind="item" numberOfLines={2} style={styles.title}>
           {title}
         </Txt>
         <Txt kind="small" tone="muted" numberOfLines={1} style={styles.line}>
           {lineFor(entry)}
         </Txt>
       </Press>
-      {ticks ? <Tick entry={entry} /> : mark === 'done' || mark === 'next' ? <Said mark={mark} /> : null}
-    </View>
+      {mark === 'done' || mark === 'next' ? <Said mark={mark} /> : null}
+    </>
   );
-});
-
-/** How much room a card takes under its picture, at the size someone has set their letters to. */
-export const entryHeight = (width: number, shape: number, fontScale: number) =>
-  Math.ceil(Math.round(width * shape) + 9 + 2 + (20 + 17) * fontScale + space.xs);
+}
 
 /** What can be opened right here. */
 function Free({ aloud, small }: { aloud: boolean; small: boolean }) {
@@ -138,11 +148,12 @@ function Said({ mark }: { mark: 'done' | 'next' }) {
   );
 }
 
-/** The ring that ticks an entry off. `plain` for one that isn't on a picture. */
-function Tick({ entry, plain }: { entry: Placed; plain?: boolean }) {
+/** The ring that ticks an entry off. */
+function Tick({ entry }: { entry: Placed }) {
   const colors = useColors();
   const done = entry.mark === 'done';
   const { done: word } = KIND[entry.kind];
+  const color = done ? colors.primary : colors.outline;
   return (
     <Press
       accessibilityLabel={`${word}: ${entry.title}`}
@@ -150,20 +161,11 @@ function Tick({ entry, plain }: { entry: Placed; plain?: boolean }) {
       accessibilityState={{ checked: done }}
       onPress={() => markEntry(entry, 'done')}
       shrink={0.8}
-      style={plain ? styles.plainTick : styles.tick}
+      style={styles.tick}
       testID="tick"
     >
       <Burst on={done} colors={[colors.primary, colors.accent]} reach={24} />
-      <View
-        style={[
-          styles.ring,
-          done
-            ? { backgroundColor: colors.primary, borderColor: colors.primary }
-            : plain
-            ? { borderColor: colors.outline }
-            : styles.open,
-        ]}
-      >
+      <View style={[styles.ring, { borderColor: color }, done && { backgroundColor: color }]}>
         {done ? <SwapIcon name="check" size={17} color={colors.onPrimary} /> : null}
       </View>
     </Press>
@@ -192,7 +194,7 @@ export const EntryRow = memo(function EntryRow({ entry, ticks }: { entry: Placed
         testID="entry_row"
       >
         {isEssay ? (
-          <EssaySign section={section} />
+          <SubjectThumb id={entry.id} subject={subjectFor(section)} size={60} />
         ) : (
           <EntryCover entry={entry} width={width} round={shape === 1 ? radius.m : radius.s} />
         )}
@@ -212,21 +214,10 @@ export const EntryRow = memo(function EntryRow({ entry, ticks }: { entry: Placed
           </View>
         )}
       </Press>
-      {ticks ? <Tick entry={entry} plain /> : null}
+      {ticks ? <Tick entry={entry} /> : null}
     </View>
   );
 });
-
-/** Essays have no pictures. The sign of their subject stands for them. */
-export function EssaySign({ section, size = 60 }: { section: string; size?: number }) {
-  const subject = subjectFor(section);
-  const { ground, tint } = subjectLook(subject);
-  return (
-    <View style={[styles.essay, { width: size, height: size, backgroundColor: ground }]}>
-      <Sign subject={subject} size={Math.round(size * 0.7)} color={tint} />
-    </View>
-  );
-}
 
 const Gap = () => <View style={styles.gap} />;
 
@@ -293,7 +284,8 @@ export function EntryShelf({
   const shapeOf = (one: Placed) => KIND[one.kind].shape;
   const mixed = entries.some(one => shapeOf(one) !== shapeOf(entries[0]));
   const widthOf = (one: Placed) => (mixed ? Math.round(TOGETHER / shapeOf(one)) : shelfWidth(one));
-  const height = Math.max(...entries.map(one => entryHeight(widthOf(one), shapeOf(one), fontScale)));
+  const tallest = Math.max(...entries.map(one => Math.round(widthOf(one) * shapeOf(one))));
+  const height = cardHeight(fontScale, tallest);
   return (
     <View style={style}>
       <CountedName name={name} count={count} onAll={onAll} testID={testID && `all_${testID}`} />
@@ -303,11 +295,7 @@ export function EntryShelf({
         horizontal
         ItemSeparatorComponent={Gap}
         keyExtractor={entry => entry.id}
-        renderItem={({ item }) => (
-          <View style={[styles.stand, { height }]}>
-            <EntryCard entry={item} width={widthOf(item)} />
-          </View>
-        )}
+        renderItem={({ item }) => <EntryCard entry={item} width={widthOf(item)} />}
         showsHorizontalScrollIndicator={false}
         style={{ height }}
         testID={testID}
@@ -335,10 +323,10 @@ export function ListCards({ lists, style }: { lists: readonly ListSummary[]; sty
       style={style}
       testID="curated_lists"
     >
-      {lists.map(({ name, count, done, front }) => (
+      {lists.map(({ name, count, front }) => (
         <Press
           key={name}
-          accessibilityLabel={`${name}, ${done} of ${count} finished`}
+          accessibilityLabel={`${name}, ${count}`}
           accessibilityRole="button"
           onPress={() => openList(name)}
           renderToHardwareTextureAndroid
@@ -355,7 +343,7 @@ export function ListCards({ lists, style }: { lists: readonly ListSummary[]; sty
             {name}
           </Txt>
           <Txt kind="label" maxFontSizeMultiplier={1.3} tone="muted">
-            {done > 0 ? `${done} of ${count}` : count}
+            {count}
           </Txt>
         </Press>
       ))}
@@ -419,7 +407,8 @@ const styles = StyleSheet.create({
   strong: { fontWeight: '600' },
   score: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   off: { opacity: 0.38 },
-  title: { marginTop: 9 },
+  onWall: { marginBottom: 22 },
+  title: { marginTop: 10 },
   line: { marginTop: 2 },
   // The sign stands at the foot of the picture, whatever shape that is.
   freeRow: { height: 0, justifyContent: 'flex-end', paddingLeft: 7 },
@@ -444,15 +433,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tick: {
-    position: 'absolute',
-    top: -3,
-    right: -3,
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   ring: {
     width: 29,
     height: 29,
@@ -461,8 +441,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  open: { borderColor: '#FFFFFF', backgroundColor: '#00000066' },
-  plainTick: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  tick: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   entryRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 14 },
   entryPress: {
     flex: 1,
@@ -476,7 +455,6 @@ const styles = StyleSheet.create({
   entryWords: { flex: 1, gap: 3 },
   rowOff: { opacity: 0.5 },
   sign: { width: 42, height: 42, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  essay: { borderRadius: radius.m, alignItems: 'center', justifyContent: 'center' },
   heading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -489,7 +467,6 @@ const styles = StyleSheet.create({
   row: { paddingHorizontal: space.l, gap: space.m },
   shelf: { paddingHorizontal: space.l },
   gap: { width: space.m },
-  stand: { justifyContent: 'flex-end' },
   list: { width: 188, borderRadius: radius.l, overflow: 'hidden', padding: space.gutter },
   listName: { fontSize: 18, lineHeight: 22, marginBottom: 2 },
   tilted: { position: 'absolute' },

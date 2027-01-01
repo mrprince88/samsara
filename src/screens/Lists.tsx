@@ -3,18 +3,19 @@ import { FlashList } from '@shopify/flash-list';
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KIND } from '../data/entryLook';
+import { KIND, manyOf } from '../data/entryLook';
 import { useListsOf, type ListSummary } from '../data/lists';
 import { openList } from '../nav/actions';
 import { EVERY_KIND } from '../state/lists';
 import { radius, space, useColors } from '../theme';
-import { IconButton, Progress, Txt } from '../ui/base';
+import { subjectFor } from '../theme/subjects';
+import { IconButton, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { EntryCover } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { Press } from '../ui/motion';
-import { PullDown } from '../ui/PullDown';
 import { Screen, useClockShade } from '../ui/screen';
+import { SubjectThumb } from '../ui/SubjectArt';
 import { useReadFirst } from '../ui/voice';
 
 /** As the tabs have them. */
@@ -24,7 +25,7 @@ const GROUPS = [
   { name: 'Listen', sign: 'audio' },
 ] as const;
 
-/** All curated lists, and how far along each is. */
+/** All curated lists. */
 export function ListsScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -59,7 +60,6 @@ export function ListsScreen() {
           </View>
         }
         onScroll={onScroll}
-        refreshControl={<PullDown />}
         renderItem={({ item }) =>
           typeof item === 'string' ? (
             <Txt accessibilityRole="header" kind="title" style={styles.group}>
@@ -77,12 +77,12 @@ export function ListsScreen() {
   );
 }
 
-function ListRow({ list: { name, count, done, front } }: { list: ListSummary }) {
+function ListRow({ list: { name, kind, count, front } }: { list: ListSummary }) {
   const colors = useColors();
   const [cover] = front;
   return (
     <Press
-      accessibilityLabel={`${name}, ${done} of ${count} finished`}
+      accessibilityLabel={`${name}, ${manyOf(kind, count)}`}
       accessibilityRole="button"
       onPress={() => openList(name)}
       shrink={0.98}
@@ -90,16 +90,19 @@ function ListRow({ list: { name, count, done, front } }: { list: ListSummary }) 
       testID="curated_list"
     >
       <View style={styles.cover}>
-        {cover ? <EntryCover entry={cover} width={52} height={76} round={radius.s} /> : null}
+        {cover ? (
+          <EntryCover entry={cover} width={52} height={76} round={radius.s} />
+        ) : kind === 'essay' ? (
+          <SubjectThumb id={name} subject={subjectFor(name)} size={52} />
+        ) : null}
       </View>
       <View style={styles.words}>
         <Txt kind="heading" numberOfLines={2}>
           {name}
         </Txt>
         <Txt kind="label" tone="muted">
-          {done} of {count}
+          {manyOf(kind, count)}
         </Txt>
-        <Progress value={done / count} none={done === 0} />
       </View>
     </Press>
   );
@@ -112,7 +115,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
-    marginHorizontal: space.gutter,
+    marginHorizontal: space.l,
     marginBottom: 10,
     maxWidth: 640,
     padding: 12,
@@ -120,6 +123,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.l,
   },
   group: { paddingHorizontal: space.l, paddingTop: 14, paddingBottom: space.m },
-  cover: { width: 52, height: 76 },
+  cover: { width: 52, height: 76, justifyContent: 'center' },
   words: { flex: 1, gap: 6 },
 });

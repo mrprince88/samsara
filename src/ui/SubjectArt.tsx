@@ -83,10 +83,19 @@ export function ArticlePicture({ article, width, height }: { article: Article; w
   );
 }
 
-/** The article's picture for a list, as a small square, or else a part of its subject's drawing. */
-export function ArticleThumb({ article, size, round = radius.m }: { article: Article; size: number; round?: number }) {
-  const { id, subject } = article;
-  const picture = usePicture(article, 'small');
+/** A small square for something that has no picture: a part of its subject's drawing. */
+export function SubjectThumb({
+  id,
+  subject,
+  size,
+  round = radius.m,
+}: {
+  /** Of what it stands for. */
+  id: string;
+  subject: Subject;
+  size: number;
+  round?: number;
+}) {
   const { x, y, side } = cropOf(id);
   const scale = size / side;
   return (
@@ -96,13 +105,26 @@ export function ArticleThumb({ article, size, round = radius.m }: { article: Art
         { width: size, height: size, borderRadius: round, backgroundColor: subjectLook(subject).ground },
       ]}
     >
-      {picture ? (
-        <Image {...picture} style={{ width: size, height: size }} />
-      ) : (
-        <View style={{ marginLeft: -x * scale, marginTop: -y * scale }}>
-          <Art subject={subject} width={DRAWN.width * scale} />
-        </View>
-      )}
+      <View style={{ marginLeft: -x * scale, marginTop: -y * scale }}>
+        <Art subject={subject} width={DRAWN.width * scale} />
+      </View>
+    </View>
+  );
+}
+
+/** The article's picture for a list, as a small square, or else a part of its subject's drawing. */
+export function ArticleThumb({ article, size, round = radius.m }: { article: Article; size: number; round?: number }) {
+  const { id, subject } = article;
+  const picture = usePicture(article, 'small');
+  if (!picture) return <SubjectThumb id={id} subject={subject} size={size} round={round} />;
+  return (
+    <View
+      style={[
+        styles.thumb,
+        { width: size, height: size, borderRadius: round, backgroundColor: subjectLook(subject).ground },
+      ]}
+    >
+      <Image {...picture} style={{ width: size, height: size }} />
     </View>
   );
 }
