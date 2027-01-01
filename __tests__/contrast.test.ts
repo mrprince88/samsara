@@ -1,6 +1,6 @@
 import { argbFromHex, Hct, hexFromArgb } from '@material/material-color-utilities';
 import { JACKETS } from '../src/theme/jackets';
-import { chooseColor, colorsFromCover, darkColors, lightColors, type Colors } from '../src/theme/colors';
+import { chooseColor, colorsFromCover, darkColors, lightColors, type Colors, givesLight } from '../src/theme/colors';
 import { litOf, ON_PEN, PENS, washOf } from '../src/theme/pens';
 import { PAPERS } from '../src/theme/papers';
 import { VOICES } from '../src/theme/voices';
@@ -231,4 +231,9 @@ describe('the pens', () => {
     expect(shape).toBeGreaterThanOrEqual(1.25);
   });
   it('are never green', () => expect(PENS.filter(({ color, deep }) => isGreen(color) || isGreen(deep))).toEqual([]));
+});
+
+test('a page takes its light from a cover that gives one', () => {
+  expect(['#0c6e5c', '#d6d6d6', null].filter(givesLight)).toEqual([]);
+  expect(['#a9263a', '#012f50', '#ffb000'].filter(givesLight)).toHaveLength(3);
 });

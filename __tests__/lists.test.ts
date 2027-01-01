@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { act, create } from 'react-test-renderer';
 import { findCopies } from '../src/data/copies';
 import { getValue, setValue, write } from '../src/data/db';
 import { HttpError } from '../src/data/http';
@@ -13,6 +15,7 @@ import {
   keepCopies,
   listsOf,
   setKept,
+  useFaces,
   type EntryKind,
 } from '../src/data/lists';
 import { lookForCopies, refreshLists, useLists, whyNot } from '../src/state/lists';
@@ -342,4 +345,31 @@ describe('free copies', () => {
     expect(mocked.mock.calls.flatMap(([books]) => books.map(({ id }) => id)).sort()).toEqual(['b1', 'b2', 'b3', 'b4']);
     jest.useRealTimers();
   });
+});
+
+test('the best of each kind stand for it, if they have a picture', async () => {
+  const film = (id: string, score: number, coverUrl?: string) => ({
+    id,
+    kind: 'film',
+    title: id,
+    score,
+    coverUrl,
+    sections: [['Films', 'Drama', 0]],
+  });
+  const picture = 'https://covers.example/x.jpg';
+  server({
+    status: 200,
+    body: [film('good', 7, picture), film('better', 8, picture), film('best', 9), film('poor', 3, picture)],
+  });
+  await fetchLists();
+  let faces: ReturnType<typeof useFaces> = {};
+  const Probe = () => {
+    faces = useFaces();
+    return null;
+  };
+  act(() => {
+    create(createElement(Probe));
+  });
+  expect(faces.film?.map(({ id }) => id)).toEqual(['better', 'good']);
+  expect(faces.talk).toBeUndefined();
 });

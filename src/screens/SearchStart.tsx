@@ -3,8 +3,12 @@ import { FlashList } from '@shopify/flash-list';
 import React, { memo, useMemo, useState, type ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { coversOf, subjects } from '../data/chosen';
+import { KIND } from '../data/entryLook';
+import { useFaces, type EntryKind, type Face } from '../data/lists';
 import type { Item } from '../data/types';
-import type { Nav } from '../nav/types';
+import { openPart } from '../nav/actions';
+import type { HomePart, Nav } from '../nav/types';
+import { useHasLists } from '../state/lists';
 import { runSearch } from '../state/search';
 import { useOwnShelf } from '../state/week';
 import { radius, space, useColors, useLayout } from '../theme';
@@ -16,7 +20,7 @@ import { Press } from '../ui/motion';
 import { useClockShade } from '../ui/screen';
 import { SearchTop } from '../ui/SearchTop';
 
-type Picture = Pick<Item, 'itemId' | 'coverArt' | 'title' | 'creator' | 'mediaType'>;
+type Picture = Pick<Item, 'itemId' | 'coverArt' | 'title' | 'creator' | 'mediaType'> & { wide?: boolean };
 
 interface Tile {
   name: string;
@@ -32,6 +36,19 @@ const ARTICLES = (['Culture', 'Science'] as const).map(subject => ({
   creator: null,
   mediaType: 'texts',
 }));
+
+/** What's on the curated lists, as if it were a book. A podcast has a square picture, as recordings do. */
+const pictureOf = ({ id, kind, title, creator, cover }: Face): Picture => ({
+  itemId: id,
+  coverArt: cover ?? '',
+  title,
+  creator,
+  mediaType: kind === 'podcast' ? 'audio' : 'texts',
+  wide: KIND[kind].shape < 1,
+});
+
+/** A tile, or the name over those that follow. */
+type Row = Tile | string;
 
 const GAP = 11;
 /** Further than the tiles reach. All of them are built before anyone scrolls. */
@@ -49,28 +66,36 @@ export function Start({ close }: { close: ReactElement }) {
   const comics = useOwnShelf('comics');
   const inHindi = useOwnShelf('hindiBooks');
   const radio = useOwnShelf('radio');
+  const recordings = useMemo(() => coversOf(subjects().slice(0, 1), 'listen', 2)[0], []);
+  const faces = useFaces();
+  const hasLists = useHasLists();
   const kinds = useMemo(() => {
     const names = subjects();
     const covers = coversOf(names, 'read', 2);
     return names.map((name, i): Tile => ({ name, pictures: covers[i], open: () => runSearch(name, 'subject') }));
   }, []);
-  const tiles: Tile[] = [
-    { name: 'Comics', pictures: comics, open: () => navigation.navigate('All', { shelf: 'comics' }) },
+  const part = (name: HomePart, pictures: readonly Picture[]): Tile => ({ name, pictures, open: () => openPart(name) });
+  const curated = (kind: EntryKind) => (faces[kind] ?? []).map(pictureOf);
+  const rows: Row[] = [
+    part('Comics', comics),
+    part('Articles', ARTICLES),
+    part('Radio', radio),
+    ...(hasLists
+      ? [
+          part('Podcasts', curated('podcast')),
+          part('Films', curated('film')),
+          part('Shows', curated('tv')),
+          part('Documentaries', curated('doc')),
+          part('Talks', curated('talk')),
+          part('Audiobooks', recordings),
+        ]
+      : []),
     {
       name: 'In Hindi',
       pictures: inHindi,
       open: () => navigation.navigate('All', { shelf: 'hindiBooks', sides: true }),
     },
-    { name: 'Radio shows', pictures: radio, open: () => navigation.navigate('All', { shelf: 'radio' }) },
-    {
-      name: 'Articles',
-      pictures: ARTICLES,
-      open: () =>
-        navigation.navigate('Tabs', {
-          screen: 'ReadTab',
-          params: { screen: 'Read', params: { part: 'Articles', at: Date.now() }, pop: true },
-        }),
-    },
+    'Books by kind',
     ...kinds,
   ];
   return (
@@ -78,9 +103,10 @@ export function Start({ close }: { close: ReactElement }) {
       <FlashList
         key={columns}
         contentContainerStyle={{ paddingHorizontal: space.l - GAP / 2, paddingBottom: bottom }}
-        data={tiles}
+        data={rows}
+        getItemType={row => (typeof row === 'string' ? 'name' : 'tile')}
         keyboardShouldPersistTaps="handled"
-        keyExtractor={tile => tile.name}
+        keyExtractor={row => (typeof row === 'string' ? row : row.name)}
         ListHeaderComponent={
           <View style={styles.header}>
             <SearchTop close={close}>
@@ -93,11 +119,20 @@ export function Start({ close }: { close: ReactElement }) {
         numColumns={columns}
         drawDistance={ALL_OF_IT}
         onScroll={onScroll}
-        renderItem={({ item }) => (
-          <View style={styles.cell}>
-            <TileView tile={item} width={across} />
-          </View>
-        )}
+        overrideItemLayout={(layout, row) => {
+          layout.span = typeof row === 'string' ? columns : 1;
+        }}
+        renderItem={({ item }) =>
+          typeof item === 'string' ? (
+            <Txt accessibilityRole="header" kind="title" style={styles.group}>
+              {item}
+            </Txt>
+          ) : (
+            <View style={styles.cell}>
+              <TileView tile={item} width={across} />
+            </View>
+          )
+        }
         showsVerticalScrollIndicator={false}
         testID="search_tiles"
       />
@@ -143,15 +178,15 @@ const TileView = memo(function TileView({ tile, width }: { tile: Tile; width: nu
     >
       {tile.pictures.slice(0, TILTS.length).map((item, i) => {
         const { right, bottom, turn } = TILTS[i];
-        const square = item.mediaType === 'audio';
+        const [across, down] = item.wide ? [92, 52] : item.mediaType === 'audio' ? [66, 66] : [58, 84];
         return (
           <View key={item.itemId} style={[styles.picture, { right, bottom, transform: [{ rotate: turn }] }]}>
             <Cover
               uri={item.coverArt}
               title={item.title}
               creator={item.creator}
-              width={Math.round((square ? 66 : 58) * small)}
-              height={Math.round((square ? 66 : 84) * small)}
+              width={Math.round(across * small)}
+              height={Math.round(down * small)}
               mediaType={item.mediaType}
               round={9}
             />
@@ -175,6 +210,7 @@ const styles = StyleSheet.create({
   // The tiles are set in from the edges; what's above them isn't.
   header: { marginHorizontal: GAP / 2 - space.l, paddingBottom: space.gutter },
   cell: { paddingHorizontal: GAP / 2, paddingBottom: GAP },
+  group: { paddingHorizontal: GAP / 2, paddingTop: 14, paddingBottom: space.m },
   tile: { borderRadius: radius.l, overflow: 'hidden' },
   picture: { position: 'absolute' },
   // Between a word and the covers there's always a little of the tile.

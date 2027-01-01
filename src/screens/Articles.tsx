@@ -15,7 +15,7 @@ import { Button, Chip, FullMessage, Skeleton, Txt } from '../ui/base';
 import { cardTitleSize } from '../ui/cardTitle';
 import { useDockHeight, useDockSpace, usePane } from '../ui/dock';
 import { Glow } from '../ui/Glow';
-import { EssayTiles } from '../ui/ListTiles';
+import { EssayTiles } from '../ui/EssayTiles';
 import { Lights, useFront } from '../ui/Lights';
 import { Press } from '../ui/motion';
 import { PARTS_HEIGHT } from '../ui/PartNames';

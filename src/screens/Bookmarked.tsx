@@ -1,13 +1,14 @@
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { HomePart, Nav, Route } from '../nav/types';
 import { accountsEnabled, useSignedIn } from '../state/account';
 import { useBookmarked, type Bookmarked } from '../state/bookmarked';
 import { space } from '../theme';
-import { Chip, FullMessage, Notice } from '../ui/base';
+import { FullMessage, Notice } from '../ui/base';
 import { BookmarkedRow } from '../ui/Bookmarked';
+import { ChipBar } from '../ui/ChipBar';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import { PageTop, Screen, useClockShade } from '../ui/screen';
@@ -42,6 +43,10 @@ export function BookmarkedScreen() {
   const all: Bookmarked[] = [...now.filter(({ id }) => !known.has(id)), ...before];
   const [part, setPart] = useState(() => (from && now.some(one => one.part === from) ? from : undefined));
   const parts = PARTS.filter(name => all.some(one => one.part === name));
+  const choices = [
+    { of: null, title: 'All', testID: 'bookmarked_All' },
+    ...parts.map(name => ({ of: name, title: name, testID: `bookmarked_${name}` })),
+  ];
   return (
     <Screen>
       <FlashList
@@ -62,23 +67,7 @@ export function BookmarkedScreen() {
             <Glow height={420} />
             <PageTop title="Bookmarked" />
             {parts.length > 1 ? (
-              <ScrollView
-                accessibilityRole="tablist"
-                contentContainerStyle={styles.parts}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-              >
-                <Chip title="All" selected={!part} onPress={() => setPart(undefined)} testID="bookmarked_All" />
-                {parts.map(name => (
-                  <Chip
-                    key={name}
-                    title={name}
-                    selected={name === part}
-                    onPress={() => setPart(name)}
-                    testID={`bookmarked_${name}`}
-                  />
-                ))}
-              </ScrollView>
+              <ChipBar choices={choices} chosen={part ?? null} onChoose={of => setPart(of ?? undefined)} />
             ) : null}
             {accountsEnabled && !signedIn && all.length > 0 ? (
               <Notice
@@ -101,6 +90,5 @@ export function BookmarkedScreen() {
 }
 
 const styles = StyleSheet.create({
-  parts: { gap: space.s, paddingHorizontal: space.l, paddingBottom: space.m },
   invite: { marginHorizontal: space.l, marginBottom: space.gutter },
 });

@@ -4,6 +4,7 @@ import { subjects } from './chosen';
 import { isComicItem, namesOfItem } from './found';
 import { booksNamed, finder, showsNamed, type Collection } from './ours';
 import { recordingOf, textOf } from './twins';
+import type { HomePart } from '../nav/types';
 import type { Item, LookupField, Side } from './types';
 import { sideOf } from './mappers';
 
@@ -16,8 +17,11 @@ export interface Suggestion {
   listen?: Item;
 }
 
-/** One of the app's own shelves, or a kind of book. */
-export type Place = { type: 'shelf'; shelf: Collection } | { type: 'subject'; name: string };
+/** A part of the app, one of its own shelves, or a kind of book. */
+export type Place =
+  | { type: 'part'; part: HomePart }
+  | { type: 'shelf'; shelf: Collection }
+  | { type: 'subject'; name: string };
 
 export interface Suggestions {
   places: Place[];
@@ -102,17 +106,29 @@ function nearestFirst(typed: string, items: readonly Item[], writer: string | nu
   return places.sort((a, b) => a.place - b.place).map(({ item }) => item);
 }
 
-/** The shelves the app put together itself, by whatever someone may call them. */
+/** The parts of the app, by whatever someone may call them. */
+const PARTS: readonly [part: HomePart, names: string][] = [
+  ['Comics', 'comics comic books manga कॉमिक्स'],
+  ['Articles', 'articles essays'],
+  ['Audiobooks', 'audiobooks'],
+  ['Radio', 'old radio shows drama'],
+  ['Podcasts', 'podcasts'],
+  ['Films', 'films movies cinema'],
+  ['Shows', 'tv shows series anime'],
+  ['Documentaries', 'documentaries'],
+  ['Talks', 'talks lectures video essays'],
+];
+
+/** The shelves the app put together itself. */
 const SHELVES: readonly [shelf: Collection, names: string][] = [
-  ['comics', 'comics comic books manga कॉमिक्स'],
   ['hindiBooks', 'hindi books हिंदी किताबें'],
   ['hindi', 'hindi audiobooks stories हिंदी कहानियाँ'],
-  ['radio', 'old radio shows drama'],
 ];
 
 function placesNamed(term: string): Place[] {
   const has = finder(term);
   return [
+    ...PARTS.filter(([, names]) => has(names)).map(([part]): Place => ({ type: 'part', part })),
     ...SHELVES.filter(([, names]) => has(names)).map(([shelf]): Place => ({ type: 'shelf', shelf })),
     ...subjects()
       .filter(has)

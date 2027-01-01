@@ -255,7 +255,9 @@ test('while typing, what is best known comes before what only begins that way', 
 });
 
 test('the phone suggests its own shelves, in either script', () => {
-  expect(suggestKnown('comi', true).places).toContainEqual({ type: 'shelf', shelf: 'comics' });
+  expect(suggestKnown('comi', true).places).toEqual([{ type: 'part', part: 'Comics' }]);
+  expect(suggestKnown('movies', true).places).toEqual([{ type: 'part', part: 'Films' }]);
+  expect(suggestKnown('hindi', true).places).toContainEqual({ type: 'shelf', shelf: 'hindiBooks' });
   expect(suggestKnown('ghost st', true).places).toContainEqual({ type: 'subject', name: 'Ghost stories' });
   expect(suggestKnown('godan', true).books[0].title).toBe('गोदान');
   expect(suggestKnown('गोदान', true).books[0].title).toBe('गोदान');

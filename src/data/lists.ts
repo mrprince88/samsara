@@ -180,6 +180,27 @@ export const entriesOf = (kinds: readonly EntryKind[]): Placed[] => entriesWhere
 export const useEntriesOf = (kinds: readonly EntryKind[]): Placed[] =>
   useLive(LIST_TABLES, () => entriesOf(kinds), [kinds]);
 
+/** How many stand for a list, or a kind. */
+const IN_FRONT = 2;
+
+/** The best of each kind that have a picture, to stand for it. */
+export const useFaces = (): Partial<Record<EntryKind, Face[]>> =>
+  useLive(
+    TABLES,
+    () => {
+      const faces: Partial<Record<EntryKind, Face[]>> = {};
+      const best = all<Face>(
+        `SELECT id, kind, title, creator, cover FROM (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY score DESC, id) AS place FROM entries WHERE cover IS NOT NULL
+        ) WHERE place <= ${IN_FRONT} ORDER BY place`,
+      );
+      for (const face of best) (faces[face.kind] ??= []).push(face);
+      return faces;
+    },
+    [],
+  );
+export type Face = Pick<Entry, 'id' | 'kind' | 'title' | 'creator' | 'cover'>;
+
 export const useList = (list: string): Placed[] => useLive(LIST_TABLES, () => entriesWhere('list = ?', [list]), [list]);
 
 export interface Section {
@@ -206,8 +227,6 @@ export interface ListSummary {
   /** A few of its entries, to show what it's like. */
   front: Placed[];
 }
-
-const IN_FRONT = 2;
 
 /** The lists with these kinds on them. */
 export const useListsOf = (kinds: readonly EntryKind[]): ListSummary[] =>

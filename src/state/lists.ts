@@ -30,17 +30,6 @@ export const SHOWS: readonly EntryKind[] = ['tv', 'anime'];
 export const DOCUMENTARIES: readonly EntryKind[] = ['doc'];
 export const TALKS: readonly EntryKind[] = ['talk'];
 export const PODCASTS: readonly EntryKind[] = ['podcast'];
-export const EVERY_KIND: readonly EntryKind[] = [
-  ...ONLY_BOOKS,
-  ...COMIC_KINDS,
-  ...ESSAYS,
-  ...FILMS,
-  ...SHOWS,
-  ...DOCUMENTARIES,
-  ...TALKS,
-  ...PODCASTS,
-];
-
 /** Says in a sentence why the lists didn't come. */
 export function whyNot(error: unknown): string {
   if (!(error instanceof HttpError)) return "Can't reach the curated lists. Check your connection.";

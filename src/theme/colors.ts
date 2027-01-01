@@ -69,6 +69,13 @@ const isYellow = (hue: number) => hue > 62 && hue <= 112;
 /** Moss to teal. */
 const isGreen = (hue: number) => hue > 112 && hue < 215;
 
+/** Whether a page gets a light from this colour. A grey or green one leaves it plain. */
+export function givesLight(color: string | null): boolean {
+  if (!color) return false;
+  const { hue, chroma } = Hct.fromInt(argbFromHex(color));
+  return chroma > 12 && !isGreen(hue);
+}
+
 const apart = (a: number, b: number) => 180 - Math.abs(Math.abs(a - b) - 180);
 
 /**

@@ -1,6 +1,6 @@
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { getFile, getFiles, nameOf, useProgress, useStarted } from '../data/library';
 import { isAudioFile } from '../data/mappers';
@@ -8,9 +8,11 @@ import { formatLength, formatSize } from '../data/text';
 import type { Item, Side } from '../data/types';
 import { Downloads } from '../native';
 import { openItem } from '../nav/actions';
-import type { Nav, Route } from '../nav/types';
+import type { Nav, OwnPart, Route } from '../nav/types';
 import { forgetAllOpened, forgetOpened } from '../state/account';
+import { partOfItem } from '../state/bookmarked';
 import { chooseFolder, useDownload, useDownloadIds, useDownloads } from '../state/downloads';
+import { itemOf, sideOf } from '../state/kept';
 import { showMessage } from '../state/messages';
 import { heardOf, playFile, usePlayer } from '../state/player';
 import { readOn } from '../state/start';
@@ -29,17 +31,26 @@ import { PageTop, Screen, useClockShade } from '../ui/screen';
 import { MINE } from '../ui/Shelf';
 import { useRowRemoval } from '../ui/voice';
 
+const CLEAR: Record<OwnPart, string> = {
+  Books: 'Clear these books?',
+  Comics: 'Clear these comics?',
+  Audiobooks: 'Clear these audiobooks?',
+  Radio: 'Clear these shows?',
+};
+
 type Row =
   | { type: 'top' | 'folder'; key: string }
   | { type: 'heading'; key: string; text: string; count: number }
   | { type: 'started' | 'now'; key: string; item: Item }
   | { type: 'download'; key: string };
 
-/** Everything of yours on one side: what you're in the middle of, and what's on the phone. */
+/** Everything of yours in one part of the app: what you're in the middle of, and what's on the phone. */
 export function MineScreen() {
-  const { side } = useRoute<Route<'Mine'>>().params;
-  const started = useStarted(side);
-  const downloads = useDownloadIds(side);
+  const { part } = useRoute<Route<'Mine'>>().params;
+  const side = sideOf(part);
+  const begun = useStarted(side);
+  const started = useMemo(() => begun.filter(item => partOfItem(item) === part), [begun, part]);
+  const downloads = useDownloadIds(side, request => partOfItem(itemOf(request, side)) === part);
   const progress = useProgress();
   const playing = usePlayer(s => s.playing);
   const bottom = useDockSpace();
@@ -76,18 +87,14 @@ export function MineScreen() {
                 quiet
                 icon={side === 'read' ? 'book' : 'audio'}
                 title="Nothing here yet"
-                text={
-                  side === 'read'
-                    ? 'Books you open or download wait here.'
-                    : 'Audiobooks you play or download wait here.'
-                }
+                text={`What you ${side === 'read' ? 'open' : 'play'} or download waits here.`}
               />
             ) : null
           }
           renderItem={({ item: row }) => {
             switch (row.type) {
               case 'top':
-                return <Top side={side} />;
+                return <Top part={part} />;
               case 'now':
                 return (
                   <SwipeAway onDelete={() => forgetOpened(row.item.itemId)}>
@@ -124,7 +131,7 @@ export function MineScreen() {
       </CoverTheme>
       <Dialog
         visible={clearing}
-        title={side === 'read' ? 'Clear these books?' : 'Clear these audiobooks?'}
+        title={CLEAR[part]}
         text="Your bookmarks and downloads stay, and so does your place in each."
         confirm="Clear"
         onConfirm={() => {
@@ -138,11 +145,11 @@ export function MineScreen() {
   );
 }
 
-function Top({ side }: { side: Side }) {
+function Top({ part }: { part: OwnPart }) {
   return (
     <View>
       <Glow height={480} />
-      <PageTop title={MINE[side]} />
+      <PageTop title={MINE[part]} />
     </View>
   );
 }

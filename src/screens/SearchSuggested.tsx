@@ -7,8 +7,8 @@ import { entryLabel, KIND, lineFor } from '../data/entryLook';
 import { findEntries, type Placed } from '../data/lists';
 import { openedBy, type Place, type Suggestion } from '../data/suggest';
 import type { Item, Side } from '../data/types';
-import { openEntry } from '../nav/actions';
-import type { Nav } from '../nav/types';
+import { openEntry, openPart } from '../nav/actions';
+import type { HomePart, Nav } from '../nav/types';
 import { useHasLists } from '../state/lists';
 import { runSearch, sideFrom, useSearch, useSuggestions } from '../state/search';
 import { radius, space, useColors } from '../theme';
@@ -27,6 +27,9 @@ import { SearchTop } from '../ui/SearchTop';
 import { ArticleThumb, SubjectThumb } from '../ui/SubjectArt';
 import { say } from '../ui/voice';
 
+/** These parts have nothing but what's on the curated lists. */
+const NEED_LISTS = new Set<HomePart>(['Podcasts', 'Films', 'Shows', 'Documentaries', 'Talks']);
+
 /** What someone may be typing, to go straight to it. */
 export function Suggested({ typed, close }: { typed: string; close: ReactElement }) {
   const navigation = useNavigation<Nav>();
@@ -35,8 +38,9 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
   // Letters appear at once, and the list follows.
   const term = useDeferredValue(typed);
   const side = useSearch(s => sideFrom(s.from));
-  const { places, writer, books, articles, asking } = useSuggestions(term);
+  const { places: named, writer, books, articles, asking } = useSuggestions(term);
   const hasLists = useHasLists();
+  const places = hasLists ? named : named.filter(place => place.type !== 'part' || !NEED_LISTS.has(place.part));
   // One letter is in nearly everything.
   const entries = useMemo(
     () => (hasLists && term.length > 1 ? findEntries(term).slice(0, MOST_ENTRIES) : []),
@@ -49,8 +53,11 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
     const timer = setTimeout(() => say(`${count} suggestion${count === 1 ? '' : 's'}`), 900);
     return () => clearTimeout(timer);
   }, [count, term]);
-  const openPlace = (place: Place) =>
-    place.type === 'shelf' ? navigation.navigate('All', { shelf: place.shelf }) : runSearch(place.name, 'subject');
+  const openPlace = (place: Place) => {
+    if (place.type === 'part') openPart(place.part);
+    else if (place.type === 'shelf') navigation.navigate('All', { shelf: place.shelf });
+    else runSearch(place.name, 'subject');
+  };
   return (
     <>
       <ScrollView
@@ -82,13 +89,14 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
             <EntryLine key={entry.id} entry={entry} typed={term} />
           ))}
           {places.map(place => {
-            const name = place.type === 'shelf' ? SHELF_NAME[place.shelf] : place.name;
+            const name =
+              place.type === 'part' ? place.part : place.type === 'shelf' ? SHELF_NAME[place.shelf] : place.name;
             return (
               <Round
                 key={name}
                 icon="list"
                 label={name}
-                line={place.type === 'shelf' ? 'Collection' : 'Kind of book'}
+                line={place.type === 'subject' ? 'Kind of book' : 'Section'}
                 onPress={() => openPlace(place)}
                 testID="suggested_place"
               >

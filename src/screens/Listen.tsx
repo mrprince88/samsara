@@ -76,7 +76,18 @@ export function ListenScreen() {
 function Radio({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const [first] = useOwnShelf('radio');
   useFrontWhen(shown, first?.itemId, first?.coverArt);
-  return <Shows shelf="radio" top={top} above={<BookmarkedShelf part="Radio" />} />;
+  return (
+    <Shows
+      shelf="radio"
+      top={top}
+      above={
+        <>
+          <BookmarkedShelf part="Radio" style={styles.ownShelf} />
+          <Shelf part="Radio" style={styles.ownShelf} />
+        </>
+      }
+    />
+  );
 }
 
 function Audiobooks({ shown, top }: { shown: boolean; top: React.ReactNode }) {
@@ -103,7 +114,7 @@ function Audiobooks({ shown, top }: { shown: boolean; top: React.ReactNode }) {
           <>
             <Front picks={front} shown={shown} top={top} />
             <BookmarkedShelf part="Audiobooks" style={styles.shelf} />
-            <Shelf side="listen" style={styles.ownShelf} />
+            <Shelf part="Audiobooks" style={styles.ownShelf} />
             <OwnShelf shelf="hindi" style={styles.ownShelf} />
             <Txt accessibilityRole="header" kind="title" style={styles.title}>
               Put something on

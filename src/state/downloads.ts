@@ -65,11 +65,11 @@ export const useDownload = (fileId: string | null | undefined) =>
   useDownloads(s => (fileId ? s.byId[fileId] : undefined));
 
 /** Newest first. Only the ids, so a progress tick redraws one row and not the list. */
-export const useDownloadIds = (side: Side) =>
+export const useDownloadIds = (side: Side, isWanted: (request: Download['request']) => boolean) =>
   useDownloads(
     useShallow(s =>
       Object.values(s.byId)
-        .filter(d => downloadSide(d) === side)
+        .filter(d => downloadSide(d) === side && isWanted(d.request))
         .sort((a, b) => b.addedAt - a.addedAt)
         .map(d => d.id),
     ),

@@ -188,6 +188,7 @@ export function Chip({
   selected,
   empty,
   label,
+  onLayout,
   testID,
 }: {
   title: string;
@@ -195,6 +196,8 @@ export function Chip({
   empty?: boolean;
   /** What a screen reader says, where that isn't the title. */
   label?: string;
+  /** Says where in its row it begins. */
+  onLayout?: (x: number) => void;
   onPress?: () => void;
   /** Leave out for a chip that isn't a switch. */
   selected?: boolean;
@@ -211,6 +214,7 @@ export function Chip({
       disabled={!onPress || empty}
       // Drawn at 40, and pressed at 48.
       hitSlop={4}
+      onLayout={onLayout && (e => onLayout(e.nativeEvent.layout.x))}
       onPress={onPress}
       style={[styles.chip, { backgroundColor: selected ? colors.primary : ground }, empty && styles.empty]}
       testID={testID}

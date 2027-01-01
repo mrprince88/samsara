@@ -4,8 +4,8 @@ import { ScrollView, StyleSheet, View, type StyleProp, type ViewInstance, type V
 import { useProgress } from '../data/library';
 import { formatLength } from '../data/text';
 import type { Side } from '../data/types';
-import type { Nav } from '../nav/types';
-import { useKept, type Kept } from '../state/kept';
+import type { Nav, OwnPart } from '../nav/types';
+import { sideOf, useKept, type Kept } from '../state/kept';
 import { heardOf, usePlayer } from '../state/player';
 import { playNow, readOn } from '../state/start';
 import { radius, space, useColors } from '../theme';
@@ -15,20 +15,26 @@ import { Cover } from './Cover';
 import { openBook } from './flight';
 import { Press } from './motion';
 
-export const MINE: Record<Side, string> = { read: 'My books', listen: 'My audiobooks' };
+export const MINE: Record<OwnPart, string> = {
+  Books: 'My books',
+  Comics: 'My comics',
+  Audiobooks: 'My audiobooks',
+  Radio: 'My radio shows',
+};
 
 /** How many stand on the shelf. The rest are on its own page. */
 const ON_SHELF = 14;
 
 /** What's begun and what's on the phone. It isn't there until something is. */
-export function Shelf({ side, style }: { side: Side; style?: StyleProp<ViewStyle> }) {
+export function Shelf({ part: home, style }: { part: OwnPart; style?: StyleProp<ViewStyle> }) {
   const navigation = useNavigation<Nav>();
   const colors = useColors();
-  const kept = useKept(side);
+  const side = sideOf(home);
+  const kept = useKept(home);
   const read = useProgress();
   // Where you are is written down when playing stops, and looked up again then.
   usePlayer(s => s.playing);
-  const name = MINE[side];
+  const name = MINE[home];
   if (kept.length === 0) return null;
   return (
     <View style={style}>
@@ -36,7 +42,7 @@ export function Shelf({ side, style }: { side: Side; style?: StyleProp<ViewStyle
         accessibilityHint="Shows them all"
         accessibilityLabel={`${name}, ${kept.length}`}
         accessibilityRole="button"
-        onPress={() => navigation.navigate('Mine', { side })}
+        onPress={() => navigation.navigate('Mine', { part: home })}
         shrink={0.98}
         style={styles.heading}
         testID="mine_all"

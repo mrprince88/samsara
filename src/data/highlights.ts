@@ -38,6 +38,9 @@ export const highlightsIn = (fileId: string): Highlight[] =>
 export const useHighlightsIn = (fileId: string): Highlight[] =>
   useLive(['highlights'], () => highlightsIn(fileId), [fileId]);
 
+export const useHighlightCount = (): number =>
+  useLive(['highlights'], () => all<{ n: number }>('SELECT COUNT(*) AS n FROM highlights')[0].n, []);
+
 export const keepHighlight = (one: Highlight): void =>
   write(
     'highlights',

@@ -2,13 +2,14 @@ import { useNavigation } from '@react-navigation/native';
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useCounts, type EntryKind } from '../data/lists';
-import { useStarted } from '../data/library';
-import type { ListenPart, Nav, ReadPart, WatchPart } from '../nav/types';
+import { useHighlightCount } from '../data/highlights';
+import { openPart } from '../nav/actions';
+import type { HomePart, Nav, OwnPart } from '../nav/types';
 import { useBookmarked } from '../state/bookmarked';
+import { useKept } from '../state/kept';
 import { COMIC_KINDS, DOCUMENTARIES, ESSAYS, FILMS, ONLY_BOOKS, PODCASTS, SHOWS, TALKS } from '../state/lists';
 import { radius, space, useColors } from '../theme';
-import { Chip, Icon, IconButton, Txt } from '../ui/base';
-import { BookmarkedShelf } from '../ui/Bookmarked';
+import { Icon, IconButton, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import type { IconName } from '../ui/icons';
@@ -17,51 +18,48 @@ import { PageTop, Screen, useClockShade } from '../ui/screen';
 import { MINE } from '../ui/Shelf';
 
 interface Group {
-  name: string;
+  /** Its part of the app, which it opens. */
+  name: HomePart;
   icon: IconName;
   kinds: readonly EntryKind[];
-  /** Where they all are. */
-  open: (navigation: Nav) => void;
 }
 
-const read = (part: ReadPart) => (navigation: Nav) =>
-  navigation.navigate('Tabs', {
-    screen: 'ReadTab',
-    params: { screen: 'Read', params: { part, at: Date.now(), curated: true }, pop: true },
-  });
-const listen = (part: ListenPart) => (navigation: Nav) =>
-  navigation.navigate('Tabs', {
-    screen: 'ListenTab',
-    params: { screen: 'Listen', params: { part, at: Date.now() }, pop: true },
-  });
-const watch = (part: WatchPart) => (navigation: Nav) =>
-  navigation.navigate('Tabs', {
-    screen: 'WatchTab',
-    params: { screen: 'Watch', params: { part, at: Date.now() }, pop: true },
-  });
-
 const GROUPS: readonly Group[] = [
-  { name: 'Books', icon: 'book', kinds: ONLY_BOOKS, open: navigation => navigation.navigate('Lists', { books: true }) },
-  { name: 'Comics', icon: 'book', kinds: COMIC_KINDS, open: read('Comics') },
-  { name: 'Essays', icon: 'article', kinds: ESSAYS, open: read('Articles') },
-  { name: 'Podcasts', icon: 'audio', kinds: PODCASTS, open: listen('Podcasts') },
-  { name: 'Films', icon: 'watch', kinds: FILMS, open: watch('Films') },
-  { name: 'Shows', icon: 'watch', kinds: SHOWS, open: watch('Shows') },
-  { name: 'Documentaries', icon: 'watch', kinds: DOCUMENTARIES, open: watch('Documentaries') },
-  { name: 'Talks', icon: 'watch', kinds: TALKS, open: watch('Talks') },
+  { name: 'Books', icon: 'book', kinds: ONLY_BOOKS },
+  { name: 'Comics', icon: 'book', kinds: COMIC_KINDS },
+  { name: 'Articles', icon: 'article', kinds: ESSAYS },
+  { name: 'Podcasts', icon: 'audio', kinds: PODCASTS },
+  { name: 'Films', icon: 'watch', kinds: FILMS },
+  { name: 'Shows', icon: 'watch', kinds: SHOWS },
+  { name: 'Documentaries', icon: 'watch', kinds: DOCUMENTARIES },
+  { name: 'Talks', icon: 'watch', kinds: TALKS },
 ];
 
-/** What's bookmarked, what's begun, and the curated lists. */
+/** What's bookmarked, begun or on the phone, and the curated lists. Each has one way in. */
 export function YoursScreen() {
   const navigation = useNavigation<Nav>();
   const bottom = useDockSpace();
   const { shade, onScroll } = useClockShade();
-  const bookmarked = useBookmarked();
   const counts = useCounts();
-  const reading = useStarted('read');
-  const listening = useStarted('listen');
-  const started = reading.length + listening.length;
-  const openMine = (side: 'read' | 'listen') => navigation.navigate('Mine', { side });
+  const mine = (part: OwnPart, count: number) => ({
+    name: MINE[part],
+    count,
+    open: () => navigation.navigate('Mine', { part }),
+  });
+  const bookmarked = useBookmarked().length;
+  const books = useKept('Books').length;
+  const comics = useKept('Comics').length;
+  const audiobooks = useKept('Audiobooks').length;
+  const radio = useKept('Radio').length;
+  const highlights = useHighlightCount();
+  const tiles = [
+    { name: 'Bookmarked', count: bookmarked, open: () => navigation.navigate('Bookmarked') },
+    mine('Books', books),
+    ...(comics > 0 ? [mine('Comics', comics)] : []),
+    mine('Audiobooks', audiobooks),
+    ...(radio > 0 ? [mine('Radio', radio)] : []),
+    { name: 'Highlights', count: highlights, open: () => navigation.navigate('Highlights') },
+  ];
   return (
     <Screen>
       <ScrollView
@@ -85,19 +83,15 @@ export function YoursScreen() {
           }
         />
         <View style={styles.numbers}>
-          <Number count={bookmarked.length} name="Bookmarked" onPress={() => navigation.navigate('Bookmarked')} />
-          <Number count={started} name="Started" onPress={() => openMine(reading.length > 0 ? 'read' : 'listen')} />
-        </View>
-        <BookmarkedShelf style={styles.shelf} />
-        <View style={styles.chips}>
-          <Chip title={MINE.read} onPress={() => openMine('read')} testID="yours_read" />
-          <Chip title={MINE.listen} onPress={() => openMine('listen')} testID="yours_listen" />
-          <Chip title="Highlights" onPress={() => navigation.navigate('Highlights')} testID="yours_highlights" />
+          {tiles.map(({ name, count, open }, i) => (
+            // With an odd one, the first is as wide as two.
+            <Number key={name} count={count} name={name} onPress={open} wide={i === 0 && tiles.length % 2 === 1} />
+          ))}
         </View>
         <Txt accessibilityRole="header" kind="title" style={styles.name}>
           Curated lists
         </Txt>
-        {GROUPS.map(({ name, icon, kinds, open }) => {
+        {GROUPS.map(({ name, icon, kinds }) => {
           const count = kinds.reduce((sum, kind) => sum + (counts.get(kind) ?? 0), 0);
           if (count === 0) return null;
           return (
@@ -105,7 +99,7 @@ export function YoursScreen() {
               key={name}
               accessibilityLabel={`${name}, ${count}`}
               accessibilityRole="button"
-              onPress={() => open(navigation)}
+              onPress={() => (name === 'Books' ? navigation.navigate('Lists') : openPart(name, true))}
               shrink={0.98}
               style={styles.group}
               testID="yours_group"
@@ -126,20 +120,20 @@ export function YoursScreen() {
   );
 }
 
-function Number({ count, name, onPress }: { count: number; name: string; onPress: () => void }) {
+function Number({ count, name, onPress, wide }: { count: number; name: string; onPress: () => void; wide: boolean }) {
   const colors = useColors();
   return (
     <Press
       accessibilityLabel={`${name}: ${count}`}
       accessibilityRole="button"
       onPress={onPress}
-      style={[styles.number, { backgroundColor: colors.dark ? '#FFFFFF17' : '#0000000F' }]}
+      style={[styles.number, wide && styles.wide, { backgroundColor: colors.dark ? '#FFFFFF17' : '#0000000F' }]}
       testID={`number_${name}`}
     >
       <Txt kind="display" maxFontSizeMultiplier={1.4}>
         {count}
       </Txt>
-      <Txt adjustsFontSizeToFit kind="label" maxFontSizeMultiplier={1.4} numberOfLines={1}>
+      <Txt kind="label" maxFontSizeMultiplier={1.4} numberOfLines={2}>
         {name}
       </Txt>
     </Press>
@@ -148,10 +142,9 @@ function Number({ count, name, onPress }: { count: number; name: string; onPress
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  numbers: { flexDirection: 'row', gap: 10, paddingHorizontal: space.l, paddingTop: space.xs },
-  number: { flex: 1, borderRadius: radius.l, padding: 16, gap: 2 },
-  shelf: { paddingTop: 22 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l, paddingTop: 22 },
+  numbers: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: space.l, paddingTop: space.xs },
+  number: { flexGrow: 1, flexBasis: '40%', borderRadius: radius.l, padding: 16, gap: 2 },
+  wide: { flexBasis: '100%' },
   name: { paddingHorizontal: space.l, paddingTop: 28, paddingBottom: 6 },
   group: { flexDirection: 'row', alignItems: 'center', gap: 18, minHeight: 56, paddingHorizontal: space.l },
 });

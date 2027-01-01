@@ -9,7 +9,7 @@ import { coverUrl, isAudioType } from '../data/mappers';
 import { shelvesOf } from '../data/shelves';
 import { MONTHS } from '../data/text';
 import type { Item } from '../data/types';
-import { openEntry } from '../nav/actions';
+import { openEntry, openPart } from '../nav/actions';
 import type { Nav } from '../nav/types';
 import { openDay, useToday } from '../state/articles';
 import { setFrontBook } from '../state/book';
@@ -126,12 +126,7 @@ export function TodayScreen() {
             <CountedName
               name="Today’s articles"
               count={String(articles.length)}
-              onAll={() =>
-                navigation.navigate('Tabs', {
-                  screen: 'ReadTab',
-                  params: { screen: 'Read', params: { part: 'Articles', at: Date.now() }, pop: true },
-                })
-              }
+              onAll={() => openPart('Articles')}
               testID="today_articles"
             />
             {(essay ? articles : others).slice(0, LISTED).map(article => (
@@ -216,7 +211,7 @@ const posterWidth = (width: number, fontScale: number) =>
   Math.round(Math.min(width * (fontScale > 1.3 ? 0.28 : 0.37), 210));
 const filmHeight = (poster: number) => Math.round(poster * KIND.film.shape) + 2 * 14;
 
-/** The film of the day, to keep for later or to change for another one. */
+/** What to watch today, to keep for later or to change for something else. */
 function FilmTile({ entry, width }: { entry: Placed; width: number }) {
   const { fontScale } = useLayout();
   const poster = posterWidth(width, fontScale);
@@ -234,7 +229,7 @@ function FilmTile({ entry, width }: { entry: Placed; width: number }) {
         </Press>
         <View style={styles.filmWords}>
           <Press accessible={false} onPress={() => openEntry(entry)} shrink={1}>
-            <Txt kind="label">Film</Txt>
+            <Txt kind="label">{KIND[entry.kind].name}</Txt>
             <Txt kind="title" maxFontSizeMultiplier={1.4} numberOfLines={3} style={styles.filmTitle}>
               {entry.title}
             </Txt>
@@ -267,7 +262,7 @@ function Buttons({ entry, slot }: { entry: Placed; slot: Slot }) {
       />
       <OnCard
         icon="shuffle"
-        label={`Another ${KIND[kind].name.toLowerCase()}`}
+        label={slot === 'film' ? 'Something else to watch' : `Another ${KIND[kind].name.toLowerCase()}`}
         onPress={() => pickAnother(slot)}
         testID={`${slot}_another`}
       />
@@ -282,7 +277,7 @@ const WORDS = 2 * type.heading.lineHeight + type.small.lineHeight + 4;
 /** The book of the day, or what to listen to. */
 function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'listen'; width: number }) {
   const { title, creator } = entry;
-  const name = slot === 'book' ? 'Book' : 'Audiobook';
+  const name = slot === 'book' ? KIND[entry.kind].name : 'Audiobook';
   // The cover of a book is too tall for a recording, which has a square one of its own.
   const recording = useCopies(entry.id)?.listen;
   const pictured =
@@ -311,7 +306,7 @@ function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'list
         <View style={styles.corner}>
           <OnCard
             icon="shuffle"
-            label={`Another ${name.toLowerCase()}`}
+            label={`Another ${slot === 'book' ? 'book' : 'audiobook'}`}
             onPress={() => pickAnother(slot)}
             size={40}
             testID={`${slot}_another`}

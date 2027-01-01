@@ -1,7 +1,7 @@
 import { CommonActions, createNavigationContainerRef, type NavigatorScreenParams } from '@react-navigation/native';
 import type { Entry } from '../data/lists';
 import type { Item, LookupField, SearchSide } from '../data/types';
-import type { RootParams, TabParams } from './types';
+import type { HomePart, RootParams, TabParams } from './types';
 
 export const navigationRef = createNavigationContainerRef<RootParams>();
 
@@ -18,6 +18,26 @@ function currentTab(): keyof TabParams {
 /** Opens a book in whichever tab is showing. What's already known of it shows while the rest loads. */
 export const openItem = (itemId: string, known?: Item) =>
   toTab({ screen: currentTab(), params: { screen: 'ItemDetail', params: { itemId, known } } });
+
+const PLACE: Record<HomePart, 'Read' | 'Listen' | 'Watch'> = {
+  Books: 'Read',
+  Comics: 'Read',
+  Articles: 'Read',
+  Audiobooks: 'Listen',
+  Radio: 'Listen',
+  Podcasts: 'Listen',
+  Films: 'Watch',
+  Shows: 'Watch',
+  Documentaries: 'Watch',
+  Talks: 'Watch',
+};
+
+/** Goes to one part of a home, as if its name had been pressed there. `curated`: to what's on the lists of it. */
+export function openPart(part: HomePart, curated = false) {
+  const screen = PLACE[part];
+  const params = { screen, params: { part, curated, at: Date.now() }, pop: true };
+  toTab({ screen: `${screen}Tab`, params } as NavigatorScreenParams<TabParams>);
+}
 
 /** Opens something from a curated list. Essays are read like any other article. */
 export const openEntry = ({ id, kind }: Pick<Entry, 'id' | 'kind'>) =>

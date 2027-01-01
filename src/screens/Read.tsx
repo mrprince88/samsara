@@ -16,6 +16,7 @@ import { COMIC_KINDS, ONLY_BOOKS } from '../state/lists';
 import { useTurn } from '../state/turn';
 import { useOwnShelf } from '../state/week';
 import { space, useLayout } from '../theme';
+import { givesLight } from '../theme/colors';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
 import { STAGGER, WallBook } from '../ui/book';
 import { Deck, deckStep } from '../ui/Deck';
@@ -73,7 +74,7 @@ export function ReadScreen() {
 function ComicsPart({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const comics = useEntriesOf(COMIC_KINDS);
   const own = useOwnShelf('comics');
-  const first = comics.find(({ colour }) => colour);
+  const first = comics.find(({ colour }) => givesLight(colour));
   const light = first ? lightOf(first) : own[0] && { key: own[0].itemId, picture: own[0].coverArt };
   useFrontWhen(shown, light?.key, light?.picture);
   return (
@@ -82,6 +83,7 @@ function ComicsPart({ shown, top }: { shown: boolean; top: React.ReactNode }) {
       above={
         <>
           <BookmarkedShelf part="Comics" style={styles.curated} />
+          <Shelf part="Comics" style={styles.curated} />
           {comics.length > 0 ? (
             <>
               <CuratedComics comics={comics} />
@@ -163,7 +165,7 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
             <View style={styles.header}>
               <Front items={front} shown={shown} top={top} />
               <BookmarkedShelf part="Books" style={styles.shelf} />
-              <Shelf side="read" style={styles.ownShelf} />
+              <Shelf part="Books" style={styles.ownShelf} />
               <CuratedLists />
               <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>

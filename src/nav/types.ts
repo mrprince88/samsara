@@ -1,6 +1,6 @@
 import type { NavigationProp, NavigatorScreenParams, RouteProp } from '@react-navigation/native';
 import type { Collection } from '../data/ours';
-import type { Item, LookupField, SearchSide, Side } from '../data/types';
+import type { Item, LookupField, SearchSide } from '../data/types';
 import type { HeardAt } from '../state/together';
 import type { Subject } from '../theme/subjects';
 
@@ -8,6 +8,8 @@ import type { Subject } from '../theme/subjects';
 export type ReadPart = 'Books' | 'Comics' | 'Articles';
 export type ListenPart = 'Audiobooks' | 'Radio' | 'Podcasts';
 export type WatchPart = 'Films' | 'Shows' | 'Documentaries' | 'Talks';
+/** Those with something that can be begun, and kept on the phone. */
+export type OwnPart = 'Books' | 'Comics' | 'Audiobooks' | 'Radio';
 export type HomePart = ReadPart | ListenPart | WatchPart;
 
 export type TabStackParams = {
@@ -16,9 +18,9 @@ export type TabStackParams = {
   Read: { part?: ReadPart; at?: number; curated?: boolean } | undefined;
   Listen: { part?: ListenPart; at?: number } | undefined;
   Watch: { part?: WatchPart; at?: number } | undefined;
-  /** All curated lists. */
-  Lists: { books: boolean } | undefined;
-  /** One of the curated lists, or only a section of it. */
+  /** The curated lists of books. */
+  Lists: undefined;
+  /** One of the curated lists, at first only a section of it. */
   List: { list: string; section?: string };
   /** One thing on a curated list. */
   Entry: { id: string };
@@ -30,8 +32,8 @@ export type TabStackParams = {
   Highlights: undefined;
   Subject: { subject: Subject };
   Article: { id: string };
-  /** Everything of yours on one side. */
-  Mine: { side: Side };
+  /** Everything of yours in one part of the app. */
+  Mine: { part: OwnPart };
   /** Everything on one of the shelves the app put together itself. `sides`: all that's in Hindi, to read or to hear. */
   All: { shelf: Collection; sides?: true };
   /** Words to look for, and where: anywhere, unless `by` says. `away`: asked from another tab, where back leads. */
