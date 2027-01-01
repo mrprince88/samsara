@@ -82,8 +82,8 @@ function Radio({ shown, top }: { shown: boolean; top: React.ReactNode }) {
       top={top}
       above={
         <>
-          <BookmarkedShelf part="Radio" style={styles.ownShelf} />
           <Shelf part="Radio" style={styles.ownShelf} />
+          <BookmarkedShelf part="Radio" style={styles.ownShelf} />
         </>
       }
     />
@@ -113,8 +113,8 @@ function Audiobooks({ shown, top }: { shown: boolean; top: React.ReactNode }) {
         ListHeaderComponent={
           <>
             <Front picks={front} shown={shown} top={top} />
-            <BookmarkedShelf part="Audiobooks" style={styles.shelf} />
-            <Shelf part="Audiobooks" style={styles.ownShelf} />
+            <Shelf part="Audiobooks" style={styles.shelf} />
+            <BookmarkedShelf part="Audiobooks" style={styles.ownShelf} />
             <OwnShelf shelf="hindi" style={styles.ownShelf} />
             <Txt accessibilityRole="header" kind="title" style={styles.title}>
               Put something on

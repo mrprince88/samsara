@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useSavedArticles, type Article } from '../data/articles';
 import { isComicItem } from '../data/found';
 import { useLoved } from '../data/library';
@@ -58,4 +58,17 @@ export function useBookmarked(part?: HomePart): Bookmarked[] {
     ];
     return every.filter(one => !part || one.part === part).sort((a, b) => b.at - a.at);
   }, [articles, entries, items, part]);
+}
+
+/**
+ * The same for a list of them. What loses its bookmark there stays in its place until the list is left, so that it can
+ * have it back.
+ */
+export function useBookmarkedList(part?: HomePart): Bookmarked[] {
+  const now = useBookmarked(part);
+  const [before] = useState(now);
+  return useMemo(() => {
+    const known = new Set(before.map(({ id }) => id));
+    return [...now.filter(({ id }) => !known.has(id)), ...before];
+  }, [before, now]);
 }

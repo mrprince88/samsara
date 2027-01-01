@@ -153,7 +153,7 @@ A book's page shows how it begins. For about a hundred well-known books the word
 ### Bookmarks
 
 - **There's one bookmark for everything** (`src/ui/BookmarkButton.tsx`). The archive's books and recordings, entries of the curated lists, and articles each keep theirs in a table of their own. `src/state/bookmarked.ts` puts them together, and knows which part of the app each belongs to.
-- **It's always in the same place:** the button at the top of every home opens what belongs to the part that's open, and the first shelf of a part, under its front, has the newest of it (`src/ui/Bookmarked.tsx`).
+- **It's always in the same place:** the button at the top of every home opens what belongs to the part that's open, and a shelf of the part, right under what someone has begun there, has the newest of it. Articles have a list of theirs beside the day's (`src/ui/Bookmarked.tsx`).
 
 ### Looks
 

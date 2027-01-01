@@ -108,8 +108,8 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
           ListHeaderComponent={
             <View style={styles.header}>
               <Front items={front} shown={shown} top={top} />
-              <BookmarkedShelf part="Books" style={styles.shelf} />
-              <Shelf part="Books" style={styles.ownShelf} />
+              <Shelf part="Books" style={styles.shelf} />
+              <BookmarkedShelf part="Books" style={styles.ownShelf} />
               <CuratedLists lists={curated} onAll={() => navigation.navigate('CuratedBooks')} style={styles.lists} />
               <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>

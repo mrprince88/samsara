@@ -1,6 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { lightOf } from '../data/entryLook';
 import { listsOf, useEntriesOf } from '../data/lists';
 import { COMICS } from '../data/query';
@@ -53,8 +53,8 @@ export function Comics({ shown, top }: { shown: boolean; top: React.ReactNode })
         <>
           <Glow height={420} />
           {top}
-          <BookmarkedShelf part="Comics" style={styles.shelf} />
           <Shelf part="Comics" style={styles.shelf} />
+          <BookmarkedShelf part="Comics" style={styles.shelf} />
           <CuratedLists
             lists={categories}
             onAll={() => navigation.navigate('CuratedComics')}
@@ -64,7 +64,9 @@ export function Comics({ shown, top }: { shown: boolean; top: React.ReactNode })
           <Txt accessibilityRole="header" kind="title" style={styles.browse}>
             Find your next one
           </Txt>
-          <ChipBar choices={LANGUAGES} chosen={language} onChoose={setLanguage} />
+          <View style={styles.languages}>
+            <ChipBar choices={LANGUAGES} chosen={language} onChoose={setLanguage} />
+          </View>
         </>
       }
       idOf={idOf}
@@ -85,4 +87,6 @@ export const ComicsScreen = () => (
 const styles = StyleSheet.create({
   shelf: { marginTop: space.m },
   browse: { paddingHorizontal: space.l, marginTop: 22, marginBottom: space.m },
+  // The piles rise above their covers.
+  languages: { marginBottom: space.s },
 });

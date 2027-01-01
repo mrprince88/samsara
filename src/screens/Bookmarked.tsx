@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { HomePart, Nav, Route } from '../nav/types';
 import { accountsEnabled, useSignedIn } from '../state/account';
-import { useBookmarked, type Bookmarked } from '../state/bookmarked';
+import { useBookmarkedList } from '../state/bookmarked';
 import { space } from '../theme';
 import { FullMessage, Notice } from '../ui/base';
 import { BookmarkedRow } from '../ui/Bookmarked';
@@ -29,7 +29,7 @@ const PARTS: readonly HomePart[] = [
 
 /**
  * Everything with a bookmark on it, on one page for the whole app. It opens with what belongs to the part someone came
- * from. What loses its bookmark here stays in its place until the page is left, so that it can have it back.
+ * from.
  */
 export function BookmarkedScreen() {
   const navigation = useNavigation<Nav>();
@@ -37,11 +37,8 @@ export function BookmarkedScreen() {
   const bottom = useDockSpace();
   const { shade, onScroll } = useClockShade();
   const signedIn = useSignedIn();
-  const now = useBookmarked();
-  const [before] = useState(now);
-  const known = new Set(before.map(({ id }) => id));
-  const all: Bookmarked[] = [...now.filter(({ id }) => !known.has(id)), ...before];
-  const [part, setPart] = useState(() => (from && now.some(one => one.part === from) ? from : undefined));
+  const all = useBookmarkedList();
+  const [part, setPart] = useState(() => (from && all.some(one => one.part === from) ? from : undefined));
   const parts = PARTS.filter(name => all.some(one => one.part === name));
   const choices = [
     { of: null, title: 'All', testID: 'bookmarked_All' },

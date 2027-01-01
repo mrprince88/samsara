@@ -1,4 +1,5 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { FlashList } from '@shopify/flash-list';
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,12 +7,14 @@ import { originOf, sourceOf, useArticles, useSubjectCounts, type Article } from 
 import { bySection, useEntriesOf, useListsOf } from '../data/lists';
 import type { Nav } from '../nav/types';
 import { openDay, useToday } from '../state/articles';
+import { useBookmarkedList, type Bookmarked } from '../state/bookmarked';
 import { setFrontBook } from '../state/book';
 import { ESSAYS } from '../state/lists';
 import { space, useColors, useLayout } from '../theme';
 import { SUBJECTS, subjectLook } from '../theme/subjects';
 import { SaveButton } from '../ui/ArticleRow';
 import { Button, Chip, FullMessage, Skeleton, Txt } from '../ui/base';
+import { BookmarkedRow } from '../ui/Bookmarked';
 import { cardTitleSize } from '../ui/cardTitle';
 import { useDockHeight, useDockSpace, usePane } from '../ui/dock';
 import { Glow } from '../ui/Glow';
@@ -24,7 +27,7 @@ import { SignTile, SignTiles } from '../ui/SignTile';
 import { ArticlePicture, Sign } from '../ui/SubjectArt';
 import { useScreenReader } from '../ui/voice';
 
-type Part = 'Today' | 'Curated' | 'Subjects';
+type Part = 'Today' | 'Bookmarked' | 'Curated' | 'Subjects';
 
 /** The day's articles and the essays on the curated lists. It's a part of what there is to read. */
 export function Articles({
@@ -41,7 +44,7 @@ export function Articles({
   const insets = useSafeAreaInsets();
   const { fontScale } = useLayout();
   const essays = useListsOf(ESSAYS).length > 0;
-  const parts: readonly Part[] = essays ? ['Today', 'Curated', 'Subjects'] : ['Today', 'Subjects'];
+  const parts: readonly Part[] = ['Today', 'Bookmarked', ...(essays ? (['Curated'] as const) : []), 'Subjects'];
   const open = parts.includes(part) ? part : 'Today';
   useFocusEffect(
     useCallback(() => {
@@ -61,7 +64,7 @@ export function Articles({
         <View style={StyleSheet.absoluteFill}>
           <Glow height={460} />
           <View style={[styles.flex, { marginTop: top - space.s }]}>
-            {open === 'Subjects' ? <Subjects /> : <Essays />}
+            {open === 'Subjects' ? <Subjects /> : open === 'Curated' ? <Essays /> : <Saved />}
           </View>
         </View>
       )}
@@ -77,7 +80,7 @@ export function Articles({
           <Chip
             key={name}
             title={name}
-            label={name === 'Curated' ? 'Curated essays' : undefined}
+            label={name === 'Curated' ? 'Curated essays' : name === 'Bookmarked' ? 'Bookmarked articles' : undefined}
             selected={name === open}
             onPress={() => setPart(name)}
             testID={`articles_${name}`}
@@ -342,6 +345,34 @@ function TheEnd({ height, onSubjects }: { height: number; onSubjects: () => void
       </View>
       <Button title="Browse by subject" onPress={onSubjects} testID="browse_subjects" />
     </View>
+  );
+}
+
+/* ---- Bookmarked ---- */
+
+const idOf = ({ id }: Bookmarked) => id;
+
+/** The articles and essays with a bookmark on them. */
+function Saved() {
+  const bottom = useDockSpace();
+  const saved = useBookmarkedList('Articles');
+  return (
+    <FlashList
+      contentContainerStyle={{ paddingBottom: bottom }}
+      data={saved}
+      keyExtractor={idOf}
+      ListEmptyComponent={
+        <FullMessage
+          quiet
+          icon="bookmark"
+          title="Nothing bookmarked yet"
+          text="Press the bookmark on an article, and find it here."
+        />
+      }
+      renderItem={({ item }) => <BookmarkedRow one={item} />}
+      showsVerticalScrollIndicator={false}
+      testID="bookmarked_articles"
+    />
   );
 }
 

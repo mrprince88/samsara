@@ -34,7 +34,7 @@ const render = (one: Bookmarked, width: number) => <Card one={one} width={width}
 /** How many stand on the shelf. The rest are on their own page. */
 const ON_SHELF = 14;
 
-/** What's bookmarked, first thing under the front of every home and its parts. It isn't there as long as there's nothing. */
+/** What's bookmarked, in every home and its parts right under what someone has begun there. It isn't there as long as there's nothing. */
 export function BookmarkedShelf({ part, style }: { part?: HomePart; style?: StyleProp<ViewStyle> }) {
   const navigation = useNavigation<Nav>();
   const all = useBookmarked(part);
