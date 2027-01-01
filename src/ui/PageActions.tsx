@@ -22,7 +22,7 @@ import type { IconName } from './icons';
 import { Burst, Press, SwapIcon } from './motion';
 import { Dialog } from './overlay';
 
-/** What can be done with a book, where a thumb finds it: read or play it, love it, keep it on the phone. */
+/** What can be done with a book, where a thumb finds it: read or play it, put a bookmark on it, keep it on the phone. */
 export function PageActions({ item, style }: { item: Item; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
   const detail = useDetail(item.itemId);
@@ -33,8 +33,8 @@ export function PageActions({ item, style }: { item: Item; style?: StyleProp<Vie
     <View style={[styles.row, style]}>
       <Start item={item} detail={detail} />
       <Round
-        icon={loved ? 'heart_filled' : 'heart'}
-        label={loved ? 'Remove from favourites' : 'Add to favourites'}
+        icon={loved ? 'bookmark_filled' : 'bookmark'}
+        label={loved ? 'Take the bookmark off' : 'Bookmark'}
         color={loved ? colors.accent : colors.text}
         selected={loved}
         onPress={() => setLoved(detail ?? item, !loved)}

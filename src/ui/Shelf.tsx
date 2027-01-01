@@ -124,7 +124,9 @@ const OnShelf = memo(function OnShelf({
       ) : (
         <View style={[styles.under, styles.why]}>
           <Icon
-            name={why === 'loved' ? 'heart_filled' : why === 'saved' ? 'download' : side === 'read' ? 'book' : 'audio'}
+            name={
+              why === 'loved' ? 'bookmark_filled' : why === 'saved' ? 'download' : side === 'read' ? 'book' : 'audio'
+            }
             size={15}
             color={colors.accent}
           />

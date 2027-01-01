@@ -56,7 +56,7 @@ export function MineScreen() {
     for (const item of others) rows.push({ type: 'started', key: item.itemId, item });
   }
   if (favourites.length > 0) {
-    rows.push({ type: 'heading', key: 'loved', text: 'Favourites', count: favourites.length });
+    rows.push({ type: 'heading', key: 'loved', text: 'Bookmarked', count: favourites.length });
     if (accountsEnabled && !signedIn) rows.push({ type: 'invite', key: 'invite' });
     rows.push({ type: 'favourites', key: 'favourites' });
   }
@@ -137,7 +137,7 @@ export function MineScreen() {
       <Dialog
         visible={clearing}
         title={side === 'read' ? 'Clear these books?' : 'Clear these audiobooks?'}
-        text="Your favourites and downloads stay, and so does your place in each."
+        text="Your bookmarks and downloads stay, and so does your place in each."
         confirm="Clear"
         onConfirm={() => {
           setClearing(false);
@@ -359,7 +359,7 @@ function Invite() {
       icon="user"
       onPress={() => navigation.navigate('Login')}
       style={styles.invite}
-      text="Log in to keep your favourites on every device."
+      text="Log in to keep your bookmarks on every device."
     />
   );
 }

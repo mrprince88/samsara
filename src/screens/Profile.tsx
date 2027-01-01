@@ -56,7 +56,7 @@ export function ProfileScreen() {
           </View>
         ) : accountsEnabled ? (
           <View style={styles.person}>
-            <Txt tone="muted">Log in to keep your favourites and the books you've opened on every device.</Txt>
+            <Txt tone="muted">Log in to keep your bookmarks and the books you've opened on every device.</Txt>
             <Button title="Log in" onPress={() => navigation.navigate('Login')} testID="log_in" />
           </View>
         ) : null}

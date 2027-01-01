@@ -10,8 +10,6 @@ export const icons = {
   chevron_left: require('./chevron_left.xml'),
   text: require('./text.xml'),
   share: require('./share.xml'),
-  heart: require('./heart.xml'),
-  heart_filled: require('./heart_filled.xml'),
   download: require('./download.xml'),
   play: require('./play.xml'),
   pause: require('./pause.xml'),

@@ -56,7 +56,7 @@ export function LoginScreen() {
     <Screen glow={340}>
       <TopBar close title={joining ? 'Create an account' : 'Log in'} />
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-        <Txt tone="muted">Your favourites and the books you've opened follow you to every device you log in on.</Txt>
+        <Txt tone="muted">Your bookmarks and the books you've opened follow you to every device you log in on.</Txt>
         {joining ? (
           <Field autoComplete="name" label="Name" onChangeText={setName} testID="login_name" value={name} />
         ) : null}

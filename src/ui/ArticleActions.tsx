@@ -92,7 +92,7 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
         <EssayMarks entry={entry} />
       ) : (
         <Round
-          icon={saved ? 'heart_filled' : 'heart'}
+          icon={saved ? 'bookmark_filled' : 'bookmark'}
           label={saved ? 'Remove from saved' : 'Save this article'}
           color={saved ? colors.accent : colors.text}
           selected={saved}

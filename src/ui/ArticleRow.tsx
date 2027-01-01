@@ -54,13 +54,13 @@ export const ArticleRow = memo(function ArticleRow({
   );
 });
 
-/** The heart that keeps an article. On a card it takes the card's ink. */
+/** The bookmark that keeps an article. On a card it takes the card's ink. */
 export function SaveButton({ article, ink }: { article: Article; ink?: string }) {
   const colors = useColors();
   const saved = useIsSaved(article.id);
   return (
     <IconButton
-      name={saved ? 'heart_filled' : 'heart'}
+      name={saved ? 'bookmark_filled' : 'bookmark'}
       label={saved ? `Remove ${article.title} from saved` : `Save ${article.title}`}
       color={ink ?? (saved ? colors.accent : colors.muted)}
       onPress={() => setSaved(article, !saved)}

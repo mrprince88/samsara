@@ -505,7 +505,7 @@ function TabIcon({
   const [caught, setCaught] = useState(hops);
   useEffect(() => {
     if (hops === caught) return;
-    // The heart or the download has its own moment first.
+    // The bookmark or the download has its own moment first.
     const timer = setTimeout(() => {
       setCaught(hops);
       if (isStill()) return;

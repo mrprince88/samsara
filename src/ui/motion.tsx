@@ -210,7 +210,7 @@ export function useBreath(on: boolean, duration = 900) {
   return breath;
 }
 
-/** An icon that pops when it turns into another one: play into pause, an empty heart into a full one. */
+/** An icon that pops when it turns into another one: play into pause, an empty bookmark into a full one. */
 export function SwapIcon({ name, size, color }: { name: IconName; size?: number; color?: string }) {
   const grown = useRef(new Animated.Value(1)).current;
   const before = useRef(name);

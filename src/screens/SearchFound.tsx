@@ -665,7 +665,7 @@ const BookFound = memo(function BookFound(props: FoundProps) {
         ) : null}
         <More {...props} what="edition" />
       </View>
-      <Heart item={item} />
+      <Bookmark item={item} />
     </Press>
   );
 });
@@ -748,22 +748,22 @@ function EditionRow({ item }: { item: Item }) {
           {audio ? (item.seconds ? formatLength(item.seconds) : item.creator) : aboutBook(item, item.creator ?? '')}
         </Txt>
       </View>
-      {audio ? <PlayButton item={item} size={48} quiet testID="row_play" /> : <Heart item={item} />}
+      {audio ? <PlayButton item={item} size={48} quiet testID="row_play" /> : <Bookmark item={item} />}
     </Press>
   );
 }
 
-function Heart({ item }: { item: Item }) {
+function Bookmark({ item }: { item: Item }) {
   const colors = useColors();
   const loved = useIsLoved(item.itemId);
   return (
     <IconButton
-      name={loved ? 'heart_filled' : 'heart'}
-      label={loved ? `Remove ${item.title} from favourites` : `Add ${item.title} to favourites`}
+      name={loved ? 'bookmark_filled' : 'bookmark'}
+      label={loved ? `Take the bookmark off ${item.title}` : `Bookmark ${item.title}`}
       color={loved ? colors.accent : colors.muted}
       onPress={() => setLoved(item, !loved)}
       selected={loved}
-      testID="row_heart"
+      testID="row_bookmark"
     >
       <Burst on={loved} colors={[colors.primary, colors.accent]} reach={26} />
     </IconButton>
