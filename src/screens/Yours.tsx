@@ -99,7 +99,7 @@ export function YoursScreen() {
               key={name}
               accessibilityLabel={`${name}, ${count}`}
               accessibilityRole="button"
-              onPress={() => (name === 'Books' ? navigation.navigate('Lists') : openPart(name, true))}
+              onPress={() => (name === 'Books' ? navigation.navigate('CuratedBooks') : openPart(name, true))}
               shrink={0.98}
               style={styles.group}
               testID="yours_group"

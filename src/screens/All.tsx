@@ -3,19 +3,20 @@ import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { showOf, showsIn, type Collection, type Show } from '../data/ours';
-import { COMICS, HINDI } from '../data/query';
+import { HINDI } from '../data/query';
 import type { Item, Side } from '../data/types';
 import type { Route } from '../nav/types';
 import { useSubject } from '../state/browse';
 import { useOwnShelf } from '../state/week';
 import { space, useLayout } from '../theme';
 import { Chip } from '../ui/base';
-import { BookCard, STAGGER, WallBook } from '../ui/book';
+import { BookCard } from '../ui/book';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import { SHELF_NAME } from '../ui/OwnShelf';
 import { PageTop, Screen, useClockShade } from '../ui/screen';
 import { SubjectEnd } from '../ui/Subjects';
+import { ComicsScreen } from './Comics';
 
 const GAP = 14;
 const MARGIN = space.l - GAP / 2;
@@ -24,7 +25,7 @@ const MARGIN = space.l - GAP / 2;
 export function AllScreen() {
   const { shelf, sides } = useRoute<Route<'All'>>().params;
   if (sides) return <InHindi />;
-  if (shelf === 'comics') return <Comics />;
+  if (shelf === 'comics') return <ComicsScreen />;
   return shelf === 'hindiBooks' ? <HindiBooks /> : <Shows shelf={shelf} />;
 }
 
@@ -94,40 +95,10 @@ function InHindi() {
   );
 }
 
-const LANGUAGES = [
-  { of: COMICS.all, title: 'All' },
-  { of: COMICS.hin, title: 'Hindi' },
-  { of: COMICS.eng, title: 'English' },
-];
-
-/** `top` stands over them on a home, and `above` between that and the free ones. */
-export function Comics({ top, above }: { top?: React.ReactNode; above?: React.ReactNode }) {
-  const [chosen, setChosen] = useState<string>(COMICS.all);
-  const browsed = useSubject('read', chosen);
-  return (
-    <Grid
-      items={browsed.items ?? []}
-      shelf="comics"
-      wall
-      top={top}
-      above={above}
-      end={<SubjectEnd browsed={browsed} />}
-      onEnd={browsed.more}
-    >
-      <View accessibilityRole="tablist" style={[styles.kinds, styles.languages]}>
-        {LANGUAGES.map(({ of, title }) => (
-          <Chip key={of} title={title} selected={chosen === of} onPress={() => setChosen(of)} testID="language" />
-        ))}
-      </View>
-    </Grid>
-  );
-}
-
 function Grid({
   items,
   shelf,
   name = SHELF_NAME[shelf],
-  wall = false,
   top,
   above,
   end,
@@ -137,8 +108,6 @@ function Grid({
   items: Item[];
   shelf: Collection;
   name?: string;
-  /** Every second column starts further down. */
-  wall?: boolean;
   /** What stands over it in place of a name and the way back, where it's part of a home. */
   top?: React.ReactNode;
   above?: React.ReactNode;
@@ -154,17 +123,12 @@ function Grid({
   const across = Math.floor((room - space.l * 2 - GAP * (columns - 1)) / columns);
   const square = shelf === 'radio' || shelf === 'hindi';
   const renderItem = useCallback(
-    ({ item, index }: { item: Item; index: number }) =>
-      wall ? (
-        <View style={[styles.brick, index < columns && index % 2 === 1 && styles.lower]}>
-          <WallBook item={item} width={across} />
-        </View>
-      ) : (
-        <View style={styles.cell}>
-          <BookCard item={item} width={across} square={square} />
-        </View>
-      ),
-    [across, columns, square, wall],
+    ({ item }: { item: Item }) => (
+      <View style={styles.cell}>
+        <BookCard item={item} width={across} square={square} />
+      </View>
+    ),
+    [across, square],
   );
   return (
     <Screen>
@@ -184,7 +148,6 @@ function Grid({
               {children}
             </View>
           }
-          masonry={wall}
           numColumns={columns}
           onEndReached={onEnd}
           onEndReachedThreshold={1}
@@ -208,6 +171,4 @@ const styles = StyleSheet.create({
   // The piles rise above their covers.
   languages: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: space.s },
   cell: { paddingHorizontal: GAP / 2, paddingBottom: space.m },
-  brick: { paddingHorizontal: GAP / 2 },
-  lower: { paddingTop: STAGGER },
 });

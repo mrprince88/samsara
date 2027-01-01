@@ -2,27 +2,23 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { lightOf } from '../data/entryLook';
-import { bySection, useEntriesOf, useListsOf, type Placed } from '../data/lists';
+import { useListsOf } from '../data/lists';
 import { HINDI } from '../data/query';
 import { shelvesOf } from '../data/shelves';
 import type { Item } from '../data/types';
-import { openList } from '../nav/actions';
 import type { Nav, ReadPart, Route } from '../nav/types';
-import { setFrontBook, useFrontWhen } from '../state/book';
+import { setFrontBook } from '../state/book';
 import { useSubject } from '../state/browse';
 import { useHomeSections, useHomeUpkeep } from '../state/home';
-import { COMIC_KINDS, ONLY_BOOKS } from '../state/lists';
+import { ONLY_BOOKS } from '../state/lists';
 import { useTurn } from '../state/turn';
-import { useOwnShelf } from '../state/week';
 import { space, useLayout } from '../theme';
-import { givesLight } from '../theme/colors';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
 import { STAGGER, WallBook } from '../ui/book';
 import { Deck, deckStep } from '../ui/Deck';
 import { BookmarkedShelf } from '../ui/Bookmarked';
 import { useDockSpace } from '../ui/dock';
-import { CountedName, EntryShelf, ListCards, SharedShelf } from '../ui/entry';
+import { CountedName, ListCards } from '../ui/entry';
 import { Lights } from '../ui/Lights';
 import { PartNames } from '../ui/PartNames';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
@@ -30,8 +26,8 @@ import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
 import { HomeTop } from '../ui/Side';
 import { SubjectBar, SubjectEnd } from '../ui/Subjects';
-import { Comics } from './All';
 import { Articles } from './Articles';
+import { Comics } from './Comics';
 
 const GAP = 14;
 const MARGIN = space.l - GAP / 2;
@@ -57,7 +53,7 @@ export function ReadScreen() {
         <Books shown={part === 'Books'} top={top} />
       </Parted>
       <Parted part="Comics" open={part}>
-        <ComicsPart shown={part === 'Comics'} top={top} />
+        <Comics shown={part === 'Comics'} top={top} />
       </Parted>
       <Parted part="Articles" open={part}>
         <Articles
@@ -67,60 +63,6 @@ export function ReadScreen() {
         />
       </Parted>
     </Screen>
-  );
-}
-
-/** The comics on the curated lists, and the free ones under them. */
-function ComicsPart({ shown, top }: { shown: boolean; top: React.ReactNode }) {
-  const comics = useEntriesOf(COMIC_KINDS);
-  const own = useOwnShelf('comics');
-  const first = comics.find(({ colour }) => givesLight(colour));
-  const light = first ? lightOf(first) : own[0] && { key: own[0].itemId, picture: own[0].coverArt };
-  useFrontWhen(shown, light?.key, light?.picture);
-  return (
-    <Comics
-      top={top}
-      above={
-        <>
-          <BookmarkedShelf part="Comics" style={styles.curated} />
-          <Shelf part="Comics" style={styles.curated} />
-          {comics.length > 0 ? (
-            <>
-              <CuratedComics comics={comics} />
-              <Txt accessibilityRole="header" kind="title" style={styles.free}>
-                Free to read
-              </Txt>
-            </>
-          ) : null}
-        </>
-      }
-    />
-  );
-}
-
-/** With fewer than this, a category doesn't fill a shelf of its own. */
-const FILLS = 3;
-
-/** Every category has its shelf, as on the other pages, and the small ones share one. */
-function CuratedComics({ comics }: { comics: readonly Placed[] }) {
-  const sections = useMemo(() => bySection(comics), [comics]);
-  const large = sections.filter(({ entries }) => entries.length >= FILLS);
-  const small = sections.filter(({ entries }) => entries.length < FILLS);
-  return (
-    <>
-      {large.map(({ name, entries }) => (
-        <EntryShelf
-          key={name}
-          name={name}
-          count={String(entries.length)}
-          entries={entries}
-          onAll={() => openList(entries[0].list, name)}
-          style={styles.curated}
-          testID="comics_shelf"
-        />
-      ))}
-      <SharedShelf sections={small} style={styles.curated} />
-    </>
   );
 }
 
@@ -214,7 +156,12 @@ function CuratedLists() {
   if (lists.length === 0) return null;
   return (
     <View style={styles.lists}>
-      <CountedName name="Curated lists" count="All" onAll={() => navigation.navigate('Lists')} testID="all_curated" />
+      <CountedName
+        name="Curated lists"
+        count="All"
+        onAll={() => navigation.navigate('CuratedBooks')}
+        testID="all_curated"
+      />
       <ListCards lists={lists} />
     </View>
   );
@@ -282,8 +229,6 @@ const styles = StyleSheet.create({
   waitingTitle: { height: 16, borderRadius: 6, marginTop: 12 },
   waitingName: { height: 12, borderRadius: 6, marginTop: 8 },
   underNames: { height: space.m },
-  curated: { marginTop: space.s },
-  free: { paddingHorizontal: space.l, marginTop: 18 },
   lists: { marginTop: 18 },
   shelf: { marginTop: 22 },
   // Its cards end in room for a second line of title.

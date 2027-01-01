@@ -2,7 +2,7 @@ import React, { memo } from 'react';
 import { Linking, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { entryLabel, KIND, lineFor, pictureFor, scoreOf } from '../data/entryLook';
-import { setKept, type Entry, type EntryKind, type ListSummary, type Placed, type Section } from '../data/lists';
+import { setKept, type Entry, type EntryKind, type ListSummary, type Placed } from '../data/lists';
 import { openEntry, openList } from '../nav/actions';
 import { arrived } from '../state/arrivals';
 import { showMessage } from '../state/messages';
@@ -262,6 +262,8 @@ export function CountedName({
 
 /** How wide one of them is on a shelf: a talk, something square, and a book or a poster. */
 export const shelfWidth = (shape: number) => (shape < 1 ? 196 : shape === 1 ? 142 : 112);
+/** So many are all there from the start, and the shelf ends where the longest of their names does. */
+const FEW = 5;
 /** How high they all are where films stand beside talks. */
 const TOGETHER = 148;
 
@@ -295,17 +297,30 @@ export function CoverShelf<T>({
   return (
     <View style={style}>
       <CountedName name={name} count={count} onAll={onAll} testID={testID && `all_${testID}`} />
-      <FlashList
-        contentContainerStyle={styles.shelf}
-        data={data}
-        horizontal
-        ItemSeparatorComponent={Gap}
-        keyExtractor={idOf}
-        renderItem={({ item }) => render(item, widthOf(item))}
-        showsHorizontalScrollIndicator={false}
-        style={{ height }}
-        testID={testID}
-      />
+      {data.length <= FEW ? (
+        <ScrollView
+          contentContainerStyle={[styles.shelf, styles.few]}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          testID={testID}
+        >
+          {data.map(one => (
+            <View key={idOf(one)}>{render(one, widthOf(one))}</View>
+          ))}
+        </ScrollView>
+      ) : (
+        <FlashList
+          contentContainerStyle={styles.shelf}
+          data={data}
+          horizontal
+          ItemSeparatorComponent={Gap}
+          keyExtractor={idOf}
+          renderItem={({ item }) => render(item, widthOf(item))}
+          showsHorizontalScrollIndicator={false}
+          style={{ height }}
+          testID={testID}
+        />
+      )}
     </View>
   );
 }
@@ -326,40 +341,6 @@ export const EntryShelf = ({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) => <CoverShelf {...shelf} data={entries} idOf={idOfEntry} shapeOf={shapeOfEntry} render={renderEntry} />;
-
-/** Room for a name on one line, so that they all look alike. */
-const NAME = 168;
-
-/** Several names beside each other, each over its few covers. */
-export function SharedShelf({ sections, style }: { sections: readonly Section[]; style?: StyleProp<ViewStyle> }) {
-  const { fontScale } = useLayout();
-  if (sections.length === 0) return null;
-  return (
-    <ScrollView
-      contentContainerStyle={styles.shared}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={style}
-      testID="shared_shelf"
-    >
-      {sections.map(({ name, entries }) => {
-        const width = shelfWidth(shapeOfEntry(entries[0]));
-        return (
-          <View key={name} style={{ width: Math.max(entries.length * (width + space.m) - space.m, NAME * fontScale) }}>
-            <Txt accessibilityRole="header" kind="heading" numberOfLines={2} style={styles.sharedName}>
-              {name}
-            </Txt>
-            <View style={styles.together}>
-              {entries.map(entry => (
-                <EntryCard key={entry.id} entry={entry} width={width} />
-              ))}
-            </View>
-          </View>
-        );
-      })}
-    </ScrollView>
-  );
-}
 
 const TILTS = [
   { right: 58, turn: '-5deg', bottom: -22 },
@@ -511,11 +492,8 @@ const styles = StyleSheet.create({
   },
   row: { paddingHorizontal: space.l, gap: space.m },
   shelf: { paddingHorizontal: space.l },
+  few: { gap: space.m, paddingBottom: space.m },
   gap: { width: space.m },
-  // Their covers stand on the same line, also where one name needs two lines and another one.
-  shared: { paddingHorizontal: space.l, paddingTop: space.m, gap: 22, alignItems: 'flex-end' },
-  sharedName: { marginBottom: 10 },
-  together: { flexDirection: 'row', gap: space.m },
   list: { width: 188, borderRadius: radius.l, overflow: 'hidden', padding: space.gutter },
   listName: { fontSize: 18, lineHeight: 22, marginBottom: 2 },
   tilted: { position: 'absolute' },

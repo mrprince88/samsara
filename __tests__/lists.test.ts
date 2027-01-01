@@ -347,7 +347,7 @@ describe('free copies', () => {
   });
 });
 
-test('the best of each kind stand for it, if they have a picture', async () => {
+test('the best of each kind stand for it, and sooner those with a picture', async () => {
   const film = (id: string, score: number, coverUrl?: string) => ({
     id,
     kind: 'film',

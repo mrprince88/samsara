@@ -9,8 +9,7 @@ import { EntryScreen } from '../screens/Entry';
 import { FilesScreen } from '../screens/Files';
 import { HighlightsScreen } from '../screens/Highlights';
 import { ItemDetailScreen } from '../screens/ItemDetail';
-import { ListScreen } from '../screens/List';
-import { ListsScreen } from '../screens/Lists';
+import { CuratedBooksScreen, ListScreen } from '../screens/List';
 import { ListenScreen } from '../screens/Listen';
 import { MineScreen } from '../screens/Mine';
 import { ReadScreen } from '../screens/Read';
@@ -70,7 +69,7 @@ function tabStack(first: 'Today' | 'Read' | 'Listen' | 'Watch' | 'Search') {
         <Stack.Screen name="Bookmarked" component={BookmarkedScreen} />
         <Stack.Screen name="Mine" component={MineScreen} />
         <Stack.Screen name="Highlights" component={HighlightsScreen} />
-        <Stack.Screen name="Lists" component={ListsScreen} />
+        <Stack.Screen name="CuratedBooks" component={CuratedBooksScreen} />
         <Stack.Screen name="List" component={ListScreen} getId={byList} />
         <Stack.Screen name="Entry" component={EntryScreen} getId={byId} />
         <Stack.Screen name="All" component={AllScreen} />

@@ -18,8 +18,8 @@ export type TabStackParams = {
   Read: { part?: ReadPart; at?: number; curated?: boolean } | undefined;
   Listen: { part?: ListenPart; at?: number } | undefined;
   Watch: { part?: WatchPart; at?: number } | undefined;
-  /** The curated lists of books. */
-  Lists: undefined;
+  /** All the curated lists of books together. */
+  CuratedBooks: undefined;
   /** One of the curated lists, at first only a section of it. */
   List: { list: string; section?: string };
   /** One thing on a curated list. */

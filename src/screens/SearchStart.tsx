@@ -3,7 +3,7 @@ import { FlashList } from '@shopify/flash-list';
 import React, { memo, useMemo, useState, type ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { coversOf, subjects } from '../data/chosen';
-import { KIND } from '../data/entryLook';
+import { KIND, pictureFor } from '../data/entryLook';
 import { useFaces, type EntryKind, type Face } from '../data/lists';
 import type { Item } from '../data/types';
 import { openPart } from '../nav/actions';
@@ -38,13 +38,13 @@ const ARTICLES = (['Culture', 'Science'] as const).map(subject => ({
 }));
 
 /** What's on the curated lists, as if it were a book. A podcast has a square picture, as recordings do. */
-const pictureOf = ({ id, kind, title, creator, cover }: Face): Picture => ({
-  itemId: id,
-  coverArt: cover ?? '',
-  title,
-  creator,
-  mediaType: kind === 'podcast' ? 'audio' : 'texts',
-  wide: KIND[kind].shape < 1,
+const pictureOf = (face: Face): Picture => ({
+  itemId: face.id,
+  coverArt: pictureFor(face) ?? '',
+  title: face.title,
+  creator: face.creator,
+  mediaType: face.kind === 'podcast' ? 'audio' : 'texts',
+  wide: KIND[face.kind].shape < 1,
 });
 
 /** A tile, or the name over those that follow. */
@@ -79,6 +79,7 @@ export function Start({ close }: { close: ReactElement }) {
   const rows: Row[] = [
     part('Comics', comics),
     part('Articles', ARTICLES),
+    ...(hasLists ? [part('Audiobooks', recordings)] : []),
     part('Radio', radio),
     ...(hasLists
       ? [
@@ -87,7 +88,6 @@ export function Start({ close }: { close: ReactElement }) {
           part('Shows', curated('tv')),
           part('Documentaries', curated('doc')),
           part('Talks', curated('talk')),
-          part('Audiobooks', recordings),
         ]
       : []),
     {
@@ -155,6 +155,7 @@ const TILTS = [
 const TileView = memo(function TileView({ tile, width }: { tile: Tile; width: number }) {
   const colors = useColors();
   const { fontScale } = useLayout();
+  const oneWord = !tile.name.includes(' ');
   const larger = Math.min(Math.max(1, fontScale), LARGEST);
   // On a small phone the covers make room for the longest names.
   const small = Math.min(1, width / ROOMY);
@@ -178,9 +179,12 @@ const TileView = memo(function TileView({ tile, width }: { tile: Tile; width: nu
     >
       {tile.pictures.slice(0, TILTS.length).map((item, i) => {
         const { right, bottom, turn } = TILTS[i];
-        const [across, down] = item.wide ? [92, 52] : item.mediaType === 'audio' ? [66, 66] : [58, 84];
+        const [across, down] = item.wide ? [108, 61] : item.mediaType === 'audio' ? [66, 66] : [58, 84];
         return (
-          <View key={item.itemId} style={[styles.picture, { right, bottom, transform: [{ rotate: turn }] }]}>
+          <View
+            key={item.itemId}
+            style={[styles.picture, { right, bottom: item.wide ? bottom + 12 : bottom, transform: [{ rotate: turn }] }]}
+          >
             <Cover
               uri={item.coverArt}
               title={item.title}
@@ -194,10 +198,12 @@ const TileView = memo(function TileView({ tile, width }: { tile: Tile; width: nu
         );
       })}
       <Txt
+        // One long word goes over the covers, and is never broken.
+        adjustsFontSizeToFit={oneWord}
         kind="title"
         maxFontSizeMultiplier={LARGEST}
-        numberOfLines={2}
-        style={[styles.name, { width: Math.min(width - 2 * space.gutter, NAME * larger) }]}
+        numberOfLines={oneWord ? 1 : 2}
+        style={[styles.name, { width: Math.min(width - 2 * space.gutter, oneWord ? width : NAME * larger) }]}
       >
         {tile.name}
       </Txt>
