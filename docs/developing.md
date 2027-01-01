@@ -40,6 +40,8 @@ Before you send a change:
 npm test && npm run typecheck && npm run lint
 ```
 
+If you've changed what counts as a word, there are tests for that in Kotlin: `./gradlew :app:testDebugUnitTest`, from `android`.
+
 ## What it talks to
 
 | What                                                              | Where it comes from                               |
@@ -107,7 +109,9 @@ React Native 0.89 with the new architecture, TypeScript, and Kotlin for the part
 - **The words of a scan** are in two small files the archive has for most books, one with the text and one that says where each page begins. Without them there's one that's many megabytes, so the ten pages around the reader are asked for one by one, and the rest joins in when it's there. `src/data/scanText.ts` puts it all together and leaves out page numbers and running heads. It makes parts of ten pages each for the player, as nobody knows where the chapters of a scan begin.
 - **Downloaded PDFs** use the same page view. Their own words are used if they make sense. Some Hindi ones hold jumbled letters, and then the archive's words come along with the download.
 - **Finding something in a book** happens on the phone, as the archive's own search inside scans no longer answers. `src/data/find.ts` goes through the paragraphs and takes no notice of capitals, accents and curly quotation marks. On the page of a scan, what was found is lit up from where the archive's text says the words are (`boxesOn` in `src/data/scans.ts`), or from the PDF itself with Android 15 and later. Whoever looks something up keeps their place: it only moves once they read on from there, and until then there's a way back.
-- **Marks** are in the table `marks`: which paragraph, from which letter to which, and the words themselves. If a text changes, `settle` in `src/data/marks.ts` looks for the words nearby. What's under a finger is found in Kotlin, from how Android laid out the text (`device/Finger.kt`), and `src/data/sentences.ts` says where a sentence begins and ends, in Hindi too. The colour is drawn behind the letters by `front/Washes.kt`, one effect for each paragraph, so a page with marks scrolls like one without.
+- **Highlights** are in the table `highlights`: from which letter of which paragraph to which, and the words themselves. If a text changes, `settle` in `src/data/highlights.ts` looks for the words nearby. The colour is drawn behind the letters by `page/Washes.kt`.
+- **Choosing words** happens in Kotlin alone (`page/SelectView.kt`), as a handle that waits for JavaScript lags behind the finger. The view stands around the pages, finds out how Android laid out the text in them, and says what was chosen once the finger lets go. What counts as a word is in `page/Words.kt`, in Hindi too, with tests in `android/app/src/test`. At the top and the bottom it scrolls on, or asks for the next page (`onTurn`).
+- **Highlights as files:** `src/data/markdown.ts` writes them and `device/Folder.kt` saves them in a folder of the reader's choosing. One that's been changed there is only written over after asking.
 - **Time left** is reckoned at about 230 words a minute, in `src/data/place.ts`.
 - **Papers** are in `src/theme/papers.ts`. Light line drawings turn into light ink on a dark page; photographs, paintings and dense engravings stay as they are.
 - **Lent-out books** open on archive.org, because only its own page can check that you've borrowed them.
