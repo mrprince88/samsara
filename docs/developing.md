@@ -40,7 +40,12 @@ Before you send a change:
 npm test && npm run typecheck && npm run lint
 ```
 
-If you've changed what counts as a word, there are tests for that in Kotlin: `./gradlew :app:testDebugUnitTest`, from `android`.
+Some things are tested in Kotlin, such as what counts as a word and how much may be unpacked: `./gradlew :app:testDebugUnitTest`, from `android`.
+
+Two things keep the app small, and both can surprise you:
+
+- `metro.config.js` leaves out parts of libraries that nothing here calls. To use one of those, take its line away first. The tests don't notice, as only the app is built that way.
+- `scripts/patterns.js` keeps patterns such as `/\p{L}+/u` as they're written. Otherwise the build spells out every letter there is, each time.
 
 ## What it talks to
 
@@ -119,13 +124,17 @@ React Native 0.89 with the new architecture, TypeScript, and Kotlin for the part
 - **Highlights as files:** `src/data/markdown.ts` writes them and `device/Folder.kt` saves them in a folder of the reader's choosing. One that's been changed there is only written over after asking.
 - **Time left** is reckoned at about 230 words a minute, in `src/data/place.ts`.
 - **Papers** are in `src/theme/papers.ts`. Light line drawings turn into light ink on a dark page; photographs, paintings and dense engravings stay as they are.
-- **Lent-out books** open on archive.org, because only its own page can check that you've borrowed them.
+- **Lent-out books** open in archive.org's own reader, inside the app, because only that can check that someone has borrowed them. It tells the app which pages it shows (`src/data/onlineReader.ts`), so the place is kept and the last page completes the book. A book that has yet to be borrowed shows a few pages only, and those don't count. `src/ui/WebPage.tsx` keeps nothing but the archive inside the app, as people type their password there.
+- **Coming back to the same line:** `useAtRest` in `src/ui/rest.ts` keeps the place once the page lies still, or when it's left before that. `landOn` in `src/ui/follow.ts` goes to a line and looks where it ended up, since a list doesn't know how high the lines above it are until it has drawn them.
+- **Unpacking** stops at a size no real book has (`device/Limited.kt`), as anybody can upload a file to the archive.
 
 A book's page shows how it begins. For about a hundred well-known books the words are in `src/data/openings.json`, taken from Project Gutenberg's texts. For others they're looked for in the book itself, and shown only if the first chapter can be told apart from what comes before it.
 
 ### Listening
 
-- **The player** is a Media3 service in Kotlin (`player/`), so it plays on without the app. `src/state/player.ts` holds what the screens know of it, and works out the position from the last snapshot instead of asking for it.
+- **The player** is a Media3 service in Kotlin (`player/`), so it plays on without the app. `src/state/player.ts` holds what the screens know of it, and works out the position from the last snapshot instead of asking for it. It takes orders from the app itself and from Android, and from no other app (`onConnect`). Only the parts of Media3 that play sound are built in.
+- **A downloaded copy** is used whenever there's one, also for what was lined up before it was downloaded: the player asks `copyOf` in `DownloadCenter.kt` each time it opens a file.
+- **Earbuds that are taken out** pause whichever app was heard last. When the phone's voice reads aloud, that's the voice and not Samsara. So `player/Presence.kt` plays a sound nobody hears along with it.
 - **From listening to reading, and back:** `src/data/both.ts` lays the chapters of a text next to the parts of its recording, by their names and by how long each would take to read out. Inside a chapter the place is reckoned from the letters, so it can be a few paragraphs off. If the chapters of the two can't be told to match, neither page offers the other.
 - **Reading aloud** is for books and articles without a recording. `src/data/aloud.ts` turns a text into parts and paragraphs, and `player/VoicePlayer.kt` has the phone's own voice say them. To the rest of the app and to Android it's a player like any other, with the lock screen, the sleep timer and the speed. Times are reckoned until a paragraph has been said. The page follows along (`src/ui/follow.ts`) until someone scrolls away.
 - **Voices** have no names on Android, only codes, so `src/data/voices.ts` gives them some that would suit anyone. The same voice has the same name on every phone with the same voices. The dial they're on (`src/ui/VoiceDial.tsx`) moves with `front/GlideView`, like the books at the top. The line above it is drawn from the sound itself (`player/Loudness.kt`).
@@ -135,6 +144,7 @@ A book's page shows how it begins. For about a hundred well-known books the word
 - **The lists** come from `/lists` of the same server as the articles, as one JSON array: what each entry is, its title, where it stands, its links and its picture. `src/state/lists.ts` asks for them once a day, and an unchanged list costs one empty answer. If the server has none, the app has no Watch tab and nothing else that needs them.
 - **Free copies** of the books on them are looked for at the Internet Archive, eight at a time (`src/data/copies.ts`). Title and author both have to be the same, and a book that wasn't there is looked for again after a month. Comics are looked for too, in English only. Most of them name no author at the archive, so a short title only counts if the upload also says that it's a comic.
 - **Nuvio:** films, shows and documentaries with an IMDb number open there (`nuvioLink` in `src/data/entryLook.ts`), if it's on the phone (`src/state/nuvio.ts`).
+- **Books and comics that aren't free anywhere** have links that look for them in libraries, at Open Library and WorldCat (`librariesFor` in `src/data/entryLook.ts`).
 - **Inside a list** everything is one wall, as on the Read page, with a button for each part over it (`src/ui/ListWall.tsx`). The lists of books are also there all together, and so are the comics (`src/screens/List.tsx`). Essays have no covers and stand in rows, and their parts on the Articles page have the signs of the article subjects (`src/ui/EssayTiles.tsx`).
 - **Posters on the Watch page** are wider than the page shows them high. Many have a frame around them, or begin with a stretch of sky or fog. `device/Frame.kt` measures both once the picture is there, and `src/ui/posterFrame.ts` lays the poster so that its frame is out of sight and something can be seen.
 - **What's bookmarked** on the lists stays on the phone, in a table of its own, so it outlives any change to them.
@@ -168,8 +178,14 @@ A book's page shows how it begins. For about a hundred well-known books the word
 
 - `src/theme/colors.ts` turns a cover into the light behind a page, its panels and its buttons. The cover gives the hue and strength; how light or dark each part is stays fixed, so text stays readable on any cover. Dark yellow looks like mud, so it becomes chestnut. Green only counts if at least a quarter of the cover is green, and even then it's muted to nearly grey.
 - `src/theme/index.tsx` holds the type sizes. Use one of its kinds, and don't set sizes in a screen: that's how pages drift apart. Headings are in Bricolage Grotesque, all other text is in Figtree, and books open in Literata, which was made for reading on screens. All three come with the app, because phones that let people choose a typeface put it in place of Android's own. They're cut down to the weights and letters in use, and letters they don't have come from Android, so every script it supports works.
-- `src/ui/motion.tsx` has the animations, and `src/ui/flight.tsx` the cover that flies from a shelf to its own page. All of it runs on the native side, and holds still when the device is set to remove animations.
 - `src/ui/dock.ts` says how much of the page the floating bars cover. Lists leave that much room at their end.
+
+### How things move
+
+- **There's one way of moving,** in `src/ui/motion.tsx`: one curve that never overshoots, and one time each for what opens, shuts and moves. Android's own part of it is in `res/anim` and `res/interpolator`. The files there have the names of react-native-screens' own and take their place, so look at them again after updating that.
+- **What's pressed turns into what it opens, and back again.** A cover flies to its page (`src/ui/flight.tsx`), and so does an article's card. A book opens out of its cover (`src/ui/Pages.tsx`, `src/ui/Opening.tsx`), and the bar grows into the player (`src/ui/Rising.tsx`), also under a finger. Plain pages, such as the settings, only fade in.
+- **The cover on a book's page does what its main button does** (`useStart` in `src/ui/starting.ts`), and both show that it's on its way (`src/state/start.ts`).
+- **All of it runs on the native side,** and holds still when the device is set to remove animations. Don't read a place on the screen from a view that's being animated: measure a plain one around it.
 
 ### Rules worth keeping
 
@@ -178,3 +194,4 @@ A book's page shows how it begins. For about a hundred well-known books the word
 - With a screen reader on, the bars stand above and below the page instead of floating over it, so that things are read in the order they're seen.
 - Colour never carries a meaning alone: a tick, a mark or words go with it.
 - Anything with a fixed height multiplies its text's share by `fontScale` from `useLayout()`. Check new screens with the device's text size at 200%.
+- A phone held sideways is wide but very low. `useLayout()` says so with `lying`: the bar at the bottom gets lower then, and the player puts its cover beside the buttons.
