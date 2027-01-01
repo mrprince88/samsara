@@ -54,6 +54,12 @@ describe('links in an article', () => {
     expect(blocks.map(linksOf)).toEqual([[['1', '#2']], [], [['↩', '#0']]]);
   });
 
+  test('take the brackets around a footnote along', () => {
+    const [block] = readArticle('<p>It is short. [<a href="#f1">1</a>] Really.</p><p><a name="f1">[1]</a> Very.</p>');
+    expect(linksOf(block)).toEqual([['[1]', '#1']]);
+    expect(spokenText(block)).toBe('It is short. Really.');
+  });
+
   test('are left out of books', () => {
     expect(readWebPage('a.html', `<p>See <a href="${SITE}">this</a></p>`)).toEqual([
       { type: 'text', text: 'See this' },

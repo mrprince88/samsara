@@ -1,4 +1,4 @@
-import type { Block, Contents, Link } from './epub';
+import { isNoteMark, type Block, type Contents, type Link } from './epub';
 import { chapterName } from './place';
 import { endOfBook } from './textBook';
 
@@ -19,16 +19,16 @@ export function romanNumber(text: string): number {
   }, 0);
 }
 
-/** The number or sign of a footnote. */
-const NOTE_MARK = /^[[(]?(?:\d{1,3}|[*†‡§]+|[↩↑^][\uFE0E\uFE0F]?)[\])]?$/u;
 /** Spelled out letter by letter, an address takes half a minute. */
 const ADDRESS = /\b(?:https?:\/\/)(?:www\.)?([^\s/?#]+)[^\s]*/gi;
 
 /** Without the marks that lead to footnotes, and back from them. */
 function withoutMarks({ text, links = [] }: { text: string; links?: readonly Link[] }): string {
   let said = text;
-  for (const { from, to, href } of [...links].reverse())
-    if (href.startsWith('#') && NOTE_MARK.test(text.slice(from, to))) said = said.slice(0, from) + said.slice(to);
+  for (const link of [...links].reverse()) {
+    const { from, to } = link;
+    if (isNoteMark(text.slice(from, to), link)) said = said.slice(0, from) + said.slice(to);
+  }
   return said;
 }
 

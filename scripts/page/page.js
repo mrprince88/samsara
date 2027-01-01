@@ -146,6 +146,19 @@
     return code;
   }
 
+  /** Old tags that only change how words look. Readability would end the paragraph at each of them. */
+  const ONLY_LOOKS = 'font, u, s, strike, big, tt, nobr, acronym';
+  function unwrapLooks(copy) {
+    for (const element of all(ONLY_LOOKS, copy)) {
+      // A whole text may stand in one of them, and then it's a box.
+      if (element.querySelector('p, div, table, ul, ol, pre, blockquote, h1, h2, h3, h4, br')) continue;
+      const span = copy.createElement('span');
+      if (element.id) span.id = element.id;
+      span.append(...element.childNodes);
+      element.replaceWith(span);
+    }
+  }
+
   function takeText() {
     const cutOff = markUnseen();
     const codes = all('pre').map(pre => (pre.querySelector('pre') ? null : codeOf(pre)));
@@ -162,6 +175,7 @@
       if (codes[i] !== null) pre.textContent = codes[i];
     });
     all('[data-samsara-unseen]', copy).forEach(element => element.remove());
+    unwrapLooks(copy);
     const article = new window.Readability(copy, { charThreshold: 400 }).parse();
     if (!article) return null;
     const body = new DOMParser().parseFromString(article.content, 'text/html').body;

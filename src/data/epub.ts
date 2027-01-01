@@ -311,7 +311,11 @@ class PageReader {
       const first = Math.max(0, starts[line] + from);
       const words = text.slice(first, Math.max(first, starts[line] + to));
       const begins = first + words.length - words.trimStart().length;
-      return words.trim() ? [{ from: begins, to: begins + words.trim().length, href }] : [];
+      const ends = begins + words.trim().length;
+      if (begins === ends) return [];
+      // The brackets around a footnote's number go with it: alone it's hard to hit.
+      const bracketed = href.startsWith('#') && text[begins - 1] === '[' && text[ends] === ']';
+      return [bracketed ? { from: begins - 1, to: ends + 1, href } : { from: begins, to: ends, href }];
     });
     return placed.length > 0 ? { links: placed } : null;
   }
@@ -411,6 +415,10 @@ export const placeLinks = (blocks: readonly Block[], placeOf: (place: string) =>
     });
     return links.length > 0 ? { ...rest, links } : rest;
   });
+
+/** The number or sign of a footnote, or the arrow back from it. */
+export const isNoteMark = (words: string, { href }: Pick<Link, 'href'>): boolean =>
+  href.startsWith('#') && /^[[(]?(?:\d{1,3}|[*†‡§]+|[↩↑^][\uFE0E\uFE0F]?)[\])]?$/u.test(words);
 
 /** The text of an article, with its links and the pictures its website has for it. */
 export function readArticle(source: string): Block[] {
