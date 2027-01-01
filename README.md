@@ -10,7 +10,7 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 ## What you can do
 
 - **Begin with Today.** Go on where you stopped, or start a film, a book, an audiobook or an essay picked for the day. If it isn't for you, ask for another.
-- **Go through the curated lists.** Books, essays, films, shows, documentaries, talks and podcasts, chosen by hand and sorted by subject. Tick off what you've finished, keep what's up next, and see which of the books are free to read or hear.
+- **Go through the curated lists.** Books, essays, films, shows, documentaries, talks and podcasts, chosen by hand and sorted by subject. Tick off what you've finished, keep what's up next, and see which of the books and comics are free to read or hear. With Nuvio on your phone, films and shows open in it.
 - **Read** novels and old illustrated books. Choose the size, the typeface and the colour of the paper, scroll down or turn pages sideways, and see how long is left in the chapter.
 - **Listen** to audiobooks while you do something else. Set the speed or a sleep timer, and every book remembers where you stopped.
 - **Switch between the two.** For about 370 audiobooks the app has the same book to read. Go from listening to reading and back, and you land at about the same place.
@@ -20,7 +20,7 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 - **Take your highlights with you.** Save them all from the settings as Markdown files, one for each book, for Obsidian or any other app for notes.
 - **Find something new.** See other well-loved books every day and the newest recordings, browse handpicked books of 24 kinds, or pick an audiobook by how much time you have.
 - **Open a comic.** Chosen series and single comics in Hindi and English, manga in English, and hundreds more comics behind them. New series join by themselves. A series shows the cover of every issue, and goes on where you stopped.
-- **Keep your books close.** What you've started, loved or downloaded is waiting on the Read page.
+- **Keep your books close.** What you've started, bookmarked or downloaded is waiting where you'd look for it: books on the Read page, films on the Watch page.
 - **Tune in to old radio.** 45 shows from the 1930s to the 1960s, from Gunsmoke to X Minus One, with nearly 10,000 episodes sorted by year.
 - **Read and listen in Hindi.** Premchand, Manto, Tagore and many more, and you can search in Hindi or English letters.
 - **Read an article a day, or eight.** Every morning there are eight to choose from, on subjects from philosophy to politics, by Aeon, The New Yorker, Nautilus and others. They open as clean pages with their own pictures, and those that only their website shows open in your browser. Browse the rest by subject, search them, and save the ones you like. What you've opened stays for a week, without a connection too.

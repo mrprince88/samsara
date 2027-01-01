@@ -54,6 +54,7 @@ If you've changed what counts as a word, there are tests for that in Kotlin: `./
 | The curated lists                                                 | `/lists` of the same server, once a day           |
 | Posters and covers on the curated lists                           | The websites the lists link to                    |
 | The text and pictures of an article                               | Its publisher's website                           |
+| An article whose website is gone                                  | web.archive.org                                   |
 | Accounts and sync                                                 | Your own Firebase project; off until you add one  |
 | Book summaries                                                    | OpenAI, with your own key; off until you add one  |
 
@@ -132,7 +133,9 @@ A book's page shows how it begins. For about a hundred well-known books the word
 ### The curated lists
 
 - **The lists** come from `/lists` of the same server as the articles, as one JSON array: what each entry is, its title, where it stands, its links and its picture. `src/state/lists.ts` asks for them once a day and when a page is pulled down, and an unchanged list costs one empty answer. If the server has none, the app has no Watch tab and nothing else that needs them.
-- **Free copies** of the books on them are looked for at the Internet Archive, eight at a time (`src/data/copies.ts`). Title and author both have to be the same, and a book that wasn't there is looked for again after a month.
+- **Free copies** of the books on them are looked for at the Internet Archive, eight at a time (`src/data/copies.ts`). Title and author both have to be the same, and a book that wasn't there is looked for again after a month. Comics are looked for too, in English only. Most of them name no author at the archive, so a short title only counts if the upload also says that it's a comic.
+- **Nuvio:** films, shows and documentaries with an IMDb number open there (`nuvioLink` in `src/data/entryLook.ts`), if it's on the phone (`src/state/nuvio.ts`).
+- **Bookmarked entries** are on a shelf called Up next, on Today and in the part of the app they belong to (`src/ui/NextShelf.tsx`).
 - **What's ticked** stays on the phone, in a table of its own, so it outlives any change to the lists.
 
 ### Articles
@@ -141,6 +144,7 @@ A book's page shows how it begins. For about a hundred well-known books the word
 - **The text** comes from the publisher's own page. `src/ui/PageReader.tsx` opens it out of sight, `scripts/page/page.js` runs inside it and hands over what it shows, and the app draws that as its own text. The page isn't asked for ads or trackers (`AD_HOSTS` in `src/data/page.ts`). A page nobody sees can't open other apps (`mayGoTo`) or download files, and its pictures aren't loaded. After a change to the script, `npm run page` writes it to `src/data/pageScripts.json`.
 - **The reader only shows what the website shows everyone.** When a page asks its reader to subscribe or sign in, or cuts its text short, the article opens in the browser instead. Such notices can come late. A website that has the means for them in its page (`mayAsk`) gets a few seconds to show one before its text is taken; any other gives its text at once. Every page is watched for some seconds more, and only then is the text kept on the phone. A website that asked for a subscription the last time (`asksReaders`) has its text shown only then too, so that nothing is taken from someone who has begun to read. `AD_HOSTS` must never have a service in it that websites use for signing in or subscribing.
 - **What was opened is kept for a week** (`keptText`), as the browser behind the page takes more memory than the rest of the app: its text, or that its website asked for a subscription. An article stays for as long as its text does, even if it's no longer listed, and the text of a saved one stays for as long as it's saved. Its pictures are in the same place on disk as the covers, which holds 120 MB (`MainApplication.kt`).
+- **A website that's gone,** or doesn't answer, is looked for at the Internet Archive, and its latest copy there is shown with its date (`src/data/pageCopy.ts`). One that turns a reader away, or asks for a subscription, isn't.
 - **Websites** open over the app in the browser chosen on the phone, with that browser's own settings (`device/Browser.kt`).
 - **Pictures** are asked for in the size they're shown in, as some publishers' originals are 30 MB. An article without one has the drawing of its subject, which `scripts/subjects.py` makes.
 
