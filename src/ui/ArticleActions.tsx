@@ -112,5 +112,5 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: DOCK_GAP },
-  next: { flex: 1, height: TAB_BAR },
+  next: { flex: 1, height: TAB_BAR, paddingHorizontal: 10 },
 });

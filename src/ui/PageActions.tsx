@@ -274,7 +274,8 @@ const NARROW = 350;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: DOCK_GAP },
-  start: { flex: 1, height: TAB_BAR },
+  // Its words are in the middle, and beside three round ones they need all of it.
+  start: { flex: 1, height: TAB_BAR, paddingHorizontal: 10 },
   round: {
     width: TAB_BAR,
     height: TAB_BAR,

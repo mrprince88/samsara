@@ -148,7 +148,11 @@ export function Button({
           </View>
         )
       )}
-      <Txt kind="heading" maxFontSizeMultiplier={inBar ? 1.3 : undefined} style={[styles.shrink, { color: front }]}>
+      <Txt
+        kind="heading"
+        maxFontSizeMultiplier={inBar ? 1.3 : undefined}
+        style={[styles.shrink, styles.centred, { color: front }]}
+      >
         {title}
       </Txt>
     </Press>
@@ -471,6 +475,7 @@ const styles = StyleSheet.create({
   iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   filled: { borderRadius: radius.pill },
   disc: { position: 'absolute', width: 42, height: 42, borderRadius: radius.pill },
+  centred: { textAlign: 'center' },
   button: {
     minHeight: 58,
     paddingHorizontal: space.l,

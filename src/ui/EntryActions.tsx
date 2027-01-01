@@ -152,5 +152,5 @@ function Hear({ id, entry, round }: { id: string; entry: Placed; round?: boolean
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: DOCK_GAP },
-  main: { flex: 1, height: TAB_BAR },
+  main: { flex: 1, height: TAB_BAR, paddingHorizontal: 10 },
 });
