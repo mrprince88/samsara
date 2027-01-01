@@ -109,7 +109,7 @@ function Chapter({
         ) : heard ? (
           <Icon name="check" size={18} color={colors.accent} />
         ) : (
-          <Txt kind="label" tone="muted" maxFontSizeMultiplier={1.4}>
+          <Txt kind="label" tone="muted" maxFontSizeMultiplier={1.4} numberOfLines={1} style={styles.number}>
             {number}
           </Txt>
         )
@@ -144,4 +144,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: space.s },
   // The rows reach further out than the sheet's title, and a list cuts off what's outside.
   list: { flex: 1, marginHorizontal: -SHEET_SIDE },
+  // A hundred and more is wider than its place.
+  number: { marginHorizontal: -8 },
 });

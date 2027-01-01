@@ -164,7 +164,7 @@ const ListenRow = memo(function ListenRow({ item, place }: { item: Item; place: 
       style={styles.row}
       testID="listen_row"
     >
-      <Txt kind="label" maxFontSizeMultiplier={1.2} tone="muted" style={styles.place}>
+      <Txt kind="label" maxFontSizeMultiplier={1.2} tone="muted" numberOfLines={1} style={styles.place}>
         {place}
       </Txt>
       <Cover box={cover} uri={item.coverArt} width={58} height={58} mediaType="audio" round={radius.m} />
@@ -196,7 +196,8 @@ const styles = StyleSheet.create({
     paddingRight: space.gutter,
     paddingVertical: 9,
   },
-  place: { width: 26, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  // Room for a hundred and more, without moving the covers.
+  place: { width: 38, marginHorizontal: -6, textAlign: 'center', fontVariant: ['tabular-nums'] },
   lines: { flex: 1, gap: 3 },
   waitingCover: { width: 58, height: 58, borderRadius: radius.m },
   waitingLines: { flex: 1, gap: 9 },
