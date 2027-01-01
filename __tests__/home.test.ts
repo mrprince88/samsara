@@ -5,7 +5,7 @@ import { itemsById } from '../src/data/library';
 import { shelvesOf } from '../src/data/shelves';
 import type { HomeSection } from '../src/data/types';
 import { inOrder, refreshLists } from '../src/state/home';
-import { dateOf, isFirstVisit, turnPages, useTurn } from '../src/state/turn';
+import { anyPlace, dateOf, isFirstVisit, turnPages, useTurn, whenNew } from '../src/state/turn';
 import { buildSections, makeShuffle } from '../src/data/homepage';
 import type { SectionPlan } from '../src/data/types';
 
@@ -20,8 +20,10 @@ const idsOf = (lists: { id: string }[][]) => lists.map(list => list.map(section 
 /** Answers for archive.org with this many books of each kind. */
 const answer = (count: number) =>
   jest.spyOn(globalThis, 'fetch').mockImplementation(async url => {
-    const kind = String(url).includes('texts') ? 'texts' : 'audio';
-    const docs = Array.from({ length: count }, (_, i) => ({
+    const asked = decodeURIComponent(String(url));
+    const kind = asked.includes('mediatype:texts AND') ? 'texts' : 'audio';
+    // Beside each list goes the question which of its books aren't for everyone: none.
+    const docs = Array.from({ length: asked.includes('collection:no-preview') ? 0 : count }, (_, i) => ({
       identifier: `${kind}${i}`,
       title: `${kind} ${i}`,
       mediatype: kind,
@@ -144,21 +146,52 @@ test('every turn has other books at the front, though the archive’s list is th
   expect(latest).toEqual(buildSections([shelf('n', { newest: true })], items as never, makeShuffle(), 0));
 });
 
-test('the pages turn every two days, when the next books are ready', () => {
+test('the pages turn every day, when the next books are ready', () => {
   const ready = (state: object) => setValue('turn', state);
   ready({ turn: 3, date: dateOf(start), ready: 4 });
   turnPages(start + 1000);
   expect(useTurn.getState().turn).toBe(3);
   turnPages(start + DAY);
-  expect(useTurn.getState().turn).toBe(3);
-  turnPages(start + 2 * DAY);
-  expect(useTurn.getState()).toMatchObject({ turn: 4, date: dateOf(start) + 2 });
+  expect(useTurn.getState()).toMatchObject({ turn: 4, date: dateOf(start) + 1 });
   // The covers for the next ones never came, so they wait until they have.
-  turnPages(start + 4 * DAY);
+  turnPages(start + 2 * DAY);
   expect(useTurn.getState().turn).toBe(4);
   ready({ ...getValue('turn', {}), ready: 5 });
-  turnPages(start + 5 * DAY);
-  expect(useTurn.getState()).toMatchObject({ turn: 5, date: dateOf(start) + 5 });
+  turnPages(start + 3 * DAY);
+  expect(useTurn.getState()).toMatchObject({ turn: 5, date: dateOf(start) + 3 });
+});
+
+test('on a bad connection the next books come after two days, though some covers are missing', async () => {
+  answer(30);
+  let asked = 0;
+  // Every other cover comes.
+  jest.mocked(Image.prefetch).mockImplementation(async () => {
+    if (asked++ % 2 === 0) throw new Error('timeout');
+    return true;
+  });
+  const day = 100;
+  const readyOn = async (days: number) => {
+    setValue('turn', { turn: 7, date: dateOf(start) + day, ready: 7 });
+    useTurn.setState({ turn: 7 });
+    await refreshLists(start + (day + days) * DAY);
+    return getValue('turn', { ready: 0 }).ready;
+  };
+  expect(await readyOn(1)).toBe(7);
+  expect(await readyOn(2)).toBe(8);
+  jest.mocked(Image.prefetch).mockRejectedValue(new Error('Network request failed'));
+  expect(await readyOn(3)).toBe(7);
+});
+
+test('not everyone who gets the app begins at the same books', () => {
+  const places = new Set(Array.from({ length: 200 }, anyPlace));
+  expect(places.size).toBeGreaterThan(10);
+  for (const place of places) expect(place >= 0 && place < 20).toBe(true);
+  // Whoever had the app before begins where they always did.
+  const before = getValue('homepageFirst', {});
+  setValue('homepageFirst', { at: 1, seed: 2 });
+  expect(whenNew()).toEqual({ at: 1, seed: 2, place: 0 });
+  setValue('homepageFirst', before);
+  expect(whenNew()).toHaveProperty('place', expect.any(Number));
 });
 
 test('without a connection the lists stay, and it is asked for again next time', async () => {

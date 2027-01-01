@@ -16,7 +16,7 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 - **Search everything at once.** One field finds books, audiobooks, comics and articles. It suggests while you type, puts what you most likely meant first, and shows at a glance what's to read and what's to hear.
 - **Find a sentence again.** Search inside the book you're reading, old scans too. Hold a word to highlight it, and drag over as much as you like: half a sentence, or three paragraphs. There are four colours and room for a note, and everything you've highlighted is listed beside the chapters.
 - **Take your highlights with you.** Save them all from the settings as Markdown files, one for each book, for Obsidian or any other app for notes.
-- **Find something new.** See other well-loved books every two days and the newest recordings, browse handpicked books of 24 kinds, or pick an audiobook by how much time you have.
+- **Find something new.** See other well-loved books every day and the newest recordings, browse handpicked books of 24 kinds, or pick an audiobook by how much time you have.
 - **Open a comic.** Chosen series and single comics in Hindi and English, manga in English, and hundreds more comics behind them. New series join by themselves. A series shows the cover of every issue, and goes on where you stopped.
 - **Keep your books close.** What you've started, loved or downloaded is waiting on the first page.
 - **Tune in to old radio.** 45 shows from the 1930s to the 1960s, from Gunsmoke to X Minus One, with nearly 10,000 episodes sorted by year.

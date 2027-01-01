@@ -120,7 +120,7 @@ export interface SectionPlan {
   label: string;
   ids: string[];
   shuffle: boolean;
-  /** Newest first, which it stays. Other lists begin further on every two days. */
+  /** Newest first, which it stays. Other lists begin further on every day. */
   newest?: boolean;
 }
 
