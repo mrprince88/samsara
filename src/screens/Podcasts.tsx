@@ -5,14 +5,16 @@ import { lightOf } from '../data/entryLook';
 import { bySection, type Placed } from '../data/lists';
 import { openEntry, openList } from '../nav/actions';
 import { useFrontWhen } from '../state/book';
+import { PODCASTS } from '../state/lists';
 import { pickAnother, useDate, usePicks } from '../state/picks';
 import { radius, space, useColors, useLayout } from '../theme';
 import { Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
-import { EntryCover, EntryShelf, OnCard, openLink } from '../ui/entry';
+import { EntryCover, EntryShelf, markEntry, OnCard, openLink } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
 import { Press } from '../ui/motion';
+import { NextShelf } from '../ui/NextShelf';
 import { PullDown } from '../ui/PullDown';
 import { useClockShade } from '../ui/screen';
 
@@ -44,6 +46,7 @@ export function Podcasts({
             <Glow height={TOP_LIGHT} />
             {top}
             {podcast ? <ForToday entry={podcast} /> : null}
+            <NextShelf kinds={PODCASTS} style={styles.next} />
           </View>
         }
         onScroll={onScroll}
@@ -101,6 +104,13 @@ function ForToday({ entry }: { entry: Placed }) {
             />
           ) : null}
           <OnCard
+            icon={entry.mark === 'next' ? 'bookmark_filled' : 'bookmark'}
+            label={`Up next: ${entry.title}`}
+            selected={entry.mark === 'next'}
+            onPress={() => markEntry(entry, 'next')}
+            testID="podcast_next"
+          />
+          <OnCard
             icon="shuffle"
             label="Another podcast"
             onPress={() => pickAnother('podcast')}
@@ -114,6 +124,7 @@ function ForToday({ entry }: { entry: Placed }) {
 
 const styles = StyleSheet.create({
   front: { paddingBottom: 18 },
+  next: { marginTop: 18 },
   shelf: { paddingBottom: 18 },
   today: {
     flexDirection: 'row',

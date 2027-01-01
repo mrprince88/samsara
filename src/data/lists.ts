@@ -1,4 +1,5 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
+import { useMemo } from 'react';
 import { articlesApi } from '../config';
 import { all, first, getValue, setValue, useLive, write, writeBatch } from './db';
 import { ask } from './http';
@@ -263,6 +264,12 @@ export const useUpNext = (): Placed[] =>
     [],
   );
 
+/** The same for one part of the app. */
+export function useNextOf(kinds: readonly EntryKind[]): Placed[] {
+  const next = useUpNext();
+  return useMemo(() => next.filter(({ kind }) => kinds.includes(kind)), [next, kinds]);
+}
+
 /** Entries with every word in their title or the names that go with them, those with the words in their title first. */
 export function findEntries(term: string): Placed[] {
   const words = plainWords(term).match(/[\p{L}\p{N}']+/gu) ?? [];
@@ -301,10 +308,10 @@ export const copiesOf = (id: string): Copies | null =>
 /** How long until a book that wasn't there is looked for again. */
 const A_MONTH = 30 * 24 * 60 * 60 * 1000;
 
-/** The books that haven't been looked for yet, or a while ago and in vain. */
+/** The books and comics that haven't been looked for yet, or a while ago and in vain. Few comics say who made them. */
 export const booksToLookFor = (now: number): Placed[] =>
   entriesWhere(
-    `entry_places.kind = 'book' AND creator IS NOT NULL
+    `((entry_places.kind = 'book' AND creator IS NOT NULL) OR entry_places.kind IN ('comic', 'manga'))
       AND (entry_copies.at IS NULL OR (entry_copies.at < ? AND (read IS NULL OR listen IS NULL)))`,
     [now - A_MONTH],
   );

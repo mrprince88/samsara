@@ -13,6 +13,7 @@ import { EntryShelf } from '../ui/entry';
 import { EntryFeature } from '../ui/EntryFeature';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
+import { NextShelf } from '../ui/NextShelf';
 import { PartNames } from '../ui/PartNames';
 import { PullDown } from '../ui/PullDown';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
@@ -132,6 +133,7 @@ function ToWatch({
         ListHeaderComponent={
           <View style={styles.front}>
             <EntryFeature entries={entries} shown={shown} top={top} wide={wide} />
+            <NextShelf kinds={kinds} style={styles.next} />
           </View>
         }
         onScroll={onScroll}
@@ -168,6 +170,7 @@ const styles = StyleSheet.create({
   waitingShelf: { flexDirection: 'row', gap: space.m, marginTop: 78 },
   waitingPoster: { width: 110, height: 163, borderRadius: radius.m },
   front: { paddingBottom: 22 },
+  next: { marginTop: 22 },
   shelf: { paddingBottom: 18 },
   list: { paddingHorizontal: space.l, paddingTop: 6, paddingBottom: 2 },
 });

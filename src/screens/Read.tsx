@@ -24,6 +24,7 @@ import { CountedName, EntryShelf, ListCards } from '../ui/entry';
 import { Lights } from '../ui/Lights';
 import { PartNames } from '../ui/PartNames';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
+import { NextShelf } from '../ui/NextShelf';
 import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
 import { HomeTop } from '../ui/Side';
@@ -77,6 +78,7 @@ function ComicsPart({ shown, top }: { shown: boolean; top: React.ReactNode }) {
       above={
         comics.length > 0 ? (
           <>
+            <NextShelf kinds={COMIC_KINDS} style={styles.curated} />
             <EntryShelf
               name="Curated comics"
               count={String(comics.length)}
@@ -136,6 +138,7 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
             <View style={styles.header}>
               <Front items={front} shown={shown} top={top} />
               <Shelf side="read" style={styles.shelf} />
+              <NextShelf kinds={ONLY_BOOKS} style={styles.ownShelf} />
               <CuratedLists />
               <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>

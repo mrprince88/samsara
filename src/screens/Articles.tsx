@@ -4,7 +4,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { originOf, sourceOf, useArticles, useSavedArticles, useSubjectCounts, type Article } from '../data/articles';
-import { bySection, useEntriesOf, useListsOf } from '../data/lists';
+import { bySection, useEntriesOf, useListsOf, useNextOf } from '../data/lists';
 import { openList } from '../nav/actions';
 import type { Nav } from '../nav/types';
 import { openDay, useToday } from '../state/articles';
@@ -18,6 +18,7 @@ import { cardTitleSize } from '../ui/cardTitle';
 import { useDockHeight, useDockSpace, usePane } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import { Lights, useFront } from '../ui/Lights';
+import { EntryRow } from '../ui/entry';
 import { glideTo, Press } from '../ui/motion';
 import { PARTS_HEIGHT } from '../ui/PartNames';
 import { Layer } from '../ui/screen';
@@ -307,7 +308,7 @@ const Card = memo(function Card({ article, width, height }: { article: Article; 
         </View>
         <ArticlePicture article={article} width={width} />
       </Press>
-      <View style={styles.cardHeart}>
+      <View style={styles.cardBookmark}>
         <SaveButton article={article} ink={ink} />
       </View>
     </View>
@@ -442,6 +443,7 @@ function Saved() {
   const navigation = useNavigation<Nav>();
   const bottom = useDockSpace();
   const saved = useSavedArticles();
+  const next = useNextOf(ESSAYS);
   const open = useCallback((article: Article) => navigation.navigate('Article', { id: article.id }), [navigation]);
   const shown = useRef(new Animated.Value(0)).current;
   useEffect(() => glideTo(shown, 1, 220), [shown]);
@@ -451,10 +453,29 @@ function Saved() {
         contentContainerStyle={{ paddingTop: space.s, paddingBottom: bottom }}
         data={saved}
         keyExtractor={article => article.id}
+        ListHeaderComponent={
+          next.length > 0 ? (
+            <View>
+              <Txt accessibilityRole="header" kind="title" style={styles.savedName}>
+                Essays up next
+              </Txt>
+              {next.map(essay => (
+                <EntryRow key={essay.id} entry={essay} ticks />
+              ))}
+              {saved.length > 0 ? (
+                <Txt accessibilityRole="header" kind="title" style={[styles.savedName, styles.secondName]}>
+                  Saved articles
+                </Txt>
+              ) : null}
+            </View>
+          ) : null
+        }
         ListEmptyComponent={
-          <Txt style={styles.noneSaved} tone="muted">
-            Press the heart on an article to keep it here.
-          </Txt>
+          next.length > 0 ? null : (
+            <Txt style={styles.noneSaved} tone="muted">
+              Press the bookmark on an article to keep it here.
+            </Txt>
+          )
         }
         renderItem={({ item }) => <ArticleRow article={item} size={88} round={18} onOpen={open} />}
         showsVerticalScrollIndicator={false}
@@ -468,6 +489,8 @@ const CARD_EDGE = 22;
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  savedName: { paddingHorizontal: space.l, paddingBottom: space.xs },
+  secondName: { paddingTop: space.m },
   chipRow: { flexGrow: 0 },
   chips: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.s },
   essayName: { fontSize: 18, lineHeight: 22, marginBottom: 2 },
@@ -476,11 +499,11 @@ const styles = StyleSheet.create({
   card: { borderRadius: 26, overflow: 'hidden', boxShadow: '0px -6px 24px #00000047' },
   dim: { ...StyleSheet.absoluteFill, borderRadius: 26 },
   cardWords: { paddingTop: CARD_EDGE, paddingHorizontal: CARD_EDGE, paddingBottom: space.gutter },
-  // The heart is beside it.
+  // The bookmark is beside it.
   cardSubject: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 28, marginRight: 40 },
   cardTitle: { marginTop: 14, fontWeight: '800' },
   cardSource: { marginTop: space.m, fontWeight: '500' },
-  cardHeart: { position: 'absolute', top: space.m, right: space.m },
+  cardBookmark: { position: 'absolute', top: space.m, right: space.m },
   end: { padding: CARD_EDGE, paddingTop: 26 },
   endTitle: { fontSize: 38, lineHeight: 40, fontWeight: '800', letterSpacing: -1.1, marginBottom: 10 },
   endSigns: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', rowGap: 22 },

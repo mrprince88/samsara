@@ -1,4 +1,5 @@
 import type { NavigationProp, NavigatorScreenParams, RouteProp } from '@react-navigation/native';
+import type { EntryKind } from '../data/lists';
 import type { Collection } from '../data/ours';
 import type { Item, LookupField, SearchSide, Side } from '../data/types';
 import type { HeardAt } from '../state/together';
@@ -23,7 +24,8 @@ export type TabStackParams = {
   Entry: { id: string };
   /** What's up next, and how far someone has come. */
   Yours: undefined;
-  UpNext: undefined;
+  /** All of it, or what belongs to one part of the app. */
+  UpNext: { kinds: readonly EntryKind[] } | undefined;
   /** Everything that was highlighted, book by book. */
   Highlights: undefined;
   Subject: { subject: Subject };
