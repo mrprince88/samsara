@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useColors } from '../theme';
 import { glideTo } from './motion';
@@ -16,14 +16,11 @@ const GOING = { inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [1, 0.92, 0.71
 export function Glow({ color, height, style }: { color?: string; height?: number; style?: StyleProp<ViewStyle> }) {
   const { glow } = useColors();
   const wanted = color ?? glow;
-  const [lights, setLights] = useState({ now: wanted, before: wanted });
-  if (lights.now !== wanted) setLights({ now: wanted, before: lights.now });
-  const shown = useRef(new Animated.Value(1)).current;
-  useLayoutEffect(() => {
-    if (lights.now === lights.before) return;
-    shown.setValue(0);
-    glideTo(shown, 1, 600);
-  }, [shown, lights]);
+  // Each change has a value of its own, as one that's set back would show the next light for a moment before it comes.
+  const [lights, setLights] = useState(() => ({ now: wanted, before: wanted, shown: new Animated.Value(1) }));
+  if (lights.now !== wanted) setLights({ now: wanted, before: lights.now, shown: new Animated.Value(0) });
+  const { shown } = lights;
+  useEffect(() => glideTo(shown, 1, 600), [shown]);
   return (
     <View pointerEvents="none" style={[styles.glow, height ? { height } : styles.full, style]}>
       {lights.before === lights.now ? null : (
