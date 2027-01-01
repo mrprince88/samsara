@@ -12,8 +12,10 @@ import {
 } from 'react-native';
 import { findArticles, type Article } from '../data/articles';
 import { isKindOfBook } from '../data/chosen';
+import { lightOf } from '../data/entryLook';
 import { isComicItem, type Best } from '../data/found';
 import { useIsLoved, type Edition } from '../data/library';
+import { findEntries, type Placed } from '../data/lists';
 import { showOf } from '../data/ours';
 import { formatLength, headline } from '../data/text';
 import type { Item, Side } from '../data/types';
@@ -21,8 +23,9 @@ import type { Nav } from '../nav/types';
 import { Player } from '../native';
 import { setLoved } from '../state/account';
 import { setFrontBook } from '../state/book';
+import { useHasLists } from '../state/lists';
 import { useCurrentTrack, usePlayer } from '../state/player';
-import { chooseKind, findOthers, runSearch, sideFrom, useSearch, type Kind } from '../state/search';
+import { chooseKind, findOthers, runSearch, sideFrom, useSearch, type Fetched, type Kind } from '../state/search';
 import { playNow, readOn } from '../state/start';
 import { radius, space, useColors, useLayout } from '../theme';
 import { subjectLook } from '../theme/subjects';
@@ -32,6 +35,7 @@ import { bookLabel, countOf, kindName, SHARP, SOFT } from '../ui/book';
 import type { IconName } from '../ui/icons';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
+import { EntryRow } from '../ui/entry';
 import { openBook } from '../ui/flight';
 import { Appear, Burst, Press } from '../ui/motion';
 import { CardShelf, ShelfName } from '../ui/OwnShelf';
@@ -41,14 +45,27 @@ import { besideButtons, SearchTop } from '../ui/SearchTop';
 
 const KINDS: readonly { kind: Kind | 'all'; title: string }[] = [
   { kind: 'all', title: 'All' },
+  { kind: 'curated', title: 'Curated' },
   { kind: 'read', title: 'Books' },
   { kind: 'listen', title: 'Audiobooks' },
   { kind: 'comics', title: 'Comics' },
   { kind: 'articles', title: 'Articles' },
 ];
-const NAME: Record<Kind, string> = { read: 'Books', listen: 'Audiobooks', comics: 'Comics', articles: 'Articles' };
+const NAME: Record<Kind, string> = {
+  curated: 'Curated',
+  read: 'Books',
+  listen: 'Audiobooks',
+  comics: 'Comics',
+  articles: 'Articles',
+};
 
-const SIGN: Record<Kind, IconName> = { read: 'book', listen: 'audio', comics: 'book', articles: 'article' };
+const SIGN: Record<Kind, IconName> = {
+  curated: 'bookmark',
+  read: 'book',
+  listen: 'audio',
+  comics: 'book',
+  articles: 'article',
+};
 
 const HOUR = 3600;
 const LASTING = [
@@ -73,8 +90,10 @@ const ALL_OF_IT = 2000;
 
 type Row =
   | { type: 'best'; key: string; best: Best }
-  | { type: 'shelf'; key: string; kind: Exclude<Kind, 'articles'>; items: readonly Item[] | null }
-  | { type: 'heading'; key: string; more: boolean }
+  | { type: 'shelf'; key: string; kind: Fetched; items: readonly Item[] | null }
+  | { type: 'heading'; key: string; of: 'articles' | 'curated'; more: boolean }
+  | { type: 'entry'; key: string; entry: Placed }
+  | { type: 'free'; key: string }
   | { type: 'article'; key: string; article: Article }
   | { type: 'book' | 'recording'; key: string; book: Edition; place: number }
   | { type: 'edition'; key: string; item: Item }
@@ -116,16 +135,20 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
   // An article isn't about crime because it has the word in it, as a book under that name is.
   const articles = useMemo(() => (by === 'subject' && kind === 'all' ? [] : findArticles(term)), [by, kind, term]);
   const side = sideFrom(from);
+  const hasLists = useHasLists();
+  const entries = useMemo(() => (hasLists && by !== 'subject' ? findEntries(term) : []), [by, hasLists, term]);
   const isLooking = status === 'loading';
 
   // What was found first lights the page.
   const front = best && (best[side] ?? firstOf(best));
   const subject = articles[0]?.subject;
+  const { key: litBy, picture: light } = entries[0] ? lightOf(entries[0]) : { key: undefined, picture: undefined };
   useFocusEffect(
     useCallback(() => {
-      if (front) setFrontBook({ key: front.itemId, picture: front.coverArt });
+      if (litBy) setFrontBook({ key: litBy, picture: light });
+      else if (front) setFrontBook({ key: front.itemId, picture: front.coverArt });
       else if (subject) setFrontBook({ key: `subject/${subject}`, picture: subjectLook(subject).cover });
-    }, [front, subject]),
+    }, [front, light, litBy, subject]),
   );
 
   const open = useCallback(
@@ -142,7 +165,7 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
     [navigation],
   );
 
-  const shelf = (which: Exclude<Kind, 'articles'>): Row[] => {
+  const shelf = (which: Fetched): Row[] => {
     const books = found[which];
     if (!books)
       return failed[which] || which === 'comics' ? [] : [{ type: 'shelf', key: which, kind: which, items: null }];
@@ -156,30 +179,34 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
     articles.length === 0
       ? []
       : [
-          { type: 'heading', key: 'articles', more: articles.length > LISTED },
+          { type: 'heading', key: 'articles', of: 'articles', more: articles.length > LISTED },
           ...articles.slice(0, LISTED).map((article): Row => ({ type: 'article', key: article.id, article })),
         ];
+  const asEntry = (entry: Placed): Row => ({ type: 'entry', key: `entry/${entry.id}`, entry });
+  // They're on the phone, so they're there at once, and what the archive finds comes under them.
+  const curated: Row[] =
+    entries.length === 0
+      ? []
+      : [
+          { type: 'heading', key: 'curated', of: 'curated', more: entries.length > LISTED },
+          ...entries.slice(0, LISTED).map(asEntry),
+        ];
   const everything = (): Row[] => {
-    if (isLooking) return [{ type: 'looking', key: 'looking' }];
+    if (isLooking) return [...curated, { type: 'looking', key: 'looking' }];
     // What's closest to the words goes first, and then what someone came for.
     const main: Kind = best?.read && isComicItem(best.read) ? 'comics' : best?.[side] || !best ? side : other(side);
-    const order = [
-      ...new Set<Kind>([
-        ...(from === 'articles' ? (['articles'] as const) : []),
-        main,
-        'read',
-        'listen',
-        'comics',
-        'articles',
-      ]),
-    ];
-    const rows = order.flatMap(which => (which === 'articles' ? listed() : shelf(which)));
-    if (best) return [{ type: 'best', key: 'best', best }, ...rows];
-    return rows.length > 0 ? rows : [{ type: 'nothing', key: 'nothing' }];
+    const order = [...new Set<Kind>([main, 'read', 'listen', 'comics', 'articles'])];
+    const rows = order.flatMap(which => (which === 'articles' ? listed() : which === 'curated' ? [] : shelf(which)));
+    const free: Row[] = best ? [{ type: 'best', key: 'best', best }, ...rows] : rows;
+    if (curated.length > 0 && free.length > 0) return [...curated, { type: 'free', key: 'free' }, ...free];
+    return curated.length + free.length > 0 ? [...curated, ...free] : [{ type: 'nothing', key: 'nothing' }];
   };
   const ofKind = (which: Kind): Row[] => {
-    if (which === 'articles') {
-      const rows = articles.map((article): Row => ({ type: 'article', key: article.id, article }));
+    if (which === 'articles' || which === 'curated') {
+      const rows =
+        which === 'curated'
+          ? entries.map(asEntry)
+          : articles.map((article): Row => ({ type: 'article', key: article.id, article }));
       return rows.length > 0 ? rows : [{ type: 'nothing', key: 'nothing' }];
     }
     const all = found[which];
@@ -252,12 +279,16 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
       case 'heading':
         return (
           <ShelfName
-            name={NAME.articles}
-            icon={SIGN.articles}
-            onAll={row.more ? () => chooseKind('articles') : undefined}
-            testID="found_articles"
+            name={row.of === 'curated' ? 'On the curated lists' : NAME.articles}
+            icon={row.of === 'curated' ? undefined : SIGN.articles}
+            onAll={row.more ? () => chooseKind(row.of) : undefined}
+            testID={`found_${row.of}`}
           />
         );
+      case 'free':
+        return <ShelfName name="Free to read and hear" testID="found_free" />;
+      case 'entry':
+        return <EntryRow entry={row.entry} />;
       case 'article':
         return <ArticleRow article={row.article} size={70} round={radius.m} onOpen={openArticle} />;
       case 'book':
@@ -344,7 +375,13 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
         return (
           <FullMessage
             icon="search"
-            title={kind === 'all' ? 'Nothing found' : `No ${NAME[kind].toLowerCase()} found`}
+            title={
+              kind === 'all'
+                ? 'Nothing found'
+                : kind === 'curated'
+                ? 'Not on the curated lists'
+                : `No ${NAME[kind].toLowerCase()} found`
+            }
             text={
               kind === 'listen' && lasting > 0
                 ? 'None of these are that length. Try another.'
@@ -400,7 +437,7 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
               keyboardShouldPersistTaps="handled"
               showsHorizontalScrollIndicator={false}
             >
-              {KINDS.map(option => (
+              {KINDS.filter(option => hasLists || option.kind !== 'curated').map(option => (
                 <Chip
                   key={option.kind}
                   title={option.title}

@@ -1,33 +1,101 @@
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { lightOf } from '../data/entryLook';
+import { useEntriesOf, useListsOf } from '../data/lists';
 import { HINDI } from '../data/query';
 import { shelvesOf } from '../data/shelves';
 import type { Item } from '../data/types';
-import { setFrontBook } from '../state/book';
+import { openList } from '../nav/actions';
+import type { Nav, ReadPart, Route } from '../nav/types';
+import { setFrontBook, useFrontWhen } from '../state/book';
 import { useSubject } from '../state/browse';
 import { useHomeSections, useHomeUpkeep } from '../state/home';
+import { COMIC_KINDS, ONLY_BOOKS } from '../state/lists';
 import { useTurn } from '../state/turn';
+import { useOwnShelf } from '../state/week';
 import { space, useLayout } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
 import { STAGGER, WallBook } from '../ui/book';
 import { Deck, deckStep } from '../ui/Deck';
 import { useDockSpace } from '../ui/dock';
+import { CountedName, EntryShelf, ListCards } from '../ui/entry';
 import { Lights } from '../ui/Lights';
-import { Screen, useClockShade } from '../ui/screen';
+import { PartNames } from '../ui/PartNames';
+import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
 import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
 import { HomeTop } from '../ui/Side';
 import { SubjectBar, SubjectEnd } from '../ui/Subjects';
+import { Comics } from './All';
+import { Articles } from './Articles';
 
 const GAP = 14;
 const MARGIN = space.l - GAP / 2;
 /** Books that arrive late mustn't push the page along. */
 const STAY_PUT = { disabled: true };
 
+const PARTS: readonly ReadPart[] = ['Books', 'Comics', 'Articles'];
+
+/** Everything to read, in three parts. Each stays where it was left while someone looks at another. */
 export function ReadScreen() {
   useHomeUpkeep();
+  const params = useRoute<Route<'Read'>>().params;
+  const [part, setPart] = useParts<ReadPart>('Books', params);
+  const top = (
+    <>
+      <HomeTop />
+      <PartNames label="Read" names={PARTS} part={part} onChoose={setPart} />
+    </>
+  );
+  return (
+    <Screen>
+      <Parted part="Books" open={part}>
+        <Books shown={part === 'Books'} top={top} />
+      </Parted>
+      <Parted part="Comics" open={part}>
+        <ComicsPart shown={part === 'Comics'} top={top} />
+      </Parted>
+      <Parted part="Articles" open={part}>
+        <Articles shown={part === 'Articles'} top={top} />
+      </Parted>
+    </Screen>
+  );
+}
+
+/** The comics on the curated lists, and the free ones under them. */
+function ComicsPart({ shown, top }: { shown: boolean; top: React.ReactNode }) {
+  const comics = useEntriesOf(COMIC_KINDS);
+  const own = useOwnShelf('comics');
+  const first = comics.find(({ colour, mark }) => colour && mark !== 'done');
+  const light = first ? lightOf(first) : own[0] && { key: own[0].itemId, picture: own[0].coverArt };
+  useFrontWhen(shown, light?.key, light?.picture);
+  return (
+    <Comics
+      top={top}
+      above={
+        comics.length > 0 ? (
+          <>
+            <EntryShelf
+              name="Curated comics"
+              count={String(comics.length)}
+              entries={comics}
+              onAll={() => openList(comics[0].list)}
+              style={styles.curated}
+              testID="curated_comics"
+            />
+            <Txt accessibilityRole="header" kind="title" style={styles.free}>
+              Free to read
+            </Txt>
+          </>
+        ) : null
+      }
+    />
+  );
+}
+
+function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const { width, wide } = useLayout();
   const { height } = useWindowDimensions();
   const bottom = useDockSpace();
@@ -53,7 +121,7 @@ export function ReadScreen() {
   );
 
   return (
-    <Screen>
+    <>
       <View onLayout={e => setRoom(e.nativeEvent.layout.width)} style={styles.flex}>
         <FlashList
           // Another day's page begins at its top.
@@ -66,10 +134,10 @@ export function ReadScreen() {
           ListFooterComponent={books.length > 0 ? <SubjectEnd browsed={browsed} /> : null}
           ListHeaderComponent={
             <View style={styles.header}>
-              <Front items={front} />
+              <Front items={front} shown={shown} top={top} />
               <Shelf side="read" style={styles.shelf} />
+              <CuratedLists />
               <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
-              <OwnShelf shelf="comics" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>
                 Find your next one
               </Txt>
@@ -105,11 +173,24 @@ export function ReadScreen() {
         />
       </View>
       {shade}
-    </Screen>
+    </>
   );
 }
 
-function Front({ items }: { items: Item[] }) {
+/** The curated lists of books. They aren't there for whoever has none. */
+function CuratedLists() {
+  const navigation = useNavigation<Nav>();
+  const lists = useListsOf(ONLY_BOOKS);
+  if (lists.length === 0) return null;
+  return (
+    <View style={styles.lists}>
+      <CountedName name="Curated lists" count="All" onAll={() => navigation.navigate('Lists')} testID="all_curated" />
+      <ListCards lists={lists} />
+    </View>
+  );
+}
+
+function Front({ items, shown, top }: { items: Item[]; shown: boolean; top: React.ReactNode }) {
   const { width } = useLayout();
   const x = useRef(new Animated.Value(0)).current;
   const at = useRef(0);
@@ -122,11 +203,16 @@ function Front({ items }: { items: Item[] }) {
     },
     [items],
   );
-  useFocusEffect(useCallback(() => show(at.current), [show]));
+  useFocusEffect(
+    useCallback(() => {
+      if (shown) show(at.current);
+    }, [show, shown]),
+  );
   return (
     <View>
       <Lights items={items} x={x} step={step} />
-      <HomeTop />
+      {top}
+      <View style={styles.underNames} />
       {items.length > 0 ? (
         <Deck items={items} x={x} onFront={show} />
       ) : (
@@ -165,6 +251,10 @@ const styles = StyleSheet.create({
   waitingBook: { marginBottom: 22 },
   waitingTitle: { height: 16, borderRadius: 6, marginTop: 12 },
   waitingName: { height: 12, borderRadius: 6, marginTop: 8 },
+  underNames: { height: space.m },
+  curated: { marginTop: space.s },
+  free: { paddingHorizontal: space.l, marginTop: 18 },
+  lists: { marginTop: 18 },
   shelf: { marginTop: 22 },
   // Its cards end in room for a second line of title.
   ownShelf: { marginTop: 14 },

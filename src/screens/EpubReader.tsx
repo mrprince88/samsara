@@ -18,6 +18,7 @@ import { loadBeginning, loadBook } from '../data/openBook';
 import { recordingOf } from '../data/twins';
 import { chapterAt, chapterName, minutesInto, minutesLeft, sayMinutes } from '../data/place';
 import { formatSize } from '../data/text';
+import type { LookAt } from '../nav/types';
 import { Device, Downloads, SelectView } from '../native';
 import { readAloud, useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { showMessage } from '../state/messages';
@@ -67,6 +68,7 @@ export function EpubReader({
   fileId,
   itemId,
   heard,
+  look,
   uri,
   title,
   author,
@@ -78,6 +80,8 @@ export function EpubReader({
   itemId: string;
   /** Where someone was in its recording, if they come from there. */
   heard?: HeardAt;
+  /** Something to look at in it, such as what was highlighted. */
+  look?: LookAt;
   /** A file on the device, or an https address to read it from. */
   uri: string;
   title: string;
@@ -268,6 +272,17 @@ export function EpubReader({
     if (listening) showMessage(where, { title: 'Go back', onPress: () => jump.current(before) });
     else say(where);
   };
+  // Whoever comes for something in it is shown that, once all of the book is there.
+  const looked = useRef<number | null>(null);
+  const finder = useRef(lookUp);
+  useEffect(() => {
+    finder.current = lookUp;
+  });
+  useEffect(() => {
+    if (!look || !texts || looked.current === look.at) return;
+    looked.current = look.at;
+    finder.current(look);
+  }, [look, texts]);
   const goBack = () => {
     setLit(null);
     goTo(glance?.before ?? place);

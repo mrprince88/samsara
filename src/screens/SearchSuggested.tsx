@@ -1,17 +1,22 @@
 import { useNavigation } from '@react-navigation/native';
-import React, { useDeferredValue, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { Article } from '../data/articles';
 import { sourceOf } from '../data/articles';
+import { entryLabel, KIND, lineFor } from '../data/entryLook';
+import { findEntries, type Placed } from '../data/lists';
 import { openedBy, type Place, type Suggestion } from '../data/suggest';
 import type { Item, Side } from '../data/types';
+import { openEntry } from '../nav/actions';
 import type { Nav } from '../nav/types';
+import { useHasLists } from '../state/lists';
 import { runSearch, sideFrom, useSearch, useSuggestions } from '../state/search';
 import { radius, space, useColors } from '../theme';
 import { Icon, Skeleton, Txt } from '../ui/base';
 import { bookLabel, kindName, lineOf } from '../ui/book';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
+import { EntryCover, EssaySign } from '../ui/entry';
 import { openBook } from '../ui/flight';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
@@ -30,8 +35,14 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
   const term = useDeferredValue(typed);
   const side = useSearch(s => sideFrom(s.from));
   const { places, writer, books, articles, asking } = useSuggestions(term);
-  const isEmpty = places.length + books.length + articles.length === 0 && !writer;
-  const count = places.length + books.length + articles.length + (writer ? 1 : 0);
+  const hasLists = useHasLists();
+  // One letter is in nearly everything.
+  const entries = useMemo(
+    () => (hasLists && term.length > 1 ? findEntries(term).slice(0, MOST_ENTRIES) : []),
+    [hasLists, term],
+  );
+  const isEmpty = places.length + books.length + articles.length + entries.length === 0 && !writer;
+  const count = places.length + books.length + articles.length + entries.length + (writer ? 1 : 0);
   useEffect(() => {
     if (count === 0) return;
     const timer = setTimeout(() => say(`${count} suggestion${count === 1 ? '' : 's'}`), 900);
@@ -66,6 +77,9 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
               <Marked text={writer} typed={term} />
             </Round>
           ) : null}
+          {entries.map(entry => (
+            <EntryLine key={entry.id} entry={entry} typed={term} />
+          ))}
           {places.map(place => {
             const name = place.type === 'shelf' ? SHELF_NAME[place.shelf] : place.name;
             return (
@@ -247,6 +261,38 @@ const SignButton = ({ icon, label, item }: { icon: IconName; label: string; item
   </Press>
 );
 
+/** Something on a curated list. What it is comes first. */
+function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
+  const { name, sign, shape } = KIND[entry.kind];
+  const isEssay = entry.kind === 'essay';
+  const line = [name, lineFor(entry) === name ? null : lineFor(entry), 'Curated'].filter(Boolean).join(' · ');
+  return (
+    <Press
+      accessibilityLabel={`${entryLabel(entry)}, on a curated list`}
+      accessibilityRole="button"
+      onPress={() => openEntry(entry)}
+      shrink={0.98}
+      style={styles.row}
+      testID="suggested_entry"
+    >
+      <View style={styles.cover}>
+        {isEssay ? (
+          <EssaySign section={entry.section} size={COVER} />
+        ) : (
+          <EntryCover entry={entry} width={COVER} height={shape > 1 ? TALL : COVER} round={shape > 1 ? 5 : 10} />
+        )}
+      </View>
+      <View style={styles.words}>
+        <Marked text={entry.title} typed={typed} />
+        <Txt kind="label" numberOfLines={1} tone="muted">
+          {line}
+        </Txt>
+      </View>
+      <Sign icon={sign} />
+    </Press>
+  );
+}
+
 function ArticleLine({ article, onOpen, typed }: { article: Article; onOpen: () => void; typed: string }) {
   return (
     <Press
@@ -285,6 +331,8 @@ const Waiting = () => (
   </View>
 );
 
+/** So many that the archive's own still show above the keyboard. */
+const MOST_ENTRIES = 3;
 const COVER = 46;
 const TALL = 64;
 const ROW = 76;

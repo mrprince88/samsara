@@ -65,7 +65,11 @@ export function Start({ close }: { close: ReactElement }) {
     {
       name: 'Articles',
       pictures: ARTICLES,
-      open: () => navigation.navigate('Tabs', { screen: 'ArticlesTab', params: { screen: 'Articles' } }),
+      open: () =>
+        navigation.navigate('Tabs', {
+          screen: 'ReadTab',
+          params: { screen: 'Read', params: { part: 'Articles', at: Date.now() }, pop: true },
+        }),
     },
     ...kinds,
   ];

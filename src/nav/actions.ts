@@ -1,4 +1,5 @@
 import { CommonActions, createNavigationContainerRef, type NavigatorScreenParams } from '@react-navigation/native';
+import type { Entry } from '../data/lists';
 import type { Item, LookupField, SearchSide } from '../data/types';
 import type { RootParams, TabParams } from './types';
 
@@ -11,12 +12,22 @@ const toTab = (params: NavigatorScreenParams<TabParams>) => {
 
 function currentTab(): keyof TabParams {
   const tabs = navigationRef.getRootState()?.routes.find(route => route.name === 'Tabs')?.state;
-  return (tabs?.routes[tabs.index ?? 0]?.name as keyof TabParams | undefined) ?? 'ReadTab';
+  return (tabs?.routes[tabs.index ?? 0]?.name as keyof TabParams | undefined) ?? 'TodayTab';
 }
 
 /** Opens a book in whichever tab is showing. What's already known of it shows while the rest loads. */
 export const openItem = (itemId: string, known?: Item) =>
   toTab({ screen: currentTab(), params: { screen: 'ItemDetail', params: { itemId, known } } });
+
+/** Opens something from a curated list. Essays are read like any other article. */
+export const openEntry = ({ id, kind }: Pick<Entry, 'id' | 'kind'>) =>
+  toTab({
+    screen: currentTab(),
+    params: kind === 'essay' ? { screen: 'Article', params: { id } } : { screen: 'Entry', params: { id } },
+  });
+
+export const openList = (list: string, section?: string) =>
+  toTab({ screen: currentTab(), params: { screen: 'List', params: { list, section } } });
 
 /** Searches always run in the search tab. `at` makes a repeated search count as new. */
 export const openSearch = (words?: string, by?: LookupField, side?: SearchSide) =>

@@ -1,90 +1,86 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { sayWhen, sourceOf, useArticles, useSavedArticles, useSubjectCounts, type Article } from '../data/articles';
+import { originOf, sourceOf, useArticles, useSavedArticles, useSubjectCounts, type Article } from '../data/articles';
+import { bySection, useEntriesOf, useListsOf } from '../data/lists';
+import { openList } from '../nav/actions';
 import type { Nav } from '../nav/types';
 import { openDay, useToday } from '../state/articles';
 import { setFrontBook } from '../state/book';
+import { ESSAYS } from '../state/lists';
 import { radius, space, useColors, useLayout } from '../theme';
-import { SUBJECTS, subjectLook, type Subject } from '../theme/subjects';
+import { subjectFor, SUBJECTS, subjectLook, type Subject } from '../theme/subjects';
 import { ArticleRow, SaveButton } from '../ui/ArticleRow';
-import { Button, FullMessage, Skeleton, Txt } from '../ui/base';
+import { Button, Chip, FullMessage, Skeleton, Txt } from '../ui/base';
 import { cardTitleSize } from '../ui/cardTitle';
 import { useDockHeight, useDockSpace, usePane } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import { Lights, useFront } from '../ui/Lights';
-import { glideTo, Press, Touch } from '../ui/motion';
-import { Screen } from '../ui/screen';
-import { HomeTop } from '../ui/Side';
+import { glideTo, Press } from '../ui/motion';
+import { PARTS_HEIGHT } from '../ui/PartNames';
+import { Layer } from '../ui/screen';
 import { ArticlePicture, Sign } from '../ui/SubjectArt';
 import { useScreenReader } from '../ui/voice';
 
-const PARTS = ['Today', 'Subjects', 'Saved'] as const;
-type Part = (typeof PARTS)[number];
+type Part = 'Today' | 'Curated' | 'Subjects' | 'Saved';
 
-export function ArticlesScreen() {
+/** The day's articles, the essays on the curated lists, and what was kept. It's a part of what there is to read. */
+export function Articles({ shown, top: homeTop }: { shown: boolean; top: React.ReactNode }) {
   const [part, setPart] = useState<Part>('Today');
   const insets = useSafeAreaInsets();
+  const { fontScale } = useLayout();
+  const essays = useListsOf(ESSAYS).length > 0;
+  const parts: readonly Part[] = essays ? ['Today', 'Curated', 'Subjects', 'Saved'] : ['Today', 'Subjects', 'Saved'];
+  const open = parts.includes(part) ? part : 'Today';
   useFocusEffect(
     useCallback(() => {
-      openDay();
-    }, []),
+      if (shown) openDay();
+    }, [shown]),
   );
-  const top = insets.top + HEAD;
+  // The chips grow with their letters, and the cards start below them.
+  const chips = Math.max(40, Math.ceil(23 * fontScale) + 8);
+  const top = insets.top + HEAD + PARTS_HEIGHT + chips + space.s + space.m;
   return (
-    <Screen>
+    <View style={styles.flex}>
       {/* The day's articles stay where they were left while someone looks at the rest. */}
-      <View
-        importantForAccessibility={part === 'Today' ? 'auto' : 'no-hide-descendants'}
-        pointerEvents={part === 'Today' ? 'auto' : 'none'}
-        style={[StyleSheet.absoluteFill, part !== 'Today' && styles.under]}
-      >
-        <Today top={top} onSubjects={() => setPart('Subjects')} />
-      </View>
-      {part === 'Today' ? null : (
+      <Layer shown={open === 'Today'}>
+        <Today shown={shown && open === 'Today'} top={top} onSubjects={() => setPart('Subjects')} />
+      </Layer>
+      {open === 'Today' ? null : (
         <View style={StyleSheet.absoluteFill}>
           <Glow height={460} />
           <View style={[styles.flex, { marginTop: top - space.s }]}>
-            {part === 'Subjects' ? <Subjects /> : <Saved />}
+            {open === 'Subjects' ? <Subjects /> : open === 'Saved' ? <Saved /> : <Essays />}
           </View>
         </View>
       )}
-      <HomeTop />
-      <Parts part={part} onChoose={setPart} />
-    </Screen>
-  );
-}
-
-/** The name of the app and the three parts under it. */
-const HEAD = 64 + 48 + 8;
-
-function Parts({ part, onChoose }: { part: Part; onChoose: (part: Part) => void }) {
-  const colors = useColors();
-  return (
-    <View accessibilityLabel="Articles" accessibilityRole="tablist" style={styles.parts}>
-      {PARTS.map(name => {
-        const chosen = name === part;
-        return (
-          <Touch
+      {homeTop}
+      <ScrollView
+        accessibilityLabel="Articles"
+        contentContainerStyle={styles.chips}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.chipRow, { height: chips + space.s }]}
+      >
+        {parts.map(name => (
+          <Chip
             key={name}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: chosen }}
-            onPress={() => onChoose(name)}
-            style={styles.part}
+            title={name}
+            label={name === 'Curated' ? 'Curated essays' : name === 'Saved' ? 'Saved articles' : undefined}
+            selected={name === open}
+            onPress={() => setPart(name)}
             testID={`articles_${name}`}
-          >
-            <Txt kind="title" maxFontSizeMultiplier={1.3} tone={chosen ? 'text' : 'muted'} style={styles.partName}>
-              {name}
-            </Txt>
-            <View style={[styles.partMark, chosen && { backgroundColor: colors.accent }]} />
-          </Touch>
-        );
-      })}
+          />
+        ))}
+      </ScrollView>
     </View>
   );
 }
+
+/** The name of the app and the button beside it. */
+const HEAD = 64;
 
 /* ---- Today ---- */
 
@@ -92,7 +88,7 @@ function Parts({ part, onChoose }: { part: Part; onChoose: (part: Part) => void 
 const EDGE = 9;
 const GAP = 14;
 
-function Today({ top, onSubjects }: { top: number; onSubjects: () => void }) {
+function Today({ shown, top, onSubjects }: { shown: boolean; top: number; onSubjects: () => void }) {
   const { ids, status } = useToday();
   const articles = useArticles(ids);
   const height = useCardHeight(top);
@@ -124,7 +120,7 @@ function Today({ top, onSubjects }: { top: number; onSubjects: () => void }) {
     );
   }
   // Another day's pile begins with its first card.
-  return <Pile key={ids[0]} articles={articles} height={height} top={top} onSubjects={onSubjects} />;
+  return <Pile key={ids[0]} articles={articles} height={height} shown={shown} top={top} onSubjects={onSubjects} />;
 }
 
 /** As high as leaves the next card's name in sight. */
@@ -144,11 +140,14 @@ const WIDEST = 520;
 function Pile({
   articles,
   height,
+  shown,
   top,
   onSubjects,
 }: {
   articles: Article[];
   height: number;
+  /** Nothing else is in front of it, so it may light the page. */
+  shown: boolean;
   top: number;
   onSubjects: () => void;
 }) {
@@ -170,7 +169,11 @@ function Pile({
     [articles],
   );
   useFront(y, flat ? step : lift, articles.length + 1, show);
-  useFocusEffect(useCallback(() => show(at.current), [show]));
+  useFocusEffect(
+    useCallback(() => {
+      if (shown) show(at.current);
+    }, [show, shown]),
+  );
   const lights = articles.map(({ id, subject }) => ({ itemId: id, coverArt: subjectLook(subject).cover }));
   const count = articles.length;
   return (
@@ -273,7 +276,7 @@ const Card = memo(function Card({ article, width, height }: { article: Article; 
   return (
     <View>
       <Press
-        accessibilityLabel={`${article.title}. ${article.subject}. ${sourceOf(article)}, ${sayWhen(article.at)}`}
+        accessibilityLabel={`${article.title}. ${article.subject}. ${originOf(article)}`}
         accessibilityRole="button"
         onPress={() => navigation.navigate('Article', { id: article.id })}
         shrink={0.985}
@@ -330,6 +333,59 @@ function TheEnd({ height, onSubjects }: { height: number; onSubjects: () => void
       </View>
       <Button title="Browse by subject" onPress={onSubjects} testID="browse_subjects" />
     </View>
+  );
+}
+
+/* ---- Curated ---- */
+
+/** The essays on the curated lists, by their sections. */
+function Essays() {
+  const bottom = useDockSpace();
+  const { wide, fontScale } = useLayout();
+  const essays = useEntriesOf(ESSAYS);
+  const sections = useMemo(() => bySection(essays), [essays]);
+  return (
+    <ScrollView
+      contentContainerStyle={{ paddingBottom: bottom }}
+      showsVerticalScrollIndicator={false}
+      testID="curated_essays"
+    >
+      <View style={styles.tiles}>
+        {sections.map(({ name, entries }) => {
+          const subject = subjectFor(name);
+          const { ground, ink, tint } = subjectLook(subject);
+          const done = entries.filter(({ mark }) => mark === 'done').length;
+          const count = done > 0 ? `${done} of ${entries.length} read` : `${entries.length} essays`;
+          return (
+            <View key={name} style={wide ? styles.quarter : styles.half}>
+              <Press
+                accessibilityLabel={`${name}, ${count}`}
+                accessibilityRole="button"
+                onPress={() => openList(entries[0].list, name)}
+                shrink={0.97}
+                style={[styles.tile, { height: 124 + 32 * fontScale, backgroundColor: ground }]}
+                testID="essay_section"
+              >
+                <View style={styles.tileSign}>
+                  <Sign subject={subject} size={112} color={tint} />
+                </View>
+                <Txt
+                  kind="title"
+                  maxFontSizeMultiplier={1.3}
+                  numberOfLines={4}
+                  style={[styles.essayName, { color: ink }]}
+                >
+                  {name}
+                </Txt>
+                <Txt kind="label" maxFontSizeMultiplier={1.3} style={{ color: ink }}>
+                  {count}
+                </Txt>
+              </Press>
+            </View>
+          );
+        })}
+      </View>
+    </ScrollView>
   );
 }
 
@@ -412,11 +468,9 @@ const CARD_EDGE = 22;
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  under: { opacity: 0 },
-  parts: { flexDirection: 'row', gap: 22, paddingHorizontal: 22 },
-  part: { minHeight: 48, justifyContent: 'center' },
-  partName: { fontSize: 21 },
-  partMark: { position: 'absolute', left: 0, right: 0, bottom: 3, height: 3, borderRadius: 2 },
+  chipRow: { flexGrow: 0 },
+  chips: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.s },
+  essayName: { fontSize: 18, lineHeight: 22, marginBottom: 2 },
   waiting: { gap: GAP, paddingHorizontal: space.gutter, width: '100%', maxWidth: WIDEST + 32, alignSelf: 'center' },
   onPile: { position: 'absolute', alignSelf: 'center', transformOrigin: 'top' },
   card: { borderRadius: 26, overflow: 'hidden', boxShadow: '0px -6px 24px #00000047' },
@@ -431,11 +485,11 @@ const styles = StyleSheet.create({
   endTitle: { fontSize: 38, lineHeight: 40, fontWeight: '800', letterSpacing: -1.1, marginBottom: 10 },
   endSigns: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', rowGap: 22 },
   endSign: { width: '25%', alignItems: 'center' },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', padding: 10 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.l - 6, paddingVertical: 6 },
   half: { width: '50%', padding: 6 },
   quarter: { width: '25%', padding: 6 },
   tile: { borderRadius: radius.l, overflow: 'hidden', padding: space.gutter },
   tileName: { fontSize: 20, lineHeight: 25 },
   tileSign: { position: 'absolute', right: -20, bottom: -28 },
-  noneSaved: { paddingHorizontal: 22, paddingTop: space.s },
+  noneSaved: { paddingHorizontal: space.l, paddingTop: space.s },
 });

@@ -1,0 +1,516 @@
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import React, { useCallback, useMemo, useRef } from 'react';
+import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useArticles, type Article } from '../data/articles';
+import { entryLabel, KIND, lightOf } from '../data/entryLook';
+import { useUpNext, type Placed } from '../data/lists';
+import { useOpened, useProgress } from '../data/library';
+import { isAudioType } from '../data/mappers';
+import { shelvesOf } from '../data/shelves';
+import { MONTHS } from '../data/text';
+import type { Item } from '../data/types';
+import { openEntry } from '../nav/actions';
+import type { Nav } from '../nav/types';
+import { openDay, useToday } from '../state/articles';
+import { setFrontBook } from '../state/book';
+import { useHomeSections, useHomeUpkeep } from '../state/home';
+import { useLists } from '../state/lists';
+import { pickAnother, useDate, usePicks, type Slot } from '../state/picks';
+import { heardOf, usePlayer } from '../state/player';
+import { readOn } from '../state/start';
+import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
+import { subjectFor, subjectLook } from '../theme/subjects';
+import { ArticleRow } from '../ui/ArticleRow';
+import { Icon, Skeleton, Txt } from '../ui/base';
+import { bookLabel } from '../ui/book';
+import { cardTitleSize } from '../ui/cardTitle';
+import { Cover } from '../ui/Cover';
+import { useDockSpace, usePane } from '../ui/dock';
+import { CountedName, EntryCover, EntryShelf, markEntry, OnCard, Score } from '../ui/entry';
+import { openBook } from '../ui/flight';
+import { Glow } from '../ui/Glow';
+import { TOP_LIGHT } from '../ui/Lights';
+import { Press } from '../ui/motion';
+import { PlayButton } from '../ui/PlayButton';
+import { PullDown } from '../ui/PullDown';
+import { Screen, useClockShade } from '../ui/screen';
+import { placeWords } from '../ui/Shelf';
+import { HomeTop } from '../ui/Side';
+import { Sign } from '../ui/SubjectArt';
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const sayDate = (now: Date) => `${WEEKDAYS[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()]}`;
+
+/** How many of the day's articles are listed. The rest are behind their name. */
+const LISTED = 4;
+/** On a tablet the tiles don't get wider than this. */
+const WIDEST = 720;
+
+/** What to do with the day: go on with something, or begin one of a few things that change at midnight. */
+export function TodayScreen() {
+  useHomeUpkeep();
+  const navigation = useNavigation<Nav>();
+  const bottom = useDockSpace();
+  const width = Math.min(usePane(), WIDEST) - space.l * 2;
+  const { fontScale } = useLayout();
+  const { where, trouble } = useLists();
+  const date = useDate();
+  const { film, book, listen, essay } = usePicks(date);
+  const upNext = useUpNext();
+  const { ids } = useToday();
+  const articles = useArticles(ids);
+  const sections = useHomeSections();
+  const { shade, onScroll } = useClockShade();
+  const [last] = useOpened(1);
+
+  // Without the lists, and until it's known which of their books were recorded, the app has something to offer.
+  const own = useMemo(() => {
+    const oneOf = (items: readonly Item[]) => items[date % Math.max(1, items.length)] as Item | undefined;
+    return { read: oneOf(shelvesOf(sections, 'read').front), listen: oneOf(shelvesOf(sections, 'listen').front) };
+  }, [date, sections]);
+
+  const light = film ?? book ?? essay;
+  const key = light?.id ?? own.read?.itemId;
+  const picture = light ? lightOf(light).picture : own.read?.coverArt;
+  useFocusEffect(
+    useCallback(() => {
+      openDay();
+      if (key) setFrontBook({ key, picture });
+    }, [key, picture]),
+  );
+
+  const openArticle = useCallback(
+    (article: Article) => navigation.navigate('Article', { id: article.id }),
+    [navigation],
+  );
+  const [first, ...others] = articles;
+  const half = (width - GAP) / 2;
+  return (
+    <Screen>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: bottom }}
+        onScroll={onScroll}
+        refreshControl={where === 'none' ? undefined : <PullDown />}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        testID="today"
+      >
+        <Glow height={TOP_LIGHT} />
+        <HomeTop />
+        <Txt accessibilityRole="header" kind="page" style={styles.date}>
+          {sayDate(new Date())}
+        </Txt>
+        <View style={[styles.tiles, { width }]}>
+          {last ? <GoOn item={last} /> : null}
+          {film ? <FilmTile entry={film} width={width} /> : null}
+          {where === 'coming' && !trouble ? (
+            <Skeleton style={[styles.tile, { height: filmHeight(posterWidth(width, fontScale)) }]} />
+          ) : null}
+          <View style={styles.pair}>
+            {book ? (
+              <SmallTile entry={book} slot="book" width={half} />
+            ) : own.read ? (
+              <ItemTile item={own.read} width={half} />
+            ) : null}
+            {listen ? (
+              <SmallTile entry={listen} slot="listen" width={half} />
+            ) : own.listen ? (
+              <ItemTile item={own.listen} width={half} />
+            ) : null}
+          </View>
+          {essay ? <EssayTile entry={essay} width={width} /> : null}
+          {!essay && first ? <ArticleTile article={first} width={width} /> : null}
+        </View>
+        <EntryShelf
+          name="Up next"
+          count={String(upNext.length)}
+          entries={upNext.slice(0, ON_SHELF)}
+          onAll={() => navigation.navigate('UpNext')}
+          style={styles.shelf}
+          testID="up_next"
+        />
+        {articles.length > 0 ? (
+          <View style={styles.shelf}>
+            <CountedName
+              name="Today’s articles"
+              count={String(articles.length)}
+              onAll={() =>
+                navigation.navigate('Tabs', {
+                  screen: 'ReadTab',
+                  params: { screen: 'Read', params: { part: 'Articles', at: Date.now() }, pop: true },
+                })
+              }
+              testID="today_articles"
+            />
+            {(essay ? articles : others).slice(0, LISTED).map(article => (
+              <ArticleRow key={article.id} article={article} size={70} round={radius.m} onOpen={openArticle} />
+            ))}
+          </View>
+        ) : null}
+      </ScrollView>
+      {shade}
+    </Screen>
+  );
+}
+
+const ON_SHELF = 14;
+const GAP = 12;
+
+/** What was open last, to go on with. */
+function GoOn({ item }: { item: Item }) {
+  const colors = useColors();
+  const cover = useRef<ViewInstance>(null);
+  const audio = isAudioType(item.mediaType);
+  const progress = useProgress();
+  // Where you are is written down when playing stops, and looked up again then.
+  usePlayer(s => s.playing);
+  const heard = audio ? heardOf(item.itemId) : null;
+  const part = audio ? heard?.part ?? 0 : progress.get(item.itemId) ?? 0;
+  const words = part > 0 ? `${placeWords('started', part, heard?.left)}${audio ? '' : ' read'}` : item.creator;
+  return (
+    <View style={[styles.tile, styles.goOn, { backgroundColor: colors.dark ? '#FFFFFF17' : '#0000000F' }]}>
+      <Press
+        accessibilityHint="Opens its page"
+        accessibilityLabel={`${bookLabel(item)}, ${words}`}
+        accessibilityRole="button"
+        onPress={() => openBook(item, cover)}
+        shrink={0.98}
+        style={styles.goOnBook}
+        testID="go_on_book"
+      >
+        <Cover
+          box={cover}
+          uri={item.coverArt}
+          width={audio ? 58 : 42}
+          height={58}
+          mediaType={item.mediaType}
+          title={item.title}
+          round={audio ? 12 : 6}
+        />
+        <View style={styles.flex}>
+          <Txt kind="heading" numberOfLines={1}>
+            {item.title}
+          </Txt>
+          <Txt kind="label" numberOfLines={1} tone="muted" style={styles.under}>
+            {words}
+          </Txt>
+        </View>
+      </Press>
+      {audio ? (
+        <PlayButton item={item} size={52} testID="go_on" />
+      ) : (
+        <OnCard icon="book" label="Read on" filled size={52} onPress={() => readOn(item)} testID="go_on" />
+      )}
+    </View>
+  );
+}
+
+/** A tile in the colour of what's on it. */
+function Ground({ entry, children }: { entry: Placed; children: React.ReactNode }) {
+  const { key, picture } = lightOf(entry);
+  return (
+    <CoverTheme itemId={key} cover={picture}>
+      <Painted>{children}</Painted>
+    </CoverTheme>
+  );
+}
+
+function Painted({ children }: { children: React.ReactNode }) {
+  const { glow } = useColors();
+  return <View style={[styles.tile, { backgroundColor: glow }]}>{children}</View>;
+}
+
+/** Beside larger letters there's less room for the poster. */
+const posterWidth = (width: number, fontScale: number) =>
+  Math.round(Math.min(width * (fontScale > 1.3 ? 0.28 : 0.37), 210));
+const filmHeight = (poster: number) => Math.round(poster * KIND.film.shape) + 2 * 14;
+
+/** The film of the day, and what can be said of it: seen it, soon, or another one. */
+function FilmTile({ entry, width }: { entry: Placed; width: number }) {
+  const { fontScale } = useLayout();
+  const poster = posterWidth(width, fontScale);
+  return (
+    <Ground entry={entry}>
+      <View style={styles.film}>
+        <Press
+          accessibilityLabel={entryLabel(entry)}
+          accessibilityRole="button"
+          onPress={() => openEntry(entry)}
+          shrink={0.97}
+          testID="today_film"
+        >
+          <EntryCover entry={entry} width={poster} />
+        </Press>
+        <View style={styles.filmWords}>
+          <Press accessible={false} onPress={() => openEntry(entry)} shrink={1}>
+            <Txt kind="label">Film</Txt>
+            <Txt kind="title" maxFontSizeMultiplier={1.4} numberOfLines={3} style={styles.filmTitle}>
+              {entry.title}
+            </Txt>
+            <Txt kind="label" maxFontSizeMultiplier={1.5} numberOfLines={2} style={styles.under}>
+              {[entry.year, entry.section].filter(Boolean).join(' · ')}
+            </Txt>
+            <View style={styles.under}>
+              <Score entry={entry} />
+            </View>
+          </Press>
+          <View style={styles.buttons}>
+            <Buttons entry={entry} slot="film" />
+          </View>
+        </View>
+      </View>
+    </Ground>
+  );
+}
+
+function Buttons({ entry, slot }: { entry: Placed; slot: Slot }) {
+  const { title, kind, mark } = entry;
+  return (
+    <>
+      <OnCard
+        icon="check"
+        label={`${KIND[kind].done}: ${title}`}
+        selected={mark === 'done'}
+        onPress={() => markEntry(entry, 'done')}
+        testID={`${slot}_done`}
+      />
+      <OnCard
+        icon={mark === 'next' ? 'bookmark_filled' : 'bookmark'}
+        label={`Up next: ${title}`}
+        selected={mark === 'next'}
+        onPress={() => markEntry(entry, 'next')}
+        testID={`${slot}_next`}
+      />
+      <OnCard
+        icon="shuffle"
+        label={`Another ${KIND[kind].name.toLowerCase()}`}
+        onPress={() => pickAnother(slot)}
+        testID={`${slot}_another`}
+      />
+    </>
+  );
+}
+
+const COVER = { book: 118, listen: 118 };
+
+/** The book of the day, or what to listen to. */
+function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'listen'; width: number }) {
+  const { title, creator } = entry;
+  const name = slot === 'book' ? 'Book' : 'Audiobook';
+  return (
+    <View style={{ width }}>
+      <Ground entry={entry}>
+        <Press
+          accessibilityLabel={`${name} for today. ${entryLabel(entry)}`}
+          accessibilityRole="button"
+          onPress={() => openEntry(entry)}
+          shrink={0.97}
+          style={styles.small}
+          testID={`today_${slot}`}
+        >
+          <TileName name={name} />
+          <View style={styles.smallCover}>
+            {slot === 'book' ? (
+              <EntryCover entry={entry} width={Math.round(COVER.book / 1.48)} height={COVER.book} round={radius.s} />
+            ) : (
+              <EntryCover entry={entry} width={COVER.listen} height={COVER.listen} round={radius.l} />
+            )}
+          </View>
+          <TileWords title={title} line={creator} />
+        </Press>
+        <View style={styles.corner}>
+          <OnCard
+            icon="shuffle"
+            label={`Another ${name.toLowerCase()}`}
+            onPress={() => pickAnother(slot)}
+            size={40}
+            testID={`${slot}_another`}
+          />
+        </View>
+      </Ground>
+    </View>
+  );
+}
+
+/** A book the app offers by itself. */
+function ItemTile({ item, width }: { item: Item; width: number }) {
+  const cover = useRef<ViewInstance>(null);
+  const audio = isAudioType(item.mediaType);
+  const name = audio ? 'Audiobook' : 'Book';
+  return (
+    <View style={{ width }}>
+      <CoverTheme itemId={item.itemId} cover={item.coverArt}>
+        <Painted>
+          <Press
+            accessibilityLabel={`${name} for today. ${bookLabel(item)}`}
+            accessibilityRole="button"
+            onPress={() => openBook(item, cover)}
+            shrink={0.97}
+            style={styles.small}
+            testID={audio ? 'today_listen' : 'today_book'}
+          >
+            <TileName name={name} />
+            <View style={styles.smallCover}>
+              <Cover
+                box={cover}
+                uri={item.coverArt}
+                width={audio ? COVER.listen : Math.round(COVER.book / 1.46)}
+                height={audio ? COVER.listen : COVER.book}
+                mediaType={item.mediaType}
+                title={item.title}
+                creator={item.creator}
+                round={audio ? radius.l : radius.s}
+              />
+            </View>
+            <TileWords title={item.title} line={item.creator} />
+          </Press>
+        </Painted>
+      </CoverTheme>
+    </View>
+  );
+}
+
+const TileName = ({ name }: { name: string }) => (
+  <Txt kind="label" maxFontSizeMultiplier={1.4} numberOfLines={1} style={styles.tileName}>
+    {name}
+  </Txt>
+);
+
+const TileWords = ({ title, line }: { title: string; line: string | null }) => (
+  <View style={styles.tileWords}>
+    <Txt kind="heading" maxFontSizeMultiplier={1.4} numberOfLines={1}>
+      {title}
+    </Txt>
+    <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1}>
+      {line ?? ' '}
+    </Txt>
+  </View>
+);
+
+/** The essay of the day, on paper in the colour of its subject. */
+function EssayTile({ entry, width }: { entry: Placed; width: number }) {
+  return (
+    <PaperTile
+      name="Essay"
+      title={entry.title}
+      line={entry.creator ?? entry.section}
+      subject={subjectFor(entry.section)}
+      width={width}
+      onPress={() => openEntry(entry)}
+    >
+      <Press
+        accessibilityLabel="Another essay"
+        accessibilityRole="button"
+        onPress={() => pickAnother('essay')}
+        shrink={0.86}
+        style={styles.paperButton}
+        testID="essay_another"
+      >
+        <Icon name="shuffle" size={22} color={subjectLook(subjectFor(entry.section)).ink} />
+      </Press>
+    </PaperTile>
+  );
+}
+
+function ArticleTile({ article, width }: { article: Article; width: number }) {
+  const navigation = useNavigation<Nav>();
+  return (
+    <PaperTile
+      name="Article"
+      title={article.title}
+      line={article.source}
+      subject={article.subject}
+      width={width}
+      onPress={() => navigation.navigate('Article', { id: article.id })}
+    />
+  );
+}
+
+function PaperTile({
+  name,
+  title,
+  line,
+  subject,
+  width,
+  onPress,
+  children,
+}: {
+  name: string;
+  title: string;
+  line: string;
+  subject: Article['subject'];
+  width: number;
+  onPress: () => void;
+  children?: React.ReactNode;
+}) {
+  const { fontScale } = useLayout();
+  const { ground, ink, tint } = subjectLook(subject);
+  const { size, lines } = cardTitleSize(title, width - 2 * 22, Math.min(fontScale, 1.3));
+  const fitting = Math.min(size, 38);
+  return (
+    <View>
+      <Press
+        accessibilityLabel={`${name} for today. ${title}, ${line}`}
+        accessibilityRole="button"
+        onPress={onPress}
+        shrink={0.98}
+        style={[styles.tile, styles.paper, { backgroundColor: ground }]}
+        testID="today_essay"
+      >
+        <View style={styles.paperSign}>
+          <Sign subject={subject} size={150} color={tint} />
+        </View>
+        <Txt kind="label" maxFontSizeMultiplier={1.3} style={[styles.strong, { color: ink }]}>
+          {name}
+        </Txt>
+        <Txt
+          kind="display"
+          maxFontSizeMultiplier={1.3}
+          numberOfLines={lines}
+          style={[styles.paperTitle, { color: ink, fontSize: fitting, lineHeight: Math.round(fitting * 1.1) }]}
+        >
+          {title}
+        </Txt>
+        <Txt kind="label" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.paperLine, { color: ink }]}>
+          {line}
+        </Txt>
+      </Press>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  strong: { fontWeight: '600' },
+  under: { marginTop: 4 },
+  date: { paddingHorizontal: space.l, paddingTop: 6, paddingBottom: space.m },
+  tiles: { gap: GAP, marginHorizontal: space.l, alignSelf: 'center' },
+  tile: { borderRadius: 26, overflow: 'hidden' },
+  goOn: { flexDirection: 'row', alignItems: 'center', paddingRight: 14, minHeight: 82 },
+  goOnBook: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, paddingLeft: 16 },
+  film: { flexDirection: 'row', gap: 16, padding: 14 },
+  filmWords: { flex: 1, justifyContent: 'space-between', gap: space.m, paddingVertical: 2 },
+  filmTitle: { fontSize: 24, lineHeight: 28, marginTop: 3 },
+  buttons: { flexDirection: 'row', gap: space.s },
+  pair: { flexDirection: 'row', gap: GAP },
+  small: { paddingTop: 14, paddingBottom: 15 },
+  tileName: { paddingHorizontal: 16, paddingRight: 56 },
+  smallCover: { height: COVER.book, marginTop: 14, alignItems: 'center', justifyContent: 'center' },
+  tileWords: { paddingHorizontal: 16, marginTop: 12, gap: 1 },
+  corner: { position: 'absolute', top: 7, right: 8 },
+  paper: { padding: 22, paddingBottom: 20, minHeight: 168 },
+  paperSign: { position: 'absolute', right: -34, bottom: -44, opacity: 0.9 },
+  paperTitle: { marginTop: 8, marginRight: 24, fontWeight: '800', letterSpacing: -0.9 },
+  paperLine: { marginTop: 10, marginRight: 96, fontWeight: '500' },
+  paperButton: {
+    position: 'absolute',
+    top: 8,
+    right: 10,
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shelf: { marginTop: 22 },
+});

@@ -15,7 +15,7 @@ import { Start } from './SearchStart';
 import { Suggested } from './SearchSuggested';
 
 /** Where a search that's closed leads back to. */
-const HOMES = { read: 'ReadTab', listen: 'ListenTab', articles: 'ArticlesTab' } as const;
+const HOMES = { today: 'TodayTab', read: 'ReadTab', listen: 'ListenTab', watch: 'WatchTab' } as const;
 
 const OUT_OF_SIGHT = 350;
 

@@ -34,7 +34,7 @@ import {
 import { formatSize } from '../data/text';
 import type { BookFile, ItemDetail } from '../data/types';
 import { navigationRef } from '../nav/actions';
-import type { Route } from '../nav/types';
+import type { LookAt, Route } from '../nav/types';
 import { Device, Downloads, PdfView } from '../native';
 import { readAloud, readOn, useIsAloud, type AloudBook } from '../state/aloud';
 import { isFlowing, startDownload, useDownload } from '../state/downloads';
@@ -66,18 +66,18 @@ export function ReaderScreen() {
 }
 
 function Opened() {
-  const { fileId, itemId, heard } = useRoute<Route<'Reader'>>().params;
+  const { fileId, itemId, heard, look } = useRoute<Route<'Reader'>>().params;
   const [cover] = useState(() => getFile(fileId)?.coverArt);
   // Its colours have to be seen on the paper, whatever the rest of the app is like.
   const { dark } = usePaper();
   return (
     <CoverTheme itemId={itemId ?? fileId} cover={cover} dark={dark}>
-      <Copy fileId={fileId} itemId={itemId} heard={heard} />
+      <Copy fileId={fileId} itemId={itemId} heard={heard} look={look} />
     </CoverTheme>
   );
 }
 
-function Copy({ fileId, itemId, heard }: { fileId: string; itemId?: string; heard?: HeardAt }) {
+function Copy({ fileId, itemId, heard, look }: { fileId: string; itemId?: string; heard?: HeardAt; look?: LookAt }) {
   const download = useDownload(fileId);
   const [file] = useState(() => getFile(fileId));
   const [detail] = useState(() => (itemId ? getDetail(itemId, fileId) : null));
@@ -98,6 +98,7 @@ function Copy({ fileId, itemId, heard }: { fileId: string; itemId?: string; hear
         fileId={fileId}
         itemId={detail.itemId}
         heard={heard}
+        look={look}
         uri={getOnlineCopy(file).url}
         title={detail.title}
         author={detail.creator}
@@ -112,6 +113,7 @@ function Copy({ fileId, itemId, heard }: { fileId: string; itemId?: string; hear
         fileId={fileId}
         itemId={download.request.itemId}
         heard={heard}
+        look={look}
         uri={download.uri}
         title={download.request.itemTitle}
         author={download.request.creator}

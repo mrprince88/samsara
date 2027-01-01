@@ -490,7 +490,7 @@ function Hero({
 
 function Byline({ article, text, minutes }: { article: Article; text: ArticleText | null; minutes: number }) {
   const { ink } = usePaper();
-  const facts = [sayWhen(article.at), text ? sayMinutes(minutes) : null].filter(Boolean).join(', ');
+  const facts = [article.at ? sayWhen(article.at) : null, text ? sayMinutes(minutes) : null].filter(Boolean).join(', ');
   return (
     <View style={styles.byline}>
       {text?.author ? (

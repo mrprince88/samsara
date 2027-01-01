@@ -5,17 +5,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AllScreen } from '../screens/All';
-import { ArticlesScreen } from '../screens/Articles';
+import { EntryScreen } from '../screens/Entry';
 import { FilesScreen } from '../screens/Files';
+import { HighlightsScreen } from '../screens/Highlights';
 import { ItemDetailScreen } from '../screens/ItemDetail';
+import { ListScreen } from '../screens/List';
+import { ListsScreen } from '../screens/Lists';
 import { ListenScreen } from '../screens/Listen';
 import { MineScreen } from '../screens/Mine';
 import { ReadScreen } from '../screens/Read';
 import { SearchScreen } from '../screens/Search';
 import { SubjectScreen } from '../screens/Subject';
 import { SummaryScreen } from '../screens/Summary';
+import { TodayScreen } from '../screens/Today';
+import { UpNextScreen } from '../screens/UpNext';
+import { WatchScreen } from '../screens/Watch';
+import { YoursScreen } from '../screens/Yours';
 import { useArrivals } from '../state/arrivals';
 import { useOpenBook } from '../state/book';
+import { useLists } from '../state/lists';
 import { setFrom } from '../state/search';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { Txt } from '../ui/base';
@@ -24,6 +32,7 @@ import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
 import { MiniPlayer } from '../ui/MiniPlayer';
 import { ArticleActions, useBarsAway } from '../ui/ArticleActions';
+import { EntryActions } from '../ui/EntryActions';
 import { Appear, Burst, glideTo, isStill, springTo, Touch } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
 import { usePaper } from '../ui/reading';
@@ -36,10 +45,11 @@ const Stack = createNativeStackNavigator<TabStackParams>();
 const Tab = createBottomTabNavigator<TabParams>();
 
 const byItem = ({ params }: { params: { itemId: string } }) => params.itemId;
+const byList = ({ params }: { params: { list: string; section?: string } }) => `${params.list}/${params.section ?? ''}`;
 const byId = ({ params }: { params: { id: string } }) => params.id;
 
 /** Every tab can open a book on top of its own first screen. */
-function tabStack(first: 'Read' | 'Listen' | 'Articles' | 'Search') {
+function tabStack(first: 'Today' | 'Read' | 'Listen' | 'Watch' | 'Search') {
   return function TabStack() {
     return (
       <Stack.Navigator
@@ -51,11 +61,18 @@ function tabStack(first: 'Read' | 'Listen' | 'Articles' | 'Search') {
           animationDuration: 220,
         }}
       >
+        {first === 'Today' ? <Stack.Screen name="Today" component={TodayScreen} /> : null}
         {first === 'Read' ? <Stack.Screen name="Read" component={ReadScreen} /> : null}
         {first === 'Listen' ? <Stack.Screen name="Listen" component={ListenScreen} /> : null}
-        {first === 'Articles' ? <Stack.Screen name="Articles" component={ArticlesScreen} /> : null}
+        {first === 'Watch' ? <Stack.Screen name="Watch" component={WatchScreen} /> : null}
         {first === 'Search' ? <Stack.Screen name="Search" component={SearchScreen} /> : null}
-        {first === 'Search' || first === 'Articles' ? null : <Stack.Screen name="Mine" component={MineScreen} />}
+        <Stack.Screen name="Yours" component={YoursScreen} />
+        <Stack.Screen name="UpNext" component={UpNextScreen} />
+        <Stack.Screen name="Mine" component={MineScreen} />
+        <Stack.Screen name="Highlights" component={HighlightsScreen} />
+        <Stack.Screen name="Lists" component={ListsScreen} />
+        <Stack.Screen name="List" component={ListScreen} getId={byList} />
+        <Stack.Screen name="Entry" component={EntryScreen} getId={byId} />
         <Stack.Screen name="All" component={AllScreen} />
         <Stack.Screen name="Subject" component={SubjectScreen} />
         {/* It brings a browser along, so it's only loaded for whoever opens an article. */}
@@ -68,15 +85,17 @@ function tabStack(first: 'Read' | 'Listen' | 'Articles' | 'Search') {
   };
 }
 
+const TodayTab = tabStack('Today');
 const ReadTab = tabStack('Read');
 const ListenTab = tabStack('Listen');
-const ArticlesTab = tabStack('Articles');
+const WatchTab = tabStack('Watch');
 const SearchTab = tabStack('Search');
 
 const TABS: Record<keyof TabParams, { title: string; icon: IconName }> = {
+  TodayTab: { title: 'Today', icon: 'sun' },
   ReadTab: { title: 'Read', icon: 'book' },
   ListenTab: { title: 'Listen', icon: 'audio' },
-  ArticlesTab: { title: 'Articles', icon: 'article' },
+  WatchTab: { title: 'Watch', icon: 'watch' },
   SearchTab: { title: 'Search', icon: 'search' },
 };
 
@@ -96,6 +115,8 @@ export function TabsScreen() {
   const { wide } = useLayout();
   const insets = useSafeAreaInsets();
   const colors = useColors();
+  // Its place is kept while they're on their way, so the bar doesn't change under anyone's thumb.
+  const hasWatch = useLists(s => s.where !== 'none');
   return (
     <View style={[styles.flex, { backgroundColor: colors.background }]}>
       <View style={styles.flex}>
@@ -104,9 +125,10 @@ export function TabsScreen() {
           screenOptions={{ headerShown: false, tabBarPosition: wide ? 'left' : 'bottom' }}
           tabBar={renderBar}
         >
+          <Tab.Screen name="TodayTab" component={TodayTab} />
           <Tab.Screen name="ReadTab" component={ReadTab} />
           <Tab.Screen name="ListenTab" component={ListenTab} />
-          <Tab.Screen name="ArticlesTab" component={ArticlesTab} />
+          {hasWatch ? <Tab.Screen name="WatchTab" component={WatchTab} /> : null}
           <Tab.Screen name="SearchTab" component={SearchTab} />
         </Tab.Navigator>
       </View>
@@ -121,8 +143,13 @@ export function TabsScreen() {
 
 const EDGE = 5;
 
-/** What a tab holds, and what goes first in a search that starts from it. */
-const HOLDS: Partial<Record<string, SearchSide>> = { ReadTab: 'read', ListenTab: 'listen', ArticlesTab: 'articles' };
+/** What a tab is called in a search that starts from it, which has its things first and leads back to it. */
+const HOME: Partial<Record<string, SearchSide>> = {
+  TodayTab: 'today',
+  ReadTab: 'read',
+  ListenTab: 'listen',
+  WatchTab: 'watch',
+};
 
 function TabBar({ state, navigation }: BottomTabBarProps) {
   const { width, wide, expanded } = useLayout();
@@ -133,7 +160,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   const aside = useScreenReader();
   const arrivals = useArrivals();
 
-  // The three places share a bar, and search stands beside it. Their edges are those of the player above.
+  // The places share a bar, and search stands beside it. Their edges are those of the player above.
   const whole = Math.min(width - space.m * 2, 440);
   const here = state.routes[state.index];
   const searching = here.name === 'SearchTab';
@@ -143,6 +170,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   const top = wide ? undefined : topOf(here);
   const book = bookOn(top);
   const article = top?.name === 'Article' ? (top.params as TabStackParams['Article']).id : null;
+  const entry = top?.name === 'Entry' ? (top.params as TabStackParams['Entry']).id : null;
   const [lift, isLifted] = useKeyboardLift(typing);
   const [away, gone] = useBarsAway(Boolean(article));
   const paper = usePaper();
@@ -152,16 +180,18 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
     const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
     const search = route.name === 'SearchTab';
     if (!selected && !event.defaultPrevented) navigation.navigate(route.name, search ? undefined : route.params);
-    const side = HOLDS[here.name];
-    if (search && side) setFrom(side);
+    const home = HOME[here.name];
+    if (search && home) setFrom(home);
   };
   const tabs = state.routes.map((route, i): OneTab => {
-    const side = HOLDS[route.name];
+    const home = HOME[route.name];
+    // Articles are kept where they're read.
+    const hops = home === 'read' ? arrivals.read + arrivals.articles : home && home !== 'watch' ? arrivals[home] : 0;
     return {
       key: route.key,
       ...TABS[route.name as keyof TabParams],
       selected: state.index === i,
-      hops: side ? arrivals[side] : 0,
+      hops,
       onPress: () => press(route, state.index === i),
     };
   });
@@ -252,7 +282,12 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
             <ArticleActions id={article} style={styles.flex} />
           </Appear>
         ) : null}
-        {typing || book || article ? null : (
+        {entry ? (
+          <Appear key={entry} style={[styles.bar, { width: whole }]}>
+            <EntryActions id={entry} style={styles.flex} />
+          </Appear>
+        ) : null}
+        {typing || book || article || entry ? null : (
           <View accessibilityRole="tablist" style={styles.bar}>
             <Places tabs={tabs.slice(0, -1)} width={whole - TAB_BAR - DOCK_GAP} />
             <Touch
@@ -305,7 +340,7 @@ const ICON = 24;
 const NARROWEST = 48;
 
 /**
- * Read, Listen and Articles. The one that's open has room for its name, and the others are only their icons, so that
+ * The places to go. The one that's open has room for its name, and the others are only their icons, so that
  * nothing is squeezed on a narrow phone.
  */
 function Places({ tabs, width }: { tabs: readonly OneTab[]; width: number }) {
@@ -324,7 +359,9 @@ function Places({ tabs, width }: { tabs: readonly OneTab[]; width: number }) {
       {tabs.map((tab, i) => {
         const across = i === open ? opened : closed;
         const name = names[tab.title] ?? tab.title.length * 8;
-        const holds = i === open ? ICON + space.s + name : ICON;
+        // On a very narrow phone, or with very large letters, the icon stands alone.
+        const fits = ICON + space.s + name <= opened - 8;
+        const holds = i === open && fits ? ICON + space.s + name : ICON;
         return (
           <Touch
             key={tab.key}
@@ -340,7 +377,7 @@ function Places({ tabs, width }: { tabs: readonly OneTab[]; width: number }) {
                 hops={tab.hops}
               />
               <PlaceName
-                shown={tab.selected}
+                shown={tab.selected && fits}
                 title={tab.title}
                 onWidth={across_ =>
                   setNames(known => (known[tab.title] === across_ ? known : { ...known, [tab.title]: across_ }))

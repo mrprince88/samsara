@@ -1,16 +1,20 @@
-import { useFocusEffect } from '@react-navigation/native';
+import { useRoute } from '@react-navigation/native';
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
-import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
+import React, { memo, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import { useEntriesOf } from '../data/lists';
 import { useListensOfLength } from '../data/library';
 import { shelvesOf } from '../data/shelves';
 import { formatLength } from '../data/text';
 import type { Item } from '../data/types';
-import { setFrontBook } from '../state/book';
+import type { ListenPart, Route } from '../nav/types';
+import { useFrontWhen } from '../state/book';
 import { useSubject } from '../state/browse';
 import { useHomeSections, useHomeUpkeep } from '../state/home';
+import { PODCASTS } from '../state/lists';
 import { usePrefs } from '../state/prefs';
 import { useTurn } from '../state/turn';
+import { useOwnShelf } from '../state/week';
 import { radius, space, useLayout } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
 import { bookLabel } from '../ui/book';
@@ -20,21 +24,61 @@ import { openBook } from '../ui/flight';
 import { LENGTHS, LengthRuler } from '../ui/LengthRuler';
 import { Lights } from '../ui/Lights';
 import { Press } from '../ui/motion';
+import { PartNames } from '../ui/PartNames';
 import { PlayButton } from '../ui/PlayButton';
-import { Screen, useClockShade } from '../ui/screen';
+import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
 import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
 import { HomeTop } from '../ui/Side';
 import { SubjectBar, SubjectEnd } from '../ui/Subjects';
 import { Wheel, WHEEL_ROOM, wheelStep } from '../ui/Wheel';
+import { Shows } from './All';
+import { Podcasts } from './Podcasts';
 
 /** Enough to turn the wheel for a while. */
 const ON_WHEEL = 12;
 /** Books that arrive late mustn't push the page along. */
 const STAY_PUT = { disabled: true };
 
+const PARTS: readonly ListenPart[] = ['Audiobooks', 'Radio'];
+const WITH_PODCASTS: readonly ListenPart[] = [...PARTS, 'Podcasts'];
+
+/** Everything to hear, in two parts, or three for whoever has podcasts on their lists. */
 export function ListenScreen() {
   useHomeUpkeep();
+  const params = useRoute<Route<'Listen'>>().params;
+  const podcasts = useEntriesOf(PODCASTS);
+  const names = podcasts.length > 0 ? WITH_PODCASTS : PARTS;
+  const [asked, setPart] = useParts<ListenPart>('Audiobooks', params);
+  const part = names.includes(asked) ? asked : 'Audiobooks';
+  const top = (
+    <>
+      <HomeTop />
+      <PartNames label="Listen" names={names} part={part} onChoose={setPart} />
+    </>
+  );
+  return (
+    <Screen>
+      <Parted part="Audiobooks" open={part}>
+        <Audiobooks shown={part === 'Audiobooks'} top={top} />
+      </Parted>
+      <Parted part="Radio" open={part}>
+        <Radio shown={part === 'Radio'} top={top} />
+      </Parted>
+      <Parted part="Podcasts" open={part}>
+        <Podcasts shown={part === 'Podcasts'} top={top} entries={podcasts} />
+      </Parted>
+    </Screen>
+  );
+}
+
+function Radio({ shown, top }: { shown: boolean; top: React.ReactNode }) {
+  const [first] = useOwnShelf('radio');
+  useFrontWhen(shown, first?.itemId, first?.coverArt);
+  return <Shows shelf="radio" top={top} />;
+}
+
+function Audiobooks({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const { height } = useWindowDimensions();
   const bottom = useDockSpace();
   const lists = useHomeSections();
@@ -45,7 +89,7 @@ export function ListenScreen() {
   const { shade, onScroll } = useClockShade();
   const items = subject ? browsed.items ?? [] : picks;
   return (
-    <Screen>
+    <>
       <FlashList
         // Another day's page begins at its top.
         key={turn}
@@ -56,9 +100,8 @@ export function ListenScreen() {
         keyExtractor={item => item.itemId}
         ListHeaderComponent={
           <>
-            <Front picks={front} />
+            <Front picks={front} shown={shown} top={top} />
             <Shelf side="listen" style={styles.shelf} />
-            <OwnShelf shelf="radio" style={styles.ownShelf} />
             <OwnShelf shelf="hindi" style={styles.ownShelf} />
             <Txt accessibilityRole="header" kind="title" style={styles.title}>
               Put something on
@@ -92,7 +135,7 @@ export function ListenScreen() {
         testID="listen_list"
       />
       {shade}
-    </Screen>
+    </>
   );
 }
 
@@ -116,7 +159,7 @@ function Waiting() {
 
 const renderRow = ({ item, index }: ListRenderItemInfo<Item>) => <ListenRow item={item} place={index + 1} />;
 
-function Front({ picks }: { picks: Item[] }) {
+function Front({ picks, shown, top }: { picks: Item[]; shown: boolean; top: React.ReactNode }) {
   const { width } = useLayout();
   const x = useRef(new Animated.Value(0)).current;
   const step = wheelStep(width);
@@ -131,17 +174,11 @@ function Front({ picks }: { picks: Item[] }) {
   const items = length === 0 && picks.length > 0 ? picks : found;
   const [at, setAt] = useState(0);
   const item = items[Math.max(0, Math.min(at, items.length - 1))] as Item | undefined;
-  const key = item?.itemId;
-  const picture = item?.coverArt;
-  useFocusEffect(
-    useCallback(() => {
-      if (key) setFrontBook({ key, picture });
-    }, [key, picture]),
-  );
+  useFrontWhen(shown, item?.itemId, item?.coverArt);
   return (
     <View>
       <Lights items={items} x={x} step={step} />
-      <HomeTop />
+      {top}
       <LengthRuler onChange={setLength} />
       <View style={styles.wheel}>
         {items.length > 0 ? (

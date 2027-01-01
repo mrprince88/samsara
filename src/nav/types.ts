@@ -4,10 +4,28 @@ import type { Item, LookupField, SearchSide, Side } from '../data/types';
 import type { HeardAt } from '../state/together';
 import type { Subject } from '../theme/subjects';
 
+/** The parts of each home, by the names at its top. */
+export type ReadPart = 'Books' | 'Comics' | 'Articles';
+export type ListenPart = 'Audiobooks' | 'Radio' | 'Podcasts';
+export type WatchPart = 'Films' | 'Shows' | 'Documentaries' | 'Talks';
+
 export type TabStackParams = {
-  Read: undefined;
-  Listen: undefined;
-  Articles: undefined;
+  Today: undefined;
+  /** `at` has a part that's asked for from elsewhere count as new. */
+  Read: { part?: ReadPart; at?: number } | undefined;
+  Listen: { part?: ListenPart; at?: number } | undefined;
+  Watch: { part?: WatchPart; at?: number } | undefined;
+  /** All curated lists. */
+  Lists: undefined;
+  /** One of the curated lists, or only a section of it. */
+  List: { list: string; section?: string };
+  /** One thing on a curated list. */
+  Entry: { id: string };
+  /** What's up next, and how far someone has come. */
+  Yours: undefined;
+  UpNext: undefined;
+  /** Everything that was highlighted, book by book. */
+  Highlights: undefined;
   Subject: { subject: Subject };
   Article: { id: string };
   /** Everything of yours on one side. */
@@ -22,17 +40,27 @@ export type TabStackParams = {
 };
 
 export type TabParams = {
+  TodayTab: NavigatorScreenParams<TabStackParams> | undefined;
   ReadTab: NavigatorScreenParams<TabStackParams> | undefined;
   ListenTab: NavigatorScreenParams<TabStackParams> | undefined;
-  ArticlesTab: NavigatorScreenParams<TabStackParams> | undefined;
+  /** Only there for whoever has curated lists. */
+  WatchTab: NavigatorScreenParams<TabStackParams> | undefined;
   SearchTab: NavigatorScreenParams<TabStackParams> | undefined;
 };
+
+/** A place to look at, without losing one's own. `at` tells one time from the next. */
+export interface LookAt {
+  block: number;
+  /** How many letters come before it there. */
+  from: number;
+  at: number;
+}
 
 export type RootParams = {
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   Player: undefined;
   /** With `itemId`, it opens straight from the archive when the device has no copy. */
-  Reader: { fileId: string; itemId?: string; heard?: HeardAt; follow?: number };
+  Reader: { fileId: string; itemId?: string; heard?: HeardAt; follow?: number; look?: LookAt };
   OnlineReader: { itemId: string; fileId: string };
   Web: { url: string; title?: string };
   Description: { itemId: string };

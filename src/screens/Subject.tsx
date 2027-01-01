@@ -79,7 +79,7 @@ export function SubjectScreen() {
 }
 
 const styles = StyleSheet.create({
-  head: { justifyContent: 'flex-end', paddingHorizontal: 22, paddingBottom: space.gutter },
+  head: { justifyContent: 'flex-end', paddingHorizontal: space.l, paddingBottom: space.gutter },
   sign: { position: 'absolute', right: -34 },
   name: { fontSize: 40, lineHeight: 46, letterSpacing: -1.2 },
 });

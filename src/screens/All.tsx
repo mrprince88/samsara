@@ -29,13 +29,13 @@ export function AllScreen() {
   return shelf === 'hindiBooks' ? <HindiBooks /> : <Shows shelf={shelf} />;
 }
 
-function Shows({ shelf }: { shelf: Show['collection'] }) {
+export function Shows({ shelf, top }: { shelf: Show['collection']; top?: React.ReactNode }) {
   const items = useOwnShelf(shelf);
   const kinds = [...new Set(showsIn(shelf).map(show => show.kind))];
   const [kind, setKind] = useState<string | null>(null);
   const shown = kind ? items.filter(item => showOf(item.itemId)?.kind === kind) : items;
   return (
-    <Grid items={shown} shelf={shelf}>
+    <Grid items={shown} shelf={shelf} top={top}>
       <ScrollView
         accessibilityRole="tablist"
         contentContainerStyle={styles.kinds}
@@ -93,11 +93,20 @@ const LANGUAGES = [
   { of: COMICS.eng, title: 'English' },
 ];
 
-function Comics() {
+/** `top` stands over them on a home, and `above` between that and the free ones. */
+export function Comics({ top, above }: { top?: React.ReactNode; above?: React.ReactNode }) {
   const [chosen, setChosen] = useState<string>(COMICS.all);
   const browsed = useSubject('read', chosen);
   return (
-    <Grid items={browsed.items ?? []} shelf="comics" wall end={<SubjectEnd browsed={browsed} />} onEnd={browsed.more}>
+    <Grid
+      items={browsed.items ?? []}
+      shelf="comics"
+      wall
+      top={top}
+      above={above}
+      end={<SubjectEnd browsed={browsed} />}
+      onEnd={browsed.more}
+    >
       <View accessibilityRole="tablist" style={[styles.kinds, styles.languages]}>
         {LANGUAGES.map(({ of, title }) => (
           <Chip key={of} title={title} selected={chosen === of} onPress={() => setChosen(of)} testID="language" />
@@ -112,6 +121,8 @@ function Grid({
   shelf,
   name = SHELF_NAME[shelf],
   wall = false,
+  top,
+  above,
   end,
   onEnd,
   children,
@@ -121,6 +132,9 @@ function Grid({
   name?: string;
   /** Every second column starts further down. */
   wall?: boolean;
+  /** What stands over it in place of a name and the way back, where it's part of a home. */
+  top?: React.ReactNode;
+  above?: React.ReactNode;
   end?: React.ReactElement;
   onEnd?: () => void;
   children?: React.ReactNode;
@@ -159,12 +173,16 @@ function Grid({
           ListHeaderComponent={
             <View style={styles.header}>
               <Glow height={420} />
-              <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-                <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
-                <Txt accessibilityRole="header" kind="page" style={styles.flex}>
-                  {name}
-                </Txt>
-              </View>
+              {top ?? (
+                <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
+                  <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
+                  <Txt accessibilityRole="header" kind="page" style={styles.flex}>
+                    {name}
+                  </Txt>
+                </View>
+              )}
+              {above}
+              {top ? <View style={styles.under} /> : null}
               {children}
             </View>
           }
@@ -188,6 +206,7 @@ const styles = StyleSheet.create({
   // The grid is set in from the edges; what's above it isn't.
   header: { marginHorizontal: -MARGIN, paddingBottom: space.m },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.m },
+  under: { height: space.m },
   kinds: { gap: space.s, paddingHorizontal: space.l, paddingBottom: space.s },
   // The piles rise above their covers.
   languages: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: space.s },

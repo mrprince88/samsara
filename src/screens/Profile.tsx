@@ -44,8 +44,11 @@ export function ProfileScreen() {
 
   return (
     <Screen glow={340}>
-      <TopBar close title="You" />
-      <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + space.l }]}>
+      <TopBar close title="Settings" />
+      <ScrollView
+        contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + space.l }]}
+        keyboardShouldPersistTaps="handled"
+      >
         {signedIn ? (
           <View style={styles.person}>
             <Txt kind="display">{session?.name || 'Hello'}</Txt>

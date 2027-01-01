@@ -39,7 +39,7 @@ export const linking: LinkingOptions<RootParams> = {
     screens: {
       Tabs: {
         screens: {
-          ReadTab: { initialRouteName: 'Read', screens: { ItemDetail: 'item/:itemId' } },
+          TodayTab: { initialRouteName: 'Today', screens: { ItemDetail: 'item/:itemId' } },
           ListenTab: { screens: { Listen: 'listen' } },
           SearchTab: { screens: { Search: { path: 'search', parse: { at: Number } } } },
         },
