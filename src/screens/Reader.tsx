@@ -130,7 +130,7 @@ function Copy({ fileId, itemId, heard, look }: { fileId: string; itemId?: string
   }
   return (
     <Screen>
-      <TopBar quiet title={download?.request.itemTitle ?? file?.itemTitle} />
+      <TopBar title={download?.request.itemTitle ?? file?.itemTitle} />
       {!file && !download ? (
         <FullMessage icon="files" title="This file isn't there" text="Open the book again to refresh its files." />
       ) : (
@@ -614,7 +614,6 @@ function PagesScreen({
         style={[styles.flex, textual && { backgroundColor: paper.color }]}
       >
         <TopBar
-          quiet
           title={title}
           note={message ? undefined : place ? `${place.page} / ${place.pages}` : ' '}
           right={

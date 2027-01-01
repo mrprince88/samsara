@@ -7,7 +7,7 @@ import { entriesOf, getEntry, LIST_TABLES, type Placed } from '../data/lists';
 import { ESSAYS, FILMS, ONLY_BOOKS, PODCASTS, useHasLists } from './lists';
 import { dateOf } from './turn';
 
-/** One thing of each kind for today, from what isn't ticked off on the curated lists. They change at midnight. */
+/** One thing of each kind for today, from the curated lists. They change at midnight. */
 export type Slot = 'film' | 'book' | 'listen' | 'essay' | 'podcast';
 
 interface Picks {
@@ -24,8 +24,8 @@ function keep(picks: Picks) {
   usePicked.setState(picks, true);
 }
 
-const suits = (slot: Slot, { mark, aloud, cover }: Placed) =>
-  mark !== 'done' && mark !== 'no' && (slot !== 'listen' || aloud) && (slot !== 'film' || cover !== null);
+const suits = (slot: Slot, { aloud, cover }: Placed) =>
+  (slot !== 'listen' || aloud) && (slot !== 'film' || cover !== null);
 
 /** Any of those that suit, but not the one that's there, nor what stands beside it. */
 function choose(slot: Slot, ids: Picks['ids']): string | undefined {
@@ -36,7 +36,7 @@ function choose(slot: Slot, ids: Picks['ids']): string | undefined {
 
 const SLOTS = Object.keys(KINDS) as Slot[];
 
-/** Chooses what's missing for the day. What's there stays, also once it has been ticked off. */
+/** Chooses what's missing for the day. What's there stays. */
 function chooseDay(date: number) {
   const now = usePicked.getState();
   const ids = now.date === date ? { ...now.ids } : {};

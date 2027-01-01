@@ -1,7 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCounts, useUpNext, type EntryKind } from '../data/lists';
 import { useStarted } from '../data/library';
 import type { Nav, WatchPart } from '../nav/types';
@@ -13,9 +12,8 @@ import { EntryShelf } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
-import { Screen, useClockShade } from '../ui/screen';
+import { PageTop, Screen, useClockShade } from '../ui/screen';
 import { MINE } from '../ui/Shelf';
-import { useReadFirst } from '../ui/voice';
 
 interface Group {
   name: string;
@@ -61,16 +59,13 @@ const GROUPS: readonly Group[] = [
 /** What's up next, what's begun, and the curated lists. */
 export function YoursScreen() {
   const navigation = useNavigation<Nav>();
-  const insets = useSafeAreaInsets();
   const bottom = useDockSpace();
-  const first = useReadFirst('yours');
   const { shade, onScroll } = useClockShade();
   const upNext = useUpNext();
   const counts = useCounts();
   const reading = useStarted('read');
   const listening = useStarted('listen');
   const started = reading.length + listening.length;
-  const finished = [...counts.values()].reduce((sum, { done }) => sum + done, 0);
   const openMine = (side: 'read' | 'listen') => navigation.navigate('Mine', { side });
   return (
     <Screen>
@@ -82,25 +77,24 @@ export function YoursScreen() {
         testID="yours"
       >
         <Glow height={460} />
-        <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-          <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
-          <Txt ref={first} accessibilityRole="header" kind="page" style={styles.flex}>
-            Yours
-          </Txt>
-          <IconButton
-            name="gear"
-            label="Settings"
-            filled
-            onPress={() => navigation.navigate('Profile')}
-            testID="settings"
-          />
-        </View>
+        <PageTop
+          title="Yours"
+          right={
+            <IconButton
+              name="gear"
+              label="Settings"
+              filled
+              onPress={() => navigation.navigate('Profile')}
+              testID="settings"
+            />
+          }
+        />
         <View style={styles.numbers}>
           <Number count={upNext.length} name="Up next" onPress={() => navigation.navigate('UpNext')} />
           <Number count={started} name="Started" onPress={() => openMine(reading.length > 0 ? 'read' : 'listen')} />
-          <Number count={finished} name="Finished" />
         </View>
         <EntryShelf
+          plain
           name="Up next"
           count={String(upNext.length)}
           entries={upNext}
@@ -117,7 +111,7 @@ export function YoursScreen() {
           Curated lists
         </Txt>
         {GROUPS.map(({ name, icon, kinds, open }) => {
-          const count = kinds.reduce((sum, kind) => sum + (counts.get(kind)?.count ?? 0), 0);
+          const count = kinds.reduce((sum, kind) => sum + (counts.get(kind) ?? 0), 0);
           if (count === 0) return null;
           return (
             <Press
@@ -145,13 +139,12 @@ export function YoursScreen() {
   );
 }
 
-function Number({ count, name, onPress }: { count: number; name: string; onPress?: () => void }) {
+function Number({ count, name, onPress }: { count: number; name: string; onPress: () => void }) {
   const colors = useColors();
   return (
     <Press
       accessibilityLabel={`${name}: ${count}`}
-      accessibilityRole={onPress ? 'button' : 'text'}
-      disabled={!onPress}
+      accessibilityRole="button"
       onPress={onPress}
       style={[styles.number, { backgroundColor: colors.dark ? '#FFFFFF17' : '#0000000F' }]}
       testID={`number_${name}`}
@@ -168,7 +161,6 @@ function Number({ count, name, onPress }: { count: number; name: string; onPress
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.m },
   numbers: { flexDirection: 'row', gap: 10, paddingHorizontal: space.l, paddingTop: space.xs },
   number: { flex: 1, borderRadius: radius.l, padding: 16, gap: 2 },
   shelf: { paddingTop: 22 },

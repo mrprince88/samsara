@@ -2,7 +2,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KIND, lightOf, lineFor, scoredBy } from '../data/entryLook';
+import { KIND, lightOf, lineFor, opensAt, scoredBy } from '../data/entryLook';
 import { itemsById } from '../data/library';
 import { useBeside, useCopies, useEntry, type EntryLink, type Placed } from '../data/lists';
 import { plainWords } from '../data/text';
@@ -10,10 +10,11 @@ import { openItem, openList } from '../nav/actions';
 import type { Route } from '../nav/types';
 import { useBookInView } from '../state/book';
 import { lookForCopy } from '../state/lists';
+import { useHasNuvio } from '../state/nuvio';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { FullMessage, Icon, IconButton, Txt } from '../ui/base';
 import { useDockSpace, usePane } from '../ui/dock';
-import { EntryCover, EntryShelf, markEntry, openLink, Score } from '../ui/entry';
+import { EntryCover, EntryShelf, openLink, Score } from '../ui/entry';
 import { EntryActions } from '../ui/EntryActions';
 import { Glow } from '../ui/Glow';
 import { Press } from '../ui/motion';
@@ -70,6 +71,9 @@ function Page({ entry }: { entry: Placed }) {
     episodes ? plural(episodes, 'episode') : null,
     isWatched || !creator ? null : year,
   ].filter(Boolean);
+  // The main button has one of them already.
+  const main = opensAt(entry, useHasNuvio());
+  const others = links.filter(({ url }) => url !== main);
   const share = () => Share.share({ message: [title, links[0]?.url].filter(Boolean).join('\n') }).catch(() => {});
   return (
     <>
@@ -118,12 +122,13 @@ function Page({ entry }: { entry: Placed }) {
         {/* On a phone they're where the tabs are. */}
         {wide ? <EntryActions id={entry.id} style={styles.actions} /> : null}
         {look.sign === 'book' ? <Copy entry={entry} /> : null}
-        <View style={styles.links}>
-          {links.map(link => (
-            <LinkChip key={link.url} link={link} title={title} />
-          ))}
-          <NotForMe entry={entry} />
-        </View>
+        {others.length > 0 ? (
+          <View style={styles.links}>
+            {others.map(link => (
+              <LinkChip key={link.url} link={link} title={title} />
+            ))}
+          </View>
+        ) : null}
         <EntryShelf
           name={look.sign === 'watch' || !creator ? 'By the same people' : `More by ${creator}`}
           entries={same}
@@ -167,28 +172,6 @@ function LinkChip({ link, title }: { link: EntryLink; title: string }) {
     >
       <Icon name="browser" size={19} color={colors.text} />
       <Txt kind="heading">{link.name}</Txt>
-    </Press>
-  );
-}
-
-/** Keeps it out of what the app suggests. */
-function NotForMe({ entry }: { entry: Placed }) {
-  const colors = useColors();
-  const said = entry.mark === 'no';
-  const ink = said ? colors.onPrimary : colors.text;
-  return (
-    <Press
-      accessibilityHint="Keeps it out of the suggestions"
-      accessibilityRole="button"
-      accessibilityState={{ selected: said }}
-      onPress={() => markEntry(entry, 'no')}
-      style={[styles.link, { backgroundColor: said ? colors.primary : colors.raised }]}
-      testID="entry_no"
-    >
-      <Icon name="eye_off" size={19} color={ink} />
-      <Txt kind="heading" style={{ color: ink }}>
-        Not for me
-      </Txt>
     </Press>
   );
 }

@@ -10,7 +10,7 @@ import { CoverTheme, space } from '../theme';
 import { FullMessage, Loading, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { Touch } from '../ui/motion';
-import { Screen, TopBar } from '../ui/screen';
+import { Screen, PageTop } from '../ui/screen';
 
 export function SummaryScreen() {
   const { itemId } = useRoute<Route<'Summary'>>().params;
@@ -35,7 +35,7 @@ export function SummaryScreen() {
   return (
     <CoverTheme itemId={itemId} cover={detail?.coverArt}>
       <Screen glow={420}>
-        <TopBar title="Summary" />
+        <PageTop title="Summary" />
         {error && !text ? (
           <FullMessage icon="sparkle" title="No summary" text={error} />
         ) : !text ? (

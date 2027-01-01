@@ -370,7 +370,7 @@ export function EpubReader({
         importantForAccessibility={searching || highlighting.noted ? 'no-hide-descendants' : 'auto'}
         style={[styles.flex, { backgroundColor: paper.color }]}
       >
-        {ready ? null : <TopBar quiet title={title} />}
+        {ready ? null : <TopBar title={title} />}
         {state.status === 'loading' ? cover ? <OnItsWay uri={uri} cover={cover} title={title} /> : <Loading /> : null}
         {state.status === 'failed' && onOnline ? (
           <FullMessage

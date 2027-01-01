@@ -9,7 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KIND, lightOf, nuvioLink, playsAt, scoreOf, wholePage } from '../data/entryLook';
+import { lightOf, nuvioLink, playsAt, scoreOf, wholePage } from '../data/entryLook';
 import type { Placed } from '../data/lists';
 import { openEntry } from '../nav/actions';
 import { useFrontWhen } from '../state/book';
@@ -17,18 +17,16 @@ import { useHasNuvio } from '../state/nuvio';
 import { space, useColors, useLayout } from '../theme';
 import { Button, Icon, Txt } from './base';
 import { usePane } from './dock';
-import { markEntry, OnCard, openLink } from './entry';
+import { keepEntry, OnCard, openLink } from './entry';
 import { Glow } from './Glow';
 import { DrawnCover } from './Jacket';
 import { TOP_LIGHT, useFront } from './Lights';
 import { isStill, Touch } from './motion';
 import { placeWithin, useFrame } from './posterFrame';
 
-const isOpen = ({ mark, cover }: Placed) => mark !== 'done' && mark !== 'no' && cover !== null;
-
-/** Those that aren't ticked off, in any order, but not with the one first that was last. */
+/** Those with a picture, in any order, but not with the one first that was last. */
 function shuffled(entries: readonly Placed[], last?: string): string[] {
-  const open = entries.filter(isOpen).map(({ id }) => id);
+  const open = entries.filter(({ cover }) => cover !== null).map(({ id }) => id);
   for (let i = open.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [open[i], open[j]] = [open[j], open[i]];
@@ -122,9 +120,8 @@ export function EntryFeature({
   const { background } = useColors();
   const insets = useSafeAreaInsets();
   const hasNuvio = useHasNuvio();
-  const { fontScale } = useLayout();
   const { pane, beside, under, height, picture, words } = usePlaces(wide);
-  // The order stays as it is, whatever is ticked, until the page is built again.
+  // The order stays as it is until the page is built again.
   const [ids, setIds] = useState(() => shuffled(entries));
   const byId = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
   const held = useMemo(() => ids.flatMap(id => byId.get(id) ?? []), [byId, ids]);
@@ -246,7 +243,7 @@ export function EntryFeature({
           <Button
             inBar
             icon="shuffle"
-            title={pane < 390 || fontScale > 1.2 ? 'Another' : 'Pick another'}
+            title={pane < 350 ? 'Another' : 'Pick another'}
             onPress={another}
             style={styles.another}
             testID="pick_one"
@@ -262,22 +259,13 @@ export function EntryFeature({
             />
           ) : null}
           <OnCard
-            icon={entry.mark === 'next' ? 'bookmark_filled' : 'bookmark'}
+            icon={entry.kept ? 'bookmark_filled' : 'bookmark'}
             label={`Up next: ${entry.title}`}
             onPage
-            selected={entry.mark === 'next'}
-            onPress={() => markEntry(entry, 'next')}
+            selected={entry.kept}
+            onPress={() => keepEntry(entry)}
             size={BUTTON}
             testID="feature_next"
-          />
-          <OnCard
-            icon="check"
-            label={`${KIND[entry.kind].done}: ${entry.title}`}
-            onPage
-            selected={entry.mark === 'done'}
-            onPress={() => markEntry(entry, 'done')}
-            size={BUTTON}
-            testID="feature_done"
           />
         </View>
       </View>

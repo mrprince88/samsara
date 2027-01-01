@@ -14,7 +14,7 @@ import { Button, Icon, Segmented, Toggle, Txt } from '../ui/base';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
 import { Dialog } from '../ui/overlay';
-import { Screen, TopBar } from '../ui/screen';
+import { Screen, PageTop } from '../ui/screen';
 
 const THEMES: { value: ThemeChoice; title: string; testID: string }[] = [
   { value: 'system', title: 'Device', testID: 'theme_system' },
@@ -44,7 +44,7 @@ export function ProfileScreen() {
 
   return (
     <Screen glow={340}>
-      <TopBar close title="Settings" />
+      <PageTop close title="Settings" />
       <ScrollView
         contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + space.l }]}
         keyboardShouldPersistTaps="handled"

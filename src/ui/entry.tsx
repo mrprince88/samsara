@@ -2,14 +2,14 @@ import React, { memo } from 'react';
 import { Linking, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { entryLabel, KIND, lineFor, pictureFor, scoreOf } from '../data/entryLook';
-import { setMark, type Entry, type ListSummary, type Mark, type Placed } from '../data/lists';
+import { setKept, type Entry, type ListSummary, type Placed } from '../data/lists';
 import { openEntry, openList } from '../nav/actions';
 import { arrived } from '../state/arrivals';
 import { showMessage } from '../state/messages';
 import { radius, space, useColors, useLayout } from '../theme';
 import { inkOn } from '../theme/colors';
 import { subjectFor } from '../theme/subjects';
-import { Icon, Txt } from './base';
+import { Icon, IconButton, Txt } from './base';
 import { cardHeight } from './book';
 import { Cover } from './Cover';
 import { Burst, Press, SwapIcon } from './motion';
@@ -18,13 +18,11 @@ import { say } from './voice';
 
 /** What's shown of an entry of the curated lists wherever it stands. */
 
-/** Ticks it off, puts it up next or says no to it, and takes that back if it's said twice. */
-export function markEntry(entry: Pick<Placed, 'id' | 'kind' | 'mark'>, mark: Mark) {
-  const now = entry.mark === mark ? null : mark;
-  setMark(entry.id, now);
-  const words = { done: KIND[entry.kind].done, next: 'Up next', no: 'Not for you' };
-  say(now ? words[now] : 'Taken back');
-  if (now === 'next') arrived('today');
+/** Bookmarks it, and takes that back the second time. */
+export function keepEntry({ id, kept }: Pick<Placed, 'id' | 'kept'>) {
+  setKept(id, !kept);
+  say(kept ? 'Taken back' : 'Up next');
+  if (!kept) arrived('today');
 }
 
 /** Opens a website, or the app that someone has for it, such as YouTube's. */
@@ -32,7 +30,7 @@ export const openLink = (url: string): void => {
   Linking.openURL(url).catch(() => showMessage('There’s no app to open it in'));
 };
 
-/** Its picture, or the cover that's drawn for it. */
+/** Its picture, or the cover that's drawn for it. An essay has a part of its subject's drawing. */
 export function EntryCover({
   entry,
   width,
@@ -40,12 +38,15 @@ export function EntryCover({
   round = radius.m,
   shadow,
 }: {
-  entry: Pick<Entry, 'title' | 'creator' | 'cover' | 'kind'>;
+  entry: Pick<Placed, 'id' | 'title' | 'creator' | 'cover' | 'kind' | 'section'>;
   width: number;
   height?: number;
   round?: number;
   shadow?: boolean;
 }) {
+  if (entry.kind === 'essay') {
+    return <SubjectThumb id={entry.id} subject={subjectFor(entry.section)} size={width} round={round} />;
+  }
   return (
     <Cover
       plainToo
@@ -76,10 +77,18 @@ export function Score({ entry, by, color }: { entry: Pick<Entry, 'score'>; by?: 
 }
 
 /** One entry on a shelf. */
-export const EntryCard = memo(function EntryCard({ entry, width }: { entry: Placed; width: number }) {
+export const EntryCard = memo(function EntryCard({
+  entry,
+  width,
+  plain,
+}: {
+  entry: Placed;
+  width: number;
+  plain?: boolean;
+}) {
   return (
     <View style={{ width }}>
-      <Card entry={entry} width={width} />
+      <Card entry={entry} width={width} plain={plain} />
     </View>
   );
 });
@@ -93,10 +102,19 @@ export const WallEntry = memo(function WallEntry({ entry, width }: { entry: Plac
   );
 });
 
-/** Its picture and its name, with a sign if it's ticked off or wanted soon. */
-function Card({ entry, width, onWall }: { entry: Placed; width: number; onWall?: boolean }) {
-  const { title, mark } = entry;
-  const off = mark === 'done' || mark === 'no';
+/** Its picture and its name, with a sign if it's bookmarked. */
+function Card({
+  entry,
+  width,
+  onWall,
+  plain,
+}: {
+  entry: Placed;
+  width: number;
+  onWall?: boolean;
+  /** Without the sign, where all of them have a bookmark. */
+  plain?: boolean;
+}) {
   return (
     <>
       <Press
@@ -105,18 +123,16 @@ function Card({ entry, width, onWall }: { entry: Placed; width: number; onWall?:
         onPress={() => openEntry(entry)}
         testID="entry"
       >
-        <View style={off && styles.off}>
-          <EntryCover entry={entry} width={width} round={onWall ? radius.s : undefined} />
-        </View>
+        <EntryCover entry={entry} width={width} round={onWall ? radius.s : undefined} />
         {entry.free || entry.aloud ? <Free aloud={!entry.free} small={width < 100} /> : null}
         <Txt kind="item" numberOfLines={2} style={styles.title}>
-          {title}
+          {entry.title}
         </Txt>
         <Txt kind="small" tone="muted" numberOfLines={1} style={styles.line}>
           {lineFor(entry)}
         </Txt>
       </Press>
-      {mark === 'done' || mark === 'next' ? <Said mark={mark} /> : null}
+      {entry.kept && !plain ? <Ribbon foot={Math.round(width * KIND[entry.kind].shape)} /> : null}
     </>
   );
 }
@@ -138,51 +154,44 @@ function Free({ aloud, small }: { aloud: boolean; small: boolean }) {
   );
 }
 
-/** The sign on one that's finished, or wanted soon. */
-function Said({ mark }: { mark: 'done' | 'next' }) {
+/** The sign on one that's bookmarked, at the foot of its picture: a drawn one has its name at the top. */
+function Ribbon({ foot }: { foot: number }) {
   const colors = useColors();
   return (
-    <View pointerEvents="none" style={[styles.said, { backgroundColor: colors.primary }]}>
-      <Icon name={mark === 'done' ? 'check' : 'bookmark_filled'} size={16} color={colors.onPrimary} />
+    <View pointerEvents="none" style={[styles.said, { top: foot - 35, backgroundColor: colors.primary }]}>
+      <Icon name="bookmark_filled" size={16} color={colors.onPrimary} />
     </View>
   );
 }
 
-/** The ring that ticks an entry off. */
-function Tick({ entry }: { entry: Placed }) {
+/** The bookmark that puts an entry up next, as articles have one. */
+function Keep({ entry }: { entry: Placed }) {
   const colors = useColors();
-  const done = entry.mark === 'done';
-  const { done: word } = KIND[entry.kind];
-  const color = done ? colors.primary : colors.outline;
+  const { kept } = entry;
   return (
-    <Press
-      accessibilityLabel={`${word}: ${entry.title}`}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: done }}
-      onPress={() => markEntry(entry, 'done')}
-      shrink={0.8}
-      style={styles.tick}
-      testID="tick"
+    <IconButton
+      name={kept ? 'bookmark_filled' : 'bookmark'}
+      label={`Up next: ${entry.title}`}
+      color={kept ? colors.accent : colors.muted}
+      onPress={() => keepEntry(entry)}
+      selected={kept}
+      testID="keep"
     >
-      <Burst on={done} colors={[colors.primary, colors.accent]} reach={24} />
-      <View style={[styles.ring, { borderColor: color }, done && { backgroundColor: color }]}>
-        {done ? <SwapIcon name="check" size={17} color={colors.onPrimary} /> : null}
-      </View>
-    </Press>
+      <Burst on={kept} colors={[colors.primary, colors.accent]} reach={26} />
+    </IconButton>
   );
 }
 
-/** An entry in a list, with a ring to tick it off, or else the sign of what it is. */
-export const EntryRow = memo(function EntryRow({ entry, ticks }: { entry: Placed; ticks?: boolean }) {
+/** An entry in a list, with a bookmark, or else the sign of what it is. */
+export const EntryRow = memo(function EntryRow({ entry, keeps }: { entry: Placed; keeps?: boolean }) {
   const colors = useColors();
-  const { kind, title, creator, year, section, mark } = entry;
+  const { kind, title, creator, year, section } = entry;
   const { name, sign, shape } = KIND[kind];
   const isEssay = kind === 'essay';
-  const line = [ticks && isEssay ? null : name, creator ?? (year ? String(year) : null), ticks ? null : section]
+  const line = [keeps && isEssay ? null : name, creator ?? (year ? String(year) : null), keeps ? null : section]
     .filter(Boolean)
     .join(' · ');
   const width = shape < 1 ? 92 : 60;
-  const off = ticks && mark === 'done';
   return (
     <View style={styles.entryRow}>
       <Press
@@ -190,14 +199,10 @@ export const EntryRow = memo(function EntryRow({ entry, ticks }: { entry: Placed
         accessibilityRole="button"
         onPress={() => openEntry(entry)}
         shrink={0.98}
-        style={[styles.entryPress, off && styles.rowOff]}
+        style={styles.entryPress}
         testID="entry_row"
       >
-        {isEssay ? (
-          <SubjectThumb id={entry.id} subject={subjectFor(section)} size={60} />
-        ) : (
-          <EntryCover entry={entry} width={width} round={shape === 1 ? radius.m : radius.s} />
-        )}
+        <EntryCover entry={entry} width={width} round={shape === 1 ? radius.m : radius.s} />
         <View style={styles.entryWords}>
           <Txt kind="heading" numberOfLines={isEssay ? 3 : 2}>
             {title}
@@ -208,13 +213,13 @@ export const EntryRow = memo(function EntryRow({ entry, ticks }: { entry: Placed
             </Txt>
           ) : null}
         </View>
-        {ticks ? null : (
+        {keeps ? null : (
           <View style={[styles.sign, { backgroundColor: colors.dark ? '#FFFFFF1A' : '#00000012' }]}>
             <Icon name={sign} size={20} color={colors.text} />
           </View>
         )}
       </Press>
-      {ticks ? <Tick entry={entry} /> : null}
+      {keeps ? <Keep entry={entry} /> : null}
     </View>
   );
 });
@@ -269,6 +274,7 @@ export function EntryShelf({
   count,
   entries,
   onAll,
+  plain,
   style,
   testID,
 }: {
@@ -276,6 +282,8 @@ export function EntryShelf({
   count?: string;
   entries: readonly Placed[];
   onAll?: () => void;
+  /** All of them are bookmarked, and needn't say so. */
+  plain?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
@@ -295,7 +303,7 @@ export function EntryShelf({
         horizontal
         ItemSeparatorComponent={Gap}
         keyExtractor={entry => entry.id}
-        renderItem={({ item }) => <EntryCard entry={item} width={widthOf(item)} />}
+        renderItem={({ item }) => <EntryCard entry={item} width={widthOf(item)} plain={plain} />}
         showsHorizontalScrollIndicator={false}
         style={{ height }}
         testID={testID}
@@ -406,7 +414,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   strong: { fontWeight: '600' },
   score: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  off: { opacity: 0.38 },
   onWall: { marginBottom: 22 },
   title: { marginTop: 10 },
   line: { marginTop: 2 },
@@ -425,7 +432,6 @@ const styles = StyleSheet.create({
   },
   said: {
     position: 'absolute',
-    top: 7,
     right: 7,
     width: 28,
     height: 28,
@@ -433,16 +439,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ring: {
-    width: 29,
-    height: 29,
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tick: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  entryRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 14 },
+  entryRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 10 },
   entryPress: {
     flex: 1,
     flexDirection: 'row',
@@ -453,7 +450,6 @@ const styles = StyleSheet.create({
     paddingRight: 6,
   },
   entryWords: { flex: 1, gap: 3 },
-  rowOff: { opacity: 0.5 },
   sign: { width: 42, height: 42, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   heading: {
     flexDirection: 'row',

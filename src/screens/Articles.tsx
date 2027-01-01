@@ -411,7 +411,7 @@ function Saved() {
                 Essays up next
               </Txt>
               {next.map(essay => (
-                <EntryRow key={essay.id} entry={essay} ticks />
+                <EntryRow key={essay.id} entry={essay} keeps />
               ))}
               {saved.length > 0 ? (
                 <Txt accessibilityRole="header" kind="title" style={[styles.savedName, styles.secondName]}>

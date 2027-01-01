@@ -2,7 +2,6 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFile, getFiles, nameOf, useLoved, useProgress, useStarted } from '../data/library';
 import { isAudioFile } from '../data/mappers';
 import { formatLength, formatSize } from '../data/text';
@@ -16,7 +15,7 @@ import { showMessage } from '../state/messages';
 import { heardOf, playFile, usePlayer } from '../state/player';
 import { readOn } from '../state/start';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
-import { Button, FullMessage, IconButton, Notice, Progress, Txt } from '../ui/base';
+import { Button, FullMessage, Notice, Progress, Txt } from '../ui/base';
 import { bookLabel } from '../ui/book';
 import { Cover } from '../ui/Cover';
 import { DownloadButton } from '../ui/DownloadButton';
@@ -26,7 +25,7 @@ import { Glow } from '../ui/Glow';
 import { Press } from '../ui/motion';
 import { Dialog, SwipeAway } from '../ui/overlay';
 import { PlayButton } from '../ui/PlayButton';
-import { Screen, useClockShade } from '../ui/screen';
+import { PageTop, Screen, useClockShade } from '../ui/screen';
 import { MINE } from '../ui/Shelf';
 import { useRowRemoval } from '../ui/voice';
 
@@ -151,17 +150,10 @@ export function MineScreen() {
 }
 
 function Top({ side }: { side: Side }) {
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   return (
     <View>
       <Glow height={480} />
-      <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-        <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
-        <Txt accessibilityRole="header" kind="page" style={styles.name}>
-          {MINE[side]}
-        </Txt>
-      </View>
+      <PageTop title={MINE[side]} />
     </View>
   );
 }
@@ -445,8 +437,6 @@ function DownloadRow({ id, side }: { id: string; side: Side }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.m },
-  name: { flex: 1 },
   heading: {
     flexDirection: 'row',
     alignItems: 'center',

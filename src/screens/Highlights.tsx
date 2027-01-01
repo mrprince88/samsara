@@ -2,19 +2,17 @@ import { useNavigation } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { features } from '../config';
 import { plainQuote, type Highlight } from '../data/highlights';
 import { useHighlightedBooks } from '../data/markdown';
 import type { Nav } from '../nav/types';
 import { space, useColors } from '../theme';
 import { penOf } from '../theme/pens';
-import { FullMessage, IconButton, Txt } from '../ui/base';
+import { FullMessage, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import { Press } from '../ui/motion';
-import { Screen, useClockShade } from '../ui/screen';
-import { useReadFirst } from '../ui/voice';
+import { PageTop, Screen, useClockShade } from '../ui/screen';
 
 type Row =
   | { type: 'book'; key: string; title: string; author: string | null }
@@ -23,9 +21,7 @@ type Row =
 /** Everything that was highlighted, book by book. Each leads to its place, and there's a way back from there. */
 export function HighlightsScreen() {
   const navigation = useNavigation<Nav>();
-  const insets = useSafeAreaInsets();
   const bottom = useDockSpace();
-  const first = useReadFirst('highlights');
   const { shade, onScroll } = useClockShade();
   const books = useHighlightedBooks();
   const rows = useMemo(
@@ -63,12 +59,7 @@ export function HighlightsScreen() {
         ListHeaderComponent={
           <View>
             <Glow height={420} />
-            <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-              <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
-              <Txt ref={first} accessibilityRole="header" kind="page" style={styles.flex}>
-                Highlights
-              </Txt>
-            </View>
+            <PageTop title="Highlights" />
           </View>
         }
         onScroll={onScroll}
@@ -127,8 +118,6 @@ function Quote({ one, onPress }: { one: Highlight; onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.s },
   book: { paddingHorizontal: space.l, paddingTop: 20, paddingBottom: space.xs, gap: 2 },
   quote: { flexDirection: 'row', gap: 14, paddingHorizontal: space.l, paddingVertical: 11, minHeight: 48 },
   pen: { width: 4, borderRadius: 2 },

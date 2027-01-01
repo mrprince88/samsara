@@ -9,12 +9,60 @@ import { glideTo } from './motion';
 import { SystemBars } from './SystemBars';
 import { useReadFirst } from './voice';
 
+/** What a page begins with: the way back, with more buttons across from it, and under them its name. */
+export function PageTop({
+  title,
+  note,
+  right,
+  close,
+}: {
+  title?: string;
+  note?: string;
+  right?: ReactNode;
+  /** A cross in place of the arrow, for screens that cover the tabs. */
+  close?: boolean;
+}) {
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const first = useReadFirst(title);
+  return (
+    <View style={{ paddingTop: insets.top }}>
+      <View style={styles.bar}>
+        <IconButton
+          name={close ? 'close' : 'back'}
+          label={close ? 'Close' : 'Back'}
+          filled
+          onPress={() => navigation.goBack()}
+          testID="top_back"
+        />
+        <View style={styles.flex} />
+        {right}
+      </View>
+      {title ? (
+        <View style={styles.names}>
+          <Txt
+            ref={first}
+            accessibilityRole="header"
+            kind="display"
+            maxFontSizeMultiplier={1.5}
+            numberOfLines={4}
+            style={styles.name}
+          >
+            {title}
+          </Txt>
+          {note ? <Txt kind="label">{note}</Txt> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Stands over something to read, or floats over a page that has its name further down. */
 export function TopBar({
   title,
   note,
   right,
   close,
-  quiet,
   floating,
   scroll,
 }: {
@@ -22,10 +70,7 @@ export function TopBar({
   /** Stands under the title, which makes room for it. */
   note?: string;
   right?: ReactNode;
-  /** A cross in place of the arrow, for screens that cover the tabs. */
   close?: boolean;
-  /** Over something to read, where nothing else should catch the eye. */
-  quiet?: boolean;
   /** Lies over the page. From 0 to 1, how much of its title and background shows. */
   floating?: Animated.AnimatedInterpolation<number>;
   /** How far the page under it has gone, which keeps the clock readable over it. */
@@ -36,7 +81,6 @@ export function TopBar({
   const colors = useColors();
   // Over a page, the title is only there once the page has scrolled away from its own.
   const first = useReadFirst(floating ? undefined : title);
-  const isPage = !floating && !quiet;
   // First the page's own title goes out of sight, and then it's here. At no time are there two.
   const closing = floating?.interpolate({ inputRange: [0, 0.5], outputRange: [0, 1], extrapolate: 'clamp' });
   const named = floating?.interpolate({ inputRange: [0.5, 1], outputRange: [0, 1], extrapolate: 'clamp' });
@@ -54,11 +98,11 @@ export function TopBar({
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, opacity: closing }]}
         />
       ) : null}
-      <View pointerEvents="box-none" style={[styles.bar, quiet && styles.quiet]}>
+      <View pointerEvents="box-none" style={[styles.bar, !floating && styles.quiet]}>
         <IconButton
           name={close ? 'close' : 'back'}
           label={close ? 'Close' : 'Back'}
-          filled={!quiet}
+          filled={floating !== undefined}
           onPress={() => navigation.goBack()}
           testID="top_back"
         />
@@ -69,10 +113,10 @@ export function TopBar({
           <Txt
             ref={first}
             accessibilityRole="header"
-            kind={note !== undefined ? 'heading' : isPage ? 'page' : 'title'}
+            kind={note === undefined ? 'title' : 'heading'}
             maxFontSizeMultiplier={note === undefined ? 1.5 : 1.4}
-            numberOfLines={isPage ? 2 : 1}
-            style={quiet && styles.title}
+            numberOfLines={1}
+            style={styles.title}
           >
             {title ?? ''}
           </Txt>
@@ -243,6 +287,8 @@ const styles = StyleSheet.create({
   },
   quiet: { paddingHorizontal: space.xs, paddingVertical: 0, gap: space.xs },
   title: { paddingHorizontal: space.xs },
+  names: { gap: 4, paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: 18 },
+  name: { fontSize: 36, lineHeight: 41, letterSpacing: -0.9, fontWeight: '800' },
   heading: {
     flexDirection: 'row',
     alignItems: 'center',

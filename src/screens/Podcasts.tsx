@@ -10,7 +10,7 @@ import { pickAnother, useDate, usePicks } from '../state/picks';
 import { radius, space, useColors, useLayout } from '../theme';
 import { Txt } from '../ui/base';
 import { useDockSpace, usePane } from '../ui/dock';
-import { EntryCover, EntryShelf, markEntry, OnCard, openLink } from '../ui/entry';
+import { EntryCover, EntryShelf, keepEntry, OnCard, openLink } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
 import { Press } from '../ui/motion';
@@ -103,10 +103,10 @@ function ForToday({ entry }: { entry: Placed }) {
             />
           ) : null}
           <OnCard
-            icon={entry.mark === 'next' ? 'bookmark_filled' : 'bookmark'}
+            icon={entry.kept ? 'bookmark_filled' : 'bookmark'}
             label={`Up next: ${entry.title}`}
-            selected={entry.mark === 'next'}
-            onPress={() => markEntry(entry, 'next')}
+            selected={entry.kept}
+            onPress={() => keepEntry(entry)}
             testID="podcast_next"
           />
           <OnCard

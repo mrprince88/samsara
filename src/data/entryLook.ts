@@ -7,8 +7,6 @@ interface Kind {
   name: string;
   /** What several are called. */
   many: string;
-  /** What one says of it when it's done. */
-  done: string;
   sign: 'book' | 'article' | 'watch' | 'audio';
   /** How high its picture is for its width. */
   shape: number;
@@ -16,25 +14,24 @@ interface Kind {
 
 const POSTER = 1.48;
 const WIDE = 9 / 16;
-const kind = (name: string, many: string, done: string, sign: Kind['sign'], shape: number): Kind => ({
+const kind = (name: string, many: string, sign: Kind['sign'], shape: number): Kind => ({
   name,
   many,
-  done,
   sign,
   shape,
 });
 
 export const KIND: Record<EntryKind, Kind> = {
-  book: kind('Book', 'books', 'Finished', 'book', POSTER),
-  comic: kind('Comic', 'comics', 'Finished', 'book', POSTER),
-  manga: kind('Manga', 'manga', 'Finished', 'book', POSTER),
-  essay: kind('Essay', 'essays', 'Read', 'article', 1),
-  film: kind('Film', 'films', 'Watched', 'watch', POSTER),
-  tv: kind('Series', 'shows', 'Watched', 'watch', POSTER),
-  anime: kind('Anime', 'anime', 'Watched', 'watch', POSTER),
-  doc: kind('Documentary', 'documentaries', 'Watched', 'watch', POSTER),
-  talk: kind('Talk', 'talks', 'Watched', 'watch', WIDE),
-  podcast: kind('Podcast', 'podcasts', 'Heard', 'audio', 1),
+  book: kind('Book', 'books', 'book', POSTER),
+  comic: kind('Comic', 'comics', 'book', POSTER),
+  manga: kind('Manga', 'manga', 'book', POSTER),
+  essay: kind('Essay', 'essays', 'article', 1),
+  film: kind('Film', 'films', 'watch', POSTER),
+  tv: kind('Series', 'shows', 'watch', POSTER),
+  anime: kind('Anime', 'anime', 'watch', POSTER),
+  doc: kind('Documentary', 'documentaries', 'watch', POSTER),
+  talk: kind('Talk', 'talks', 'watch', WIDE),
+  podcast: kind('Podcast', 'podcasts', 'audio', 1),
 };
 
 /** "1 book", "160 books" */
@@ -113,16 +110,24 @@ export const scoredBy = ({ kind: of, links }: Pick<Entry, 'kind' | 'links'>): st
   return ['IMDb', 'AniList'].find(name => names.some(one => one.startsWith(name))) ?? null;
 };
 
+/** What the main button of its page opens. */
+export const opensAt = (entry: Pick<Entry, 'kind' | 'links' | 'episodes'>, hasNuvio: boolean): string | null =>
+  (hasNuvio ? nuvioLink(entry) : null) ?? playsAt(entry)?.url ?? null;
+
 /** What stands under its title: who made it, or when it came out. */
 export const lineFor = ({ creator, year, kind: of }: Pick<Entry, 'creator' | 'year' | 'kind'>): string =>
   (KIND[of].sign === 'watch' && year ? String(year) : creator) ?? (year ? String(year) : KIND[of].name);
 
 /** What a screen reader says for it. */
 export function entryLabel(entry: Placed): string {
-  const { title, creator, mark, free, aloud } = entry;
-  const { name, done } = KIND[entry.kind];
-  const said = mark === 'done' ? done.toLowerCase() : mark === 'next' ? 'up next' : mark === 'no' ? 'not for you' : '';
-  return [title, creator, name, said, free ? 'free to read' : aloud ? 'free to listen to' : '']
+  const { title, creator, kept, free, aloud } = entry;
+  return [
+    title,
+    creator,
+    KIND[entry.kind].name,
+    kept && 'up next',
+    free ? 'free to read' : aloud ? 'free to listen to' : '',
+  ]
     .filter(Boolean)
     .join(', ');
 }

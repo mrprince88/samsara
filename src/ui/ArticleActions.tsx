@@ -3,7 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { create } from 'zustand';
 import { articleAfter, useArticle, useIsSaved } from '../data/articles';
-import { useEntry, type Placed } from '../data/lists';
+import { useEntry } from '../data/lists';
 import { Device } from '../native';
 import { navigationRef } from '../nav/actions';
 import { setSaved, useToday } from '../state/articles';
@@ -11,7 +11,7 @@ import { showMessage } from '../state/messages';
 import { useColors } from '../theme';
 import { Button, Txt } from './base';
 import { DOCK_GAP, TAB_BAR } from './dock';
-import { markEntry } from './entry';
+import { keepEntry } from './entry';
 import type { IconName } from './icons';
 import { Burst, glideTo } from './motion';
 import { Round } from './PageActions';
@@ -66,6 +66,7 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
   const article = useArticle(id);
   const saved = useIsSaved(id);
   const entry = useEntry(id);
+  const kept = entry ? entry.kept : saved;
   const { ids } = useToday();
   const instead = useReading(s => (s.instead?.id === id ? s.instead : null));
   const goOn = () => {
@@ -88,54 +89,22 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
       ) : (
         <Button inBar onPress={goOn} style={styles.next} testID="next_article" title="Next article" />
       )}
-      {entry ? (
-        <EssayMarks entry={entry} />
-      ) : (
-        <Round
-          icon={saved ? 'bookmark_filled' : 'bookmark'}
-          label={saved ? 'Remove from saved' : 'Save this article'}
-          color={saved ? colors.accent : colors.text}
-          selected={saved}
-          onPress={() => setSaved(article, !saved)}
-          testID="save_article"
-        >
-          <Burst on={saved} colors={[colors.primary, colors.accent, colors.text]} />
-        </Round>
-      )}
+      <Round
+        icon={kept ? 'bookmark_filled' : 'bookmark'}
+        label={entry ? 'Up next' : kept ? 'Remove from saved' : 'Save this article'}
+        color={kept ? colors.accent : colors.text}
+        selected={kept}
+        onPress={() => (entry ? keepEntry(entry) : setSaved(article, !kept))}
+        testID="save_article"
+      >
+        <Burst on={kept} colors={[colors.primary, colors.accent, colors.text]} />
+      </Round>
       <Round label="Letters and paper" onPress={() => useReading.setState({ setting: true })} testID="article_text">
         <Txt kind="title" allowFontScaling={false}>
           Aa
         </Txt>
       </Round>
     </View>
-  );
-}
-
-/** An essay on a curated list is ticked off, or up next, like everything else there. */
-function EssayMarks({ entry }: { entry: Placed }) {
-  const colors = useColors();
-  const { mark } = entry;
-  return (
-    <>
-      <Round
-        icon="check"
-        label="Read"
-        color={mark === 'done' ? colors.accent : colors.text}
-        selected={mark === 'done'}
-        onPress={() => markEntry(entry, 'done')}
-        testID="entry_done"
-      >
-        <Burst on={mark === 'done'} colors={[colors.primary, colors.accent, colors.text]} />
-      </Round>
-      <Round
-        icon={mark === 'next' ? 'bookmark_filled' : 'bookmark'}
-        label="Up next"
-        color={mark === 'next' ? colors.accent : colors.text}
-        selected={mark === 'next'}
-        onPress={() => markEntry(entry, 'next')}
-        testID="entry_next"
-      />
-    </>
   );
 }
 

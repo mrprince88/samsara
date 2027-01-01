@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { KIND, nuvioLink, playsAt } from '../data/entryLook';
+import { opensAt } from '../data/entryLook';
 import { itemsById } from '../data/library';
 import { useCopies, useEntry, type Placed } from '../data/lists';
 import { Player } from '../native';
@@ -10,13 +10,13 @@ import { playNow, readOn } from '../state/start';
 import { useColors, useLayout } from '../theme';
 import { Button } from './base';
 import { DOCK_GAP, TAB_BAR } from './dock';
-import { markEntry, openLink } from './entry';
+import { keepEntry, openLink } from './entry';
 import { Burst } from './motion';
 import { Round } from './PageActions';
 
 /**
  * What can be done with something on a curated list. A book that's free is there to be read, and a talk to be watched; of
- * everything else one can only say that it's done, or that it's up next.
+ * everything else can only be kept for later.
  */
 export function EntryActions({ id, style }: { id: string; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
@@ -25,51 +25,38 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
   const copies = useCopies(id);
   const hasNuvio = useHasNuvio();
   if (!entry) return null;
-  const { kind, mark } = entry;
+  const { kind, kept } = entry;
   const { read = null, listen = null } = copies ?? {};
-  const done = KIND[kind].done;
   const isFree = Boolean(read || listen);
   const both = Boolean(read && listen);
   const bookmark = (
     <Round
-      icon={mark === 'next' ? 'bookmark_filled' : 'bookmark'}
+      icon={kept ? 'bookmark_filled' : 'bookmark'}
       label="Up next"
-      color={mark === 'next' ? colors.accent : colors.text}
-      selected={mark === 'next'}
-      onPress={() => markEntry(entry, 'next')}
+      color={kept ? colors.accent : colors.text}
+      selected={kept}
+      onPress={() => keepEntry(entry)}
       testID="entry_next"
-    />
-  );
-  const link = playsAt(entry)?.url;
-  const nuvio = hasNuvio ? nuvioLink(entry) : null;
-  const opens = nuvio ?? link;
-  const tick = (
-    <Round
-      icon="check"
-      label={done}
-      color={mark === 'done' ? colors.accent : colors.text}
-      selected={mark === 'done'}
-      onPress={() => markEntry(entry, 'done')}
-      testID="entry_done"
     >
-      <Burst on={mark === 'done'} colors={[colors.primary, colors.accent, colors.text]} />
+      <Burst on={kept} colors={[colors.primary, colors.accent, colors.text]} />
     </Round>
   );
+  const opens = opensAt(entry, hasNuvio);
+  const nuvio = Boolean(opens?.startsWith('nuvio:'));
   // What can't be opened here can still be kept for later, which is what most people will want with it.
   if (!isFree && !opens) {
     return (
       <View style={[styles.row, style]}>
         <Button
-          icon={mark === 'next' ? 'bookmark_filled' : 'bookmark'}
+          icon={kept ? 'bookmark_filled' : 'bookmark'}
           inBar
-          onPress={() => markEntry(entry, 'next')}
-          quiet={mark === 'next'}
-          selected={mark === 'next'}
+          onPress={() => keepEntry(entry)}
+          quiet={kept}
+          selected={kept}
           style={styles.main}
           testID="entry_next"
-          title={mark === 'next' ? 'Up next' : 'Add to Up next'}
+          title={kept ? 'Up next' : 'Add to Up next'}
         />
-        {tick}
       </View>
     );
   }
@@ -93,7 +80,6 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
         />
       )}
       {hear}
-      {tick}
       {bookmark}
     </View>
   );

@@ -255,16 +255,14 @@ export function articleAfter(id: string, today: readonly string[]): Article | nu
 
 /** The next essay in the same section of someone's list that they haven't read, and after the last one the first again. */
 function essayAfter(id: string): Article | null {
-  const section = all<{ id: string; mark: string | null }>(
-    `SELECT id, mark FROM entry_places LEFT JOIN entry_marks USING (id)
+  const section = all<{ id: string }>(
+    `SELECT id FROM entry_places
       WHERE kind = 'essay' AND (list, section) = (SELECT list, section FROM entry_places WHERE id = ? LIMIT 1)
       ORDER BY place`,
     [id],
   );
   const at = section.findIndex(essay => essay.id === id);
-  const next = [...section.slice(at + 1), ...section.slice(0, Math.max(0, at))].find(
-    essay => essay.mark !== 'done' && essay.mark !== 'no' && !isRead(essay.id),
-  );
+  const next = [...section.slice(at + 1), ...section.slice(0, Math.max(0, at))].find(essay => !isRead(essay.id));
   return next ? getArticle(next.id) : null;
 }
 
@@ -278,9 +276,12 @@ export interface ArticleText {
   copy?: PageCopy;
 }
 
+/** What stood over an ad that isn't there. */
+const AD_LABEL = /^(?:advertisements?|ad|sponsored)$/i;
+
 /** What the reader shows of a website's text. Titles are repeated at its beginning, and lines are left over at its end. */
 export function textOf(html: string, author: string, title: string): ArticleText {
-  const blocks = readArticle(html);
+  const blocks = readArticle(html).filter(block => !('text' in block && AD_LABEL.test(block.text.trim())));
   const [top] = blocks;
   if (top?.type === 'heading' && plainWords(top.text) === plainWords(title)) blocks.shift();
   while (blocks[blocks.length - 1]?.type === 'rule') blocks.pop();

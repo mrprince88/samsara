@@ -18,7 +18,7 @@ import { Chip, FullMessage, Txt } from '../ui/base';
 import { DownloadButton } from '../ui/DownloadButton';
 import { useDockSpace } from '../ui/dock';
 import { Press } from '../ui/motion';
-import { Screen, TopBar } from '../ui/screen';
+import { Screen, PageTop } from '../ui/screen';
 
 export function FilesScreen() {
   const bottom = useDockSpace();
@@ -49,7 +49,7 @@ export function FilesScreen() {
   return (
     <CoverTheme itemId={itemId} cover={cover}>
       <Screen glow={300}>
-        <TopBar title={files[0]?.itemTitle ?? 'Files'} />
+        <PageTop title={files[0]?.itemTitle ?? 'Files'} />
         {files.length === 0 ? (
           <FullMessage icon="files" title="No files to open" text="This book has nothing this app can read or play." />
         ) : (

@@ -16,7 +16,6 @@ export function WebScreen() {
   return (
     <Screen>
       <TopBar
-        quiet
         title={title}
         right={
           <IconButton

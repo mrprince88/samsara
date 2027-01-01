@@ -11,6 +11,7 @@ export function NextShelf({ kinds, style }: { kinds: readonly EntryKind[]; style
   const entries = useNextOf(kinds);
   return (
     <EntryShelf
+      plain
       name="Up next"
       count={String(entries.length)}
       entries={entries}

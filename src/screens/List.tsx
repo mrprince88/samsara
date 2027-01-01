@@ -1,22 +1,20 @@
 import { StackActions, useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { lightOf, manyOf } from '../data/entryLook';
 import { bySection, useList, type Placed, type Section } from '../data/lists';
 import { openEntry } from '../nav/actions';
 import type { Route } from '../nav/types';
 import { useBookInView } from '../state/book';
 import { CoverTheme, space, useLayout } from '../theme';
-import { FullMessage, IconButton, Txt } from '../ui/base';
+import { FullMessage, IconButton } from '../ui/base';
 import { STAGGER } from '../ui/book';
 import { useDockSpace, usePane } from '../ui/dock';
 import { EntryRow, WallEntry } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { EssayTiles, PartTile } from '../ui/ListTiles';
-import { Screen, useClockShade } from '../ui/screen';
-import { useReadFirst } from '../ui/voice';
+import { PageTop, Screen, useClockShade } from '../ui/screen';
 
 /** A part that's in no list: what the archive has a free copy of. No section has a name like this. */
 const FREE = '/free';
@@ -32,13 +30,11 @@ export function ListScreen() {
   }, [all]);
   const part = sections.find(({ name }) => name === section);
   const entries = section === undefined ? all : part?.entries ?? [];
-  const light = entries.find(({ colour, mark }) => colour && mark !== 'done') ?? entries[0];
+  const light = entries.find(({ colour }) => colour) ?? entries[0];
   const { key, picture } = light ? lightOf(light) : { key: 'list', picture: null };
-  // Ticking the one that lights the page shouldn't change its light.
-  const [lit] = useState({ key, picture });
-  useBookInView(lit.key, lit.picture);
+  useBookInView(key, picture);
   return (
-    <CoverTheme itemId={lit.key} cover={lit.picture}>
+    <CoverTheme itemId={key} cover={picture}>
       <Screen>
         {entries.length === 0 ? (
           <Gone />
@@ -61,24 +57,16 @@ function Gone() {
   );
 }
 
-/** Opens one of these, and if there is one, one that isn't ticked off. */
-function pickOne(entries: readonly Placed[]) {
-  const open = entries.filter(({ mark }) => mark !== 'done' && mark !== 'no');
-  const from = open.length > 0 ? open : entries;
-  openEntry(from[Math.floor(Math.random() * from.length)]);
-}
+const pickOne = (entries: readonly Placed[]) => openEntry(entries[Math.floor(Math.random() * entries.length)]);
 
-/** The name of the page, large, and what it's about. */
-function Top({ name, note, entries }: { name: string; note: string; entries: readonly Placed[] }) {
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
-  const first = useReadFirst(name);
-  return (
-    <View>
-      <Glow height={460} />
-      <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-        <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
-        <View style={styles.flex} />
+/** The name of the page and what it's about, with a button for who can't choose. */
+const Top = ({ name, note, entries }: { name: string; note: string; entries: readonly Placed[] }) => (
+  <View>
+    <Glow height={460} />
+    <PageTop
+      title={name}
+      note={note}
+      right={
         <IconButton
           name="shuffle"
           label="Pick one for me"
@@ -86,16 +74,10 @@ function Top({ name, note, entries }: { name: string; note: string; entries: rea
           onPress={() => pickOne(entries)}
           testID="list_shuffle"
         />
-      </View>
-      <View style={styles.names}>
-        <Txt ref={first} accessibilityRole="header" kind="display" maxFontSizeMultiplier={1.5} style={styles.name}>
-          {name}
-        </Txt>
-        <Txt kind="label">{note}</Txt>
-      </View>
-    </View>
-  );
-}
+      }
+    />
+  </View>
+);
 
 const TILES_APART = 12;
 
@@ -164,7 +146,7 @@ function Part({ name, within, entries }: { name: string; within?: string; entrie
   const renderItem = useCallback(
     ({ item, index }: { item: Placed; index: number }) =>
       isText ? (
-        <EntryRow entry={item} ticks />
+        <EntryRow entry={item} keeps />
       ) : (
         <View style={[styles.brick, index > 0 && index < columns && index % 2 === 1 && styles.lower]}>
           <WallEntry entry={item} width={across} />
@@ -195,10 +177,6 @@ function Part({ name, within, entries }: { name: string; within?: string; entrie
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m },
-  names: { gap: 4, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: 18 },
-  name: { fontSize: 36, lineHeight: 41, letterSpacing: -0.9, fontWeight: '800' },
   // The name and the light behind it reach from one side to the other.
   wide: { marginHorizontal: -(space.l - TILES_APART / 2) },
   overWall: { marginHorizontal: -MARGIN },

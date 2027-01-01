@@ -6,7 +6,7 @@ import { showMessage } from '../state/messages';
 import { space } from '../theme';
 import { Button, IconButton, TextButton, Txt } from '../ui/base';
 import { Field } from '../ui/Field';
-import { Screen, TopBar } from '../ui/screen';
+import { Screen, PageTop } from '../ui/screen';
 
 const EMAIL = /^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$/;
 
@@ -54,7 +54,7 @@ export function LoginScreen() {
 
   return (
     <Screen glow={340}>
-      <TopBar close title={joining ? 'Create an account' : 'Log in'} />
+      <PageTop close title={joining ? 'Create an account' : 'Log in'} />
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         <Txt tone="muted">Your bookmarks and the books you've opened follow you to every device you log in on.</Txt>
         {joining ? (

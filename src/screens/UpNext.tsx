@@ -1,24 +1,18 @@
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 import { useEntries, useUpNext } from '../data/lists';
 import type { Route } from '../nav/types';
-import { space } from '../theme';
-import { FullMessage, IconButton, Txt } from '../ui/base';
+import { FullMessage } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { EntryRow } from '../ui/entry';
 import { Glow } from '../ui/Glow';
-import { Screen, useClockShade } from '../ui/screen';
-import { useReadFirst } from '../ui/voice';
+import { PageTop, Screen, useClockShade } from '../ui/screen';
 
-/** What someone wants to get to soon. One that's ticked off here stays in its place until the page is left. */
+/** What someone wants to get to soon. One that's taken off here stays in its place until the page is left. */
 export function UpNextScreen() {
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const bottom = useDockSpace();
-  const first = useReadFirst('next');
   const { shade, onScroll } = useClockShade();
   const kinds = useRoute<Route<'UpNext'>>().params?.kinds;
   const all = useUpNext();
@@ -46,16 +40,11 @@ export function UpNextScreen() {
         ListHeaderComponent={
           <View>
             <Glow height={420} />
-            <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-              <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
-              <Txt ref={first} accessibilityRole="header" kind="page" style={styles.flex}>
-                Up next
-              </Txt>
-            </View>
+            <PageTop title="Up next" />
           </View>
         }
         onScroll={onScroll}
-        renderItem={({ item }) => <EntryRow entry={item} ticks />}
+        renderItem={({ item }) => <EntryRow entry={item} keeps />}
         showsVerticalScrollIndicator={false}
         testID="up_next_list"
       />
@@ -63,8 +52,3 @@ export function UpNextScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.m },
-});

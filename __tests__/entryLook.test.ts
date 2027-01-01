@@ -1,4 +1,4 @@
-import { entryLabel, nuvioLink, playsAt, scoredBy, wholePage } from '../src/data/entryLook';
+import { entryLabel, nuvioLink, opensAt, playsAt, scoredBy, wholePage } from '../src/data/entryLook';
 import type { EntryKind, Placed } from '../src/data/lists';
 
 const entry = (kind: EntryKind, links: [name: string, url: string][] = []) => ({
@@ -52,8 +52,18 @@ test('a score is named after the website it is from', () => {
 });
 
 test('a screen reader hears what it is and what was said of it', () => {
-  const film = { ...entry('film'), title: 'Nosferatu', creator: null, mark: 'done', free: false, aloud: false };
-  expect(entryLabel(film as unknown as Placed)).toBe('Nosferatu, Film, watched');
-  const book = { ...film, kind: 'book', title: 'Walden', creator: 'Henry David Thoreau', mark: 'next', free: true };
+  const film = { ...entry('film'), title: 'Nosferatu', creator: null, kept: false, free: false, aloud: false };
+  expect(entryLabel(film as unknown as Placed)).toBe('Nosferatu, Film');
+  const book = { ...film, kind: 'book', title: 'Walden', creator: 'Henry David Thoreau', kept: true, free: true };
   expect(entryLabel(book as unknown as Placed)).toBe('Walden, Henry David Thoreau, Book, up next, free to read');
+});
+
+it('opens a film in Nuvio for who has it, and otherwise where it plays', () => {
+  const film = entry('film', [
+    ['IMDb', 'https://www.imdb.com/title/tt0000001/'],
+    ['YouTube', 'https://youtu.be/abc'],
+  ]);
+  expect(opensAt({ ...film, episodes: null }, true)).toMatch(/^nuvio:/);
+  expect(opensAt({ ...film, episodes: null }, false)).toBe('https://youtu.be/abc');
+  expect(opensAt({ ...entry('book', [['Goodreads', 'https://books.example']]), episodes: null }, true)).toBeNull();
 });

@@ -7,7 +7,7 @@ import type { Nav, Route } from '../nav/types';
 import { CoverTheme, space } from '../theme';
 import { TextButton, Txt } from '../ui/base';
 import { Details } from '../ui/Details';
-import { Screen, TopBar } from '../ui/screen';
+import { Screen, PageTop } from '../ui/screen';
 import { useReadFirst } from '../ui/voice';
 
 export function DescriptionScreen() {
@@ -16,7 +16,7 @@ export function DescriptionScreen() {
   return (
     <CoverTheme itemId={itemId} cover={detail?.coverArt}>
       <Screen glow={420}>
-        <TopBar close />
+        <PageTop close />
         {detail ? <Content detail={detail} /> : null}
       </Screen>
     </CoverTheme>

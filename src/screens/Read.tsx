@@ -69,7 +69,7 @@ export function ReadScreen() {
 function ComicsPart({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const comics = useEntriesOf(COMIC_KINDS);
   const own = useOwnShelf('comics');
-  const first = comics.find(({ colour, mark }) => colour && mark !== 'done');
+  const first = comics.find(({ colour }) => colour);
   const light = first ? lightOf(first) : own[0] && { key: own[0].itemId, picture: own[0].coverArt };
   useFrontWhen(shown, light?.key, light?.picture);
   return (

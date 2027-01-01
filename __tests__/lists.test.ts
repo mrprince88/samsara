@@ -12,7 +12,7 @@ import {
   getEntry,
   keepCopies,
   listsOf,
-  setMark,
+  setKept,
   type EntryKind,
 } from '../src/data/lists';
 import { lookForCopies, refreshLists, useLists, whyNot } from '../src/state/lists';
@@ -101,7 +101,7 @@ describe('getting the lists', () => {
       section: 'Russian',
       // Only what a browser opens.
       links: [{ name: 'Goodreads', url: 'https://books.example/b1' }],
-      mark: null,
+      kept: false,
       free: false,
       aloud: false,
     });
@@ -122,17 +122,17 @@ describe('getting the lists', () => {
     expect(asked[0].headers['If-None-Match']).toBeUndefined();
   });
 
-  test('what left the lists leaves the phone, and ticks stay', async () => {
+  test('what left the lists leaves the phone, and bookmarks stay', async () => {
     await fetchLists();
-    setMark('b1', 'done');
-    setMark('b2', 'done');
+    setKept('b1', true);
+    setKept('b2', true);
     server({ status: 200, body: SENT.slice(1), tag: '"two"' });
     await fetchLists();
     expect(getEntry('b1')).toBeNull();
-    expect(getEntry('b2')?.mark).toBe('done');
+    expect(getEntry('b2')?.kept).toBe(true);
     server({ status: 200, body: SENT, tag: '"three"' });
     await fetchLists();
-    expect(getEntry('b1')?.mark).toBe('done');
+    expect(getEntry('b1')?.kept).toBe(true);
   });
 
   test('empty or broken lists change nothing', async () => {
@@ -221,19 +221,18 @@ describe('what the phone has', () => {
     ]);
   });
 
-  test('a list shows first what is not finished', () => {
-    setMark('f1', 'done');
+  test('a list shows the covers of those it begins with', () => {
     const withCovers = entriesOf(['film']).map(film => ({ ...film, cover: 'https://covers.example/f.jpg' }));
     const [films] = listsOf(withCovers);
     expect(films).toMatchObject({ name: 'Films', kind: 'film', count: 2 });
-    expect(titles(films.front)).toEqual(['Metropolis', 'Nosferatu']);
+    expect(titles(films.front)).toEqual(['Nosferatu', 'Metropolis']);
   });
 
-  test('marks can be taken back', () => {
-    setMark('b1', 'next');
-    expect(getEntry('b1')?.mark).toBe('next');
-    setMark('b1', null);
-    expect(getEntry('b1')?.mark).toBeNull();
+  test('a bookmark can be taken back', () => {
+    setKept('b1', true);
+    expect(getEntry('b1')?.kept).toBe(true);
+    setKept('b1', false);
+    expect(getEntry('b1')?.kept).toBe(false);
   });
 
   test('searching finds every word, in any order, in titles first', () => {

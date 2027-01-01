@@ -1,22 +1,17 @@
-import { useNavigation } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KIND, manyOf } from '../data/entryLook';
 import { useListsOf, type ListSummary } from '../data/lists';
 import { openList } from '../nav/actions';
 import { EVERY_KIND } from '../state/lists';
 import { radius, space, useColors } from '../theme';
-import { subjectFor } from '../theme/subjects';
-import { IconButton, Txt } from '../ui/base';
+import { Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { EntryCover } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { Press } from '../ui/motion';
-import { Screen, useClockShade } from '../ui/screen';
-import { SubjectThumb } from '../ui/SubjectArt';
-import { useReadFirst } from '../ui/voice';
+import { PageTop, Screen, useClockShade } from '../ui/screen';
 
 /** As the tabs have them. */
 const GROUPS = [
@@ -27,10 +22,7 @@ const GROUPS = [
 
 /** All curated lists. */
 export function ListsScreen() {
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const bottom = useDockSpace();
-  const first = useReadFirst('lists');
   const lists = useListsOf(EVERY_KIND);
   const rows = useMemo(
     () =>
@@ -51,12 +43,7 @@ export function ListsScreen() {
         ListHeaderComponent={
           <View>
             <Glow height={420} />
-            <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-              <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
-              <Txt ref={first} accessibilityRole="header" kind="page" style={styles.flex}>
-                Curated lists
-              </Txt>
-            </View>
+            <PageTop title="Curated lists" />
           </View>
         }
         onScroll={onScroll}
@@ -91,9 +78,7 @@ function ListRow({ list: { name, kind, count, front } }: { list: ListSummary }) 
     >
       <View style={styles.cover}>
         {cover ? (
-          <EntryCover entry={cover} width={52} height={76} round={radius.s} />
-        ) : kind === 'essay' ? (
-          <SubjectThumb id={name} subject={subjectFor(name)} size={52} />
+          <EntryCover entry={cover} width={52} height={KIND[kind].shape === 1 ? 52 : 76} round={radius.s} />
         ) : null}
       </View>
       <View style={styles.words}>
@@ -109,8 +94,6 @@ function ListRow({ list: { name, kind, count, front } }: { list: ListSummary }) 
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.m },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

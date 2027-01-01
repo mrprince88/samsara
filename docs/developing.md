@@ -138,7 +138,7 @@ A book's page shows how it begins. For about a hundred well-known books the word
 - **Bookmarked entries** are on a shelf called Up next, on Today and in the part of the app they belong to (`src/ui/NextShelf.tsx`).
 - **Inside a list** each part has a tile (`src/ui/ListTiles.tsx`), and a part that's open looks like the wall of books on the Read page. Essays have no covers, so their parts have the signs of the article subjects (`src/ui/SignTile.tsx`).
 - **Posters on the Watch page** are wider than the page shows them high. Many have a frame around them, or begin with a stretch of sky or fog. `device/Frame.kt` measures both once the picture is there, and `src/ui/posterFrame.ts` lays the poster so that its frame is out of sight and something can be seen.
-- **What's ticked** stays on the phone, in a table of its own, so it outlives any change to the lists.
+- **What's bookmarked** stays on the phone, in a table of its own, so it outlives any change to the lists.
 
 ### Articles
 

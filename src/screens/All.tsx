@@ -1,8 +1,7 @@
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showOf, showsIn, type Collection, type Show } from '../data/ours';
 import { COMICS, HINDI } from '../data/query';
 import type { Item, Side } from '../data/types';
@@ -10,12 +9,12 @@ import type { Route } from '../nav/types';
 import { useSubject } from '../state/browse';
 import { useOwnShelf } from '../state/week';
 import { space, useLayout } from '../theme';
-import { Chip, IconButton, Txt } from '../ui/base';
+import { Chip } from '../ui/base';
 import { BookCard, STAGGER, WallBook } from '../ui/book';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import { SHELF_NAME } from '../ui/OwnShelf';
-import { Screen, useClockShade } from '../ui/screen';
+import { PageTop, Screen, useClockShade } from '../ui/screen';
 import { SubjectEnd } from '../ui/Subjects';
 
 const GAP = 14;
@@ -139,8 +138,6 @@ function Grid({
   onEnd?: () => void;
   children?: React.ReactNode;
 }) {
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const { width, wide } = useLayout();
   const bottom = useDockSpace();
   const { shade, onScroll } = useClockShade();
@@ -173,14 +170,7 @@ function Grid({
           ListHeaderComponent={
             <View style={styles.header}>
               <Glow height={420} />
-              {top ?? (
-                <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-                  <IconButton name="back" label="Back" filled onPress={() => navigation.goBack()} testID="top_back" />
-                  <Txt accessibilityRole="header" kind="page" style={styles.flex}>
-                    {name}
-                  </Txt>
-                </View>
-              )}
+              {top ?? <PageTop title={name} />}
               {above}
               {top ? <View style={styles.under} /> : null}
               {children}
@@ -205,7 +195,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   // The grid is set in from the edges; what's above it isn't.
   header: { marginHorizontal: -MARGIN, paddingBottom: space.m },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingBottom: space.m },
   under: { height: space.m },
   kinds: { gap: space.s, paddingHorizontal: space.l, paddingBottom: space.s },
   // The piles rise above their covers.

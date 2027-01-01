@@ -36,14 +36,12 @@ export interface Entry {
 export interface Placed extends Entry {
   list: string;
   section: string;
-  mark: Mark | null;
+  /** Bookmarked, to come back to. */
+  kept: boolean;
   /** Whether there's a free copy of it to read, and one to hear. */
   free: boolean;
   aloud: boolean;
 }
-
-/** Read or seen, wanted soon, or not wanted. */
-export type Mark = 'done' | 'next' | 'no';
 
 /* ---- Asking for them ---- */
 
@@ -129,7 +127,15 @@ const ENTRIES =
 /** Wherever something from them is shown, these may change it. */
 export const LIST_TABLES = [...TABLES, 'entry_marks', 'entry_copies'];
 
-type Kept = Omit<Placed, 'links' | 'free' | 'aloud'> & { links: string; read: string | null; listen: string | null };
+type Stored = Omit<Placed, 'links' | 'kept' | 'free' | 'aloud'> & {
+  links: string;
+  mark: string | null;
+  read: string | null;
+  listen: string | null;
+};
+
+/** What the table of marks says of one that's bookmarked. Early versions had other marks, which mean nothing now. */
+const KEPT = 'next';
 
 /** What's known of a manga is about the series that was made of it. */
 const OF_THE_SERIES = { score: null, year: null, episodes: null, actors: null };
@@ -140,17 +146,18 @@ function linksOf(kind: EntryKind, links: EntryLink[]): EntryLink[] {
   return own.length > 0 ? own.map(({ name, url }) => ({ name: name.replace(/ manga$/i, ''), url })) : links;
 }
 
-const opened = ({ links, read, listen, ...entry }: Kept): Placed => ({
+const opened = ({ links, mark, read, listen, ...entry }: Stored): Placed => ({
   ...entry,
   ...(entry.kind === 'manga' ? OF_THE_SERIES : null),
   links: linksOf(entry.kind, JSON.parse(links) as EntryLink[]),
+  kept: mark === KEPT,
   free: read !== null,
   aloud: listen !== null,
 });
 
 /** Entries in the order they were written down. One that's in two places counts where it stands first. */
 const entriesWhere = (where: string, params: (string | number)[], once = 'entries.id'): Placed[] =>
-  all<Kept>(
+  all<Stored>(
     `SELECT ${COLUMNS}, list, section, MIN(entry_places.place) AS place FROM ${ENTRIES}
       WHERE ${where} GROUP BY ${once} ORDER BY list, place`,
     params,
@@ -203,7 +210,7 @@ export interface ListSummary {
 
 const IN_FRONT = 2;
 
-/** The lists with these kinds on them. What's ticked isn't what to show of them. */
+/** The lists with these kinds on them. */
 export const useListsOf = (kinds: readonly EntryKind[]): ListSummary[] =>
   useLive(LIST_TABLES, () => listsOf(entriesWhere(among(kinds), [], IN_EACH_LIST)), [kinds]);
 
@@ -211,13 +218,12 @@ export function listsOf(entries: readonly Placed[]): ListSummary[] {
   const lists = new Map<string, Placed[]>();
   for (const entry of entries) lists.set(entry.list, [...(lists.get(entry.list) ?? []), entry]);
   return [...lists].map(([name, some]) => {
-    const pictured = some.filter(({ cover }) => cover);
-    const left = pictured.filter(({ mark }) => mark !== 'done' && mark !== 'no');
     return {
       name,
       kind: some[0].kind,
       count: some.length,
-      front: [...left, ...pictured.filter(entry => !left.includes(entry))].slice(0, IN_FRONT),
+      // Where none has a picture, covers are drawn for them.
+      front: (some.some(({ cover }) => cover) ? some.filter(({ cover }) => cover) : some).slice(0, IN_FRONT),
     };
   });
 }
@@ -237,21 +243,15 @@ export const useBeside = ({ id, creator, list, section, kind }: Placed): { same:
     [id, creator, list, section, kind],
   );
 
-export interface Count {
-  done: number;
-  count: number;
-}
-
-/** How many there are of each kind, and how many of those are finished. */
-export const useCounts = (): Map<EntryKind, Count> =>
+/** How many there are of each kind. */
+export const useCounts = (): Map<EntryKind, number> =>
   useLive(
     LIST_TABLES,
     () =>
       new Map(
-        all<{ kind: EntryKind } & Count>(
-          `SELECT kind, COUNT(*) AS count, SUM(CASE WHEN mark = 'done' THEN 1 ELSE 0 END) AS done
-            FROM entries LEFT JOIN entry_marks USING (id) GROUP BY kind`,
-        ).map(({ kind, count, done }) => [kind, { count, done }]),
+        all<{ kind: EntryKind; count: number }>('SELECT kind, COUNT(*) AS count FROM entries GROUP BY kind').map(
+          ({ kind, count }) => [kind, count],
+        ),
       ),
     [],
   );
@@ -262,9 +262,9 @@ export const useUpNext = (): Placed[] =>
     LIST_TABLES,
     () => {
       const at = new Map(
-        all<{ id: string; at: number }>("SELECT id, at FROM entry_marks WHERE mark = 'next'").map(m => [m.id, m.at]),
+        all<{ id: string; at: number }>('SELECT id, at FROM entry_marks WHERE mark = ?', [KEPT]).map(m => [m.id, m.at]),
       );
-      return entriesWhere("mark = 'next'", []).sort((a, b) => at.get(b.id)! - at.get(a.id)!);
+      return entriesWhere('mark = ?', [KEPT]).sort((a, b) => at.get(b.id)! - at.get(a.id)!);
     },
     [],
   );
@@ -290,12 +290,11 @@ export function findEntries(term: string): Placed[] {
   return found.sort((a, b) => far(a) - far(b));
 }
 
-/* ---- What someone said of them ---- */
+/* ---- The bookmark ---- */
 
-/** Null takes back what was said. */
-export const setMark = (id: string, mark: Mark | null, now = Date.now()): void =>
-  mark
-    ? write('entry_marks', 'INSERT OR REPLACE INTO entry_marks VALUES (?,?,?)', [id, mark, now])
+export const setKept = (id: string, kept: boolean, now = Date.now()): void =>
+  kept
+    ? write('entry_marks', 'INSERT OR REPLACE INTO entry_marks VALUES (?,?,?)', [id, KEPT, now])
     : write('entry_marks', 'DELETE FROM entry_marks WHERE id = ?', [id]);
 
 /* ---- Free copies of their books ---- */

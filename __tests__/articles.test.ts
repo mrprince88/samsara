@@ -229,6 +229,15 @@ test('pictures are asked for in the size they are shown in, and the heavy ones a
   expect(pictureOf(null, 'large')).toBeNull();
 });
 
+test('the label of an ad that is not there is left out', () => {
+  const { blocks } = textOf(
+    '<p>Advertisements</p><p>One.</p><p>ADVERTISEMENT</p><p>Ads are everywhere.</p>',
+    '',
+    'Ads',
+  );
+  expect(blocks.map(block => 'text' in block && block.text)).toEqual(['One.', 'Ads are everywhere.']);
+});
+
 test('the text of an article keeps its pictures and what they show, and does not repeat its title', () => {
   const text = textOf(
     `<h2>On walking</h2><p>First.</p><img src="https://a.org/x.jpg" alt="A path" data-caption="By someone">

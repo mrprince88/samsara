@@ -26,7 +26,7 @@ import { bookLabel } from '../ui/book';
 import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
 import { useDockSpace, usePane } from '../ui/dock';
-import { CountedName, EntryCover, EntryShelf, markEntry, OnCard, Score } from '../ui/entry';
+import { CountedName, EntryCover, EntryShelf, keepEntry, OnCard, Score } from '../ui/entry';
 import { openBook } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
@@ -120,6 +120,7 @@ export function TodayScreen() {
           {!essay && first ? <ArticleTile article={first} width={width} /> : null}
         </View>
         <EntryShelf
+          plain
           name="Up next"
           count={String(upNext.length)}
           entries={upNext.slice(0, ON_SHELF)}
@@ -223,7 +224,7 @@ const posterWidth = (width: number, fontScale: number) =>
   Math.round(Math.min(width * (fontScale > 1.3 ? 0.28 : 0.37), 210));
 const filmHeight = (poster: number) => Math.round(poster * KIND.film.shape) + 2 * 14;
 
-/** The film of the day, and what can be said of it: seen it, soon, or another one. */
+/** The film of the day, to keep for later or to change for another one. */
 function FilmTile({ entry, width }: { entry: Placed; width: number }) {
   const { fontScale } = useLayout();
   const poster = posterWidth(width, fontScale);
@@ -262,21 +263,14 @@ function FilmTile({ entry, width }: { entry: Placed; width: number }) {
 }
 
 function Buttons({ entry, slot }: { entry: Placed; slot: Slot }) {
-  const { title, kind, mark } = entry;
+  const { title, kind, kept } = entry;
   return (
     <>
       <OnCard
-        icon="check"
-        label={`${KIND[kind].done}: ${title}`}
-        selected={mark === 'done'}
-        onPress={() => markEntry(entry, 'done')}
-        testID={`${slot}_done`}
-      />
-      <OnCard
-        icon={mark === 'next' ? 'bookmark_filled' : 'bookmark'}
+        icon={kept ? 'bookmark_filled' : 'bookmark'}
         label={`Up next: ${title}`}
-        selected={mark === 'next'}
-        onPress={() => markEntry(entry, 'next')}
+        selected={kept}
+        onPress={() => keepEntry(entry)}
         testID={`${slot}_next`}
       />
       <OnCard
