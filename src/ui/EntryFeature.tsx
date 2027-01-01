@@ -16,6 +16,7 @@ import { useFrontWhen } from '../state/book';
 import { useHasNuvio } from '../state/nuvio';
 import { space, useColors, useLayout } from '../theme';
 import { Button, Icon, Txt } from './base';
+import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { usePane } from './dock';
 import { keepEntry, OnCard, openLink } from './entry';
 import { Glow } from './Glow';
@@ -259,8 +260,8 @@ export function EntryFeature({
             />
           ) : null}
           <OnCard
-            icon={entry.kept ? 'bookmark_filled' : 'bookmark'}
-            label={`Up next: ${entry.title}`}
+            icon={bookmarkIcon(entry.kept)}
+            label={bookmarkLabel(entry.kept, entry.title)}
             onPage
             selected={entry.kept}
             onPress={() => keepEntry(entry)}

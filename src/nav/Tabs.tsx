@@ -18,7 +18,7 @@ import { SearchScreen } from '../screens/Search';
 import { SubjectScreen } from '../screens/Subject';
 import { SummaryScreen } from '../screens/Summary';
 import { TodayScreen } from '../screens/Today';
-import { UpNextScreen } from '../screens/UpNext';
+import { BookmarkedScreen } from '../screens/Bookmarked';
 import { WatchScreen } from '../screens/Watch';
 import { YoursScreen } from '../screens/Yours';
 import { useArrivals } from '../state/arrivals';
@@ -67,7 +67,7 @@ function tabStack(first: 'Today' | 'Read' | 'Listen' | 'Watch' | 'Search') {
         {first === 'Watch' ? <Stack.Screen name="Watch" component={WatchScreen} /> : null}
         {first === 'Search' ? <Stack.Screen name="Search" component={SearchScreen} /> : null}
         <Stack.Screen name="Yours" component={YoursScreen} />
-        <Stack.Screen name="UpNext" component={UpNextScreen} />
+        <Stack.Screen name="Bookmarked" component={BookmarkedScreen} />
         <Stack.Screen name="Mine" component={MineScreen} />
         <Stack.Screen name="Highlights" component={HighlightsScreen} />
         <Stack.Screen name="Lists" component={ListsScreen} />
@@ -185,8 +185,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   };
   const tabs = state.routes.map((route, i): OneTab => {
     const home = HOME[route.name];
-    // Articles are kept where they're read.
-    const hops = home === 'read' ? arrivals.read + arrivals.articles : home && home !== 'watch' ? arrivals[home] : 0;
+    const hops = home ? arrivals[home] : 0;
     return {
       key: route.key,
       ...TABS[route.name as keyof TabParams],

@@ -18,6 +18,7 @@ import { useOwnShelf } from '../state/week';
 import { radius, space, useLayout } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
 import { bookLabel } from '../ui/book';
+import { BookmarkedShelf } from '../ui/Bookmarked';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
 import { openBook } from '../ui/flight';
@@ -53,7 +54,7 @@ export function ListenScreen() {
   const part = names.includes(asked) ? asked : 'Audiobooks';
   const top = (
     <>
-      <HomeTop />
+      <HomeTop part={part} />
       <PartNames label="Listen" names={names} part={part} onChoose={setPart} />
     </>
   );
@@ -75,7 +76,7 @@ export function ListenScreen() {
 function Radio({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const [first] = useOwnShelf('radio');
   useFrontWhen(shown, first?.itemId, first?.coverArt);
-  return <Shows shelf="radio" top={top} />;
+  return <Shows shelf="radio" top={top} above={<BookmarkedShelf part="Radio" />} />;
 }
 
 function Audiobooks({ shown, top }: { shown: boolean; top: React.ReactNode }) {
@@ -101,7 +102,8 @@ function Audiobooks({ shown, top }: { shown: boolean; top: React.ReactNode }) {
         ListHeaderComponent={
           <>
             <Front picks={front} shown={shown} top={top} />
-            <Shelf side="listen" style={styles.shelf} />
+            <BookmarkedShelf part="Audiobooks" style={styles.shelf} />
+            <Shelf side="listen" style={styles.ownShelf} />
             <OwnShelf shelf="hindi" style={styles.ownShelf} />
             <Txt accessibilityRole="header" kind="title" style={styles.title}>
               Put something on

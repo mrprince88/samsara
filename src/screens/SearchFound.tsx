@@ -33,11 +33,12 @@ import { ArticleRow } from '../ui/ArticleRow';
 import { Button, Chip, FullMessage, Icon, IconButton, Skeleton, Txt } from '../ui/base';
 import { bookLabel, countOf, kindName, SHARP, SOFT } from '../ui/book';
 import type { IconName } from '../ui/icons';
+import { BookmarkButton } from '../ui/BookmarkButton';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
 import { EntryRow } from '../ui/entry';
 import { openBook } from '../ui/flight';
-import { Appear, Burst, Press } from '../ui/motion';
+import { Appear, Press } from '../ui/motion';
 import { CardShelf, ShelfName } from '../ui/OwnShelf';
 import { PlayButton } from '../ui/PlayButton';
 import { Layer, useClockShade } from '../ui/screen';
@@ -754,20 +755,8 @@ function EditionRow({ item }: { item: Item }) {
 }
 
 function Bookmark({ item }: { item: Item }) {
-  const colors = useColors();
   const loved = useIsLoved(item.itemId);
-  return (
-    <IconButton
-      name={loved ? 'bookmark_filled' : 'bookmark'}
-      label={loved ? `Take the bookmark off ${item.title}` : `Bookmark ${item.title}`}
-      color={loved ? colors.accent : colors.muted}
-      onPress={() => setLoved(item, !loved)}
-      selected={loved}
-      testID="row_bookmark"
-    >
-      <Burst on={loved} colors={[colors.primary, colors.accent]} reach={26} />
-    </IconButton>
-  );
+  return <BookmarkButton name={item.title} on={loved} onPress={() => setLoved(item, !loved)} testID="row_bookmark" />;
 }
 
 /** The shape of a page on its way: a cover with words beside it, and a shelf. */

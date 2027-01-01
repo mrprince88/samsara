@@ -8,12 +8,12 @@ import type { Route, WatchPart } from '../nav/types';
 import { DOCUMENTARIES, FILMS, refreshLists, SHOWS, TALKS, useLists } from '../state/lists';
 import { radius, space } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
+import { BookmarkedShelf } from '../ui/Bookmarked';
 import { useDockSpace } from '../ui/dock';
 import { EntryShelf } from '../ui/entry';
 import { EntryFeature } from '../ui/EntryFeature';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
-import { NextShelf } from '../ui/NextShelf';
 import { PartNames } from '../ui/PartNames';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
 import { HomeTop } from '../ui/Side';
@@ -32,7 +32,7 @@ export function WatchScreen() {
   const [part, setPart] = useParts<WatchPart>('Films', params);
   const top = (
     <>
-      <HomeTop />
+      <HomeTop part={part} />
       <PartNames label="Watch" names={PARTS} part={part} onChoose={setPart} />
     </>
   );
@@ -59,7 +59,7 @@ export function WatchScreen() {
     <Screen>
       {PARTS.map(name => (
         <Parted key={name} part={name} open={part}>
-          <ToWatch kinds={KINDS[name]} shown={part === name} top={top} wide={name === 'Talks'} />
+          <ToWatch kinds={KINDS[name]} part={name} shown={part === name} top={top} wide={name === 'Talks'} />
         </Parted>
       ))}
     </Screen>
@@ -110,11 +110,13 @@ function sectionsOf(entries: readonly Placed[], kinds: readonly EntryKind[]): Ro
 
 function ToWatch({
   kinds,
+  part,
   shown,
   top,
   wide,
 }: {
   kinds: readonly EntryKind[];
+  part: WatchPart;
   shown: boolean;
   top: React.ReactNode;
   wide: boolean;
@@ -132,7 +134,7 @@ function ToWatch({
         ListHeaderComponent={
           <View style={styles.front}>
             <EntryFeature entries={entries} shown={shown} top={top} wide={wide} />
-            <NextShelf kinds={kinds} style={styles.next} />
+            <BookmarkedShelf part={part} style={styles.next} />
           </View>
         }
         onScroll={onScroll}

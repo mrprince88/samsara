@@ -125,7 +125,7 @@ export function entryLabel(entry: Placed): string {
     title,
     creator,
     KIND[entry.kind].name,
-    kept && 'up next',
+    kept && 'bookmarked',
     free ? 'free to read' : aloud ? 'free to listen to' : '',
   ]
     .filter(Boolean)

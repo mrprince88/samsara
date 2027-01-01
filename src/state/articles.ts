@@ -85,7 +85,7 @@ export function openDay(now = Date.now()): Promise<void> {
 
 export function setSaved(article: Article, save: boolean) {
   saveArticle(article.id, save);
-  if (save) arrived('articles');
+  if (save) arrived('read');
 }
 
 /** Has the day's articles ready before anyone turns to them, and again whenever the app comes back. */

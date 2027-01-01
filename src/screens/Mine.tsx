@@ -2,20 +2,20 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
-import { getFile, getFiles, nameOf, useLoved, useProgress, useStarted } from '../data/library';
+import { getFile, getFiles, nameOf, useProgress, useStarted } from '../data/library';
 import { isAudioFile } from '../data/mappers';
 import { formatLength, formatSize } from '../data/text';
 import type { Item, Side } from '../data/types';
 import { Downloads } from '../native';
 import { openItem } from '../nav/actions';
 import type { Nav, Route } from '../nav/types';
-import { accountsEnabled, forgetAllOpened, forgetOpened, useSignedIn } from '../state/account';
+import { forgetAllOpened, forgetOpened } from '../state/account';
 import { chooseFolder, useDownload, useDownloadIds, useDownloads } from '../state/downloads';
 import { showMessage } from '../state/messages';
 import { heardOf, playFile, usePlayer } from '../state/player';
 import { readOn } from '../state/start';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
-import { Button, FullMessage, Notice, Progress, Txt } from '../ui/base';
+import { Button, FullMessage, Progress, Txt } from '../ui/base';
 import { bookLabel } from '../ui/book';
 import { Cover } from '../ui/Cover';
 import { DownloadButton } from '../ui/DownloadButton';
@@ -30,18 +30,16 @@ import { MINE } from '../ui/Shelf';
 import { useRowRemoval } from '../ui/voice';
 
 type Row =
-  | { type: 'top' | 'favourites' | 'folder' | 'invite'; key: string }
+  | { type: 'top' | 'folder'; key: string }
   | { type: 'heading'; key: string; text: string; count: number }
   | { type: 'started' | 'now'; key: string; item: Item }
   | { type: 'download'; key: string };
 
-/** Everything of yours on one side: what you're in the middle of, what you love, and what's on the phone. */
+/** Everything of yours on one side: what you're in the middle of, and what's on the phone. */
 export function MineScreen() {
   const { side } = useRoute<Route<'Mine'>>().params;
   const started = useStarted(side);
-  const favourites = useLoved(side);
   const downloads = useDownloadIds(side);
-  const signedIn = useSignedIn();
   const progress = useProgress();
   const playing = usePlayer(s => s.playing);
   const bottom = useDockSpace();
@@ -53,11 +51,6 @@ export function MineScreen() {
   if (others.length > 0) {
     rows.push({ type: 'heading', key: 'started', text: 'Also started', count: others.length });
     for (const item of others) rows.push({ type: 'started', key: item.itemId, item });
-  }
-  if (favourites.length > 0) {
-    rows.push({ type: 'heading', key: 'loved', text: 'Bookmarked', count: favourites.length });
-    if (accountsEnabled && !signedIn) rows.push({ type: 'invite', key: 'invite' });
-    rows.push({ type: 'favourites', key: 'favourites' });
   }
   if (downloads.length > 0) {
     rows.push({ type: 'heading', key: 'phone', text: 'On this phone', count: downloads.length });
@@ -85,8 +78,8 @@ export function MineScreen() {
                 title="Nothing here yet"
                 text={
                   side === 'read'
-                    ? 'Books you open, save or download wait here.'
-                    : 'Audiobooks you play, save or download wait here.'
+                    ? 'Books you open or download wait here.'
+                    : 'Audiobooks you play or download wait here.'
                 }
               />
             ) : null
@@ -115,10 +108,6 @@ export function MineScreen() {
                     <StartedRow item={row.item} side={side} read={progress.get(row.item.itemId) ?? 0} />
                   </SwipeAway>
                 );
-              case 'favourites':
-                return <Favourites items={favourites} side={side} />;
-              case 'invite':
-                return <Invite />;
               case 'download':
                 return (
                   <SwipeAway onDelete={() => Downloads.remove(row.key)}>
@@ -299,63 +288,6 @@ function StartedRow({ item, side, read }: { item: Item; side: Side; read: number
   );
 }
 
-function Favourites({ items, side }: { items: Item[]; side: Side }) {
-  return (
-    <FlashList
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.favourites}
-      data={items}
-      ItemSeparatorComponent={Between}
-      keyExtractor={item => item.itemId}
-      renderItem={({ item }) => <Favourite item={item} side={side} />}
-    />
-  );
-}
-
-const Between = () => <View style={styles.between} />;
-
-function Favourite({ item, side }: { item: Item; side: Side }) {
-  const cover = useRef<ViewInstance>(null);
-  const { fontScale } = useLayout();
-  const width = Math.round((side === 'read' ? 110 : 128) * Math.min(1.5, Math.max(1, fontScale)));
-  return (
-    <Press
-      accessibilityLabel={bookLabel(item)}
-      accessibilityRole="button"
-      onPress={() => openBook(item, cover)}
-      style={{ width }}
-      testID="loved_item"
-    >
-      <Cover
-        box={cover}
-        uri={item.coverArt}
-        width={width}
-        height={side === 'read' ? Math.round(width * 1.46) : width}
-        mediaType={item.mediaType}
-        title={item.title}
-        creator={item.creator}
-        round={side === 'read' ? radius.s : radius.l}
-      />
-      <Txt kind="item" numberOfLines={2} style={styles.under}>
-        {item.title}
-      </Txt>
-    </Press>
-  );
-}
-
-function Invite() {
-  const navigation = useNavigation<Nav>();
-  return (
-    <Notice
-      icon="user"
-      onPress={() => navigation.navigate('Login')}
-      style={styles.invite}
-      text="Log in to keep your bookmarks on every device."
-    />
-  );
-}
-
 function Folder() {
   const colors = useColors();
   const folder = useDownloads(s => s.folder);
@@ -464,10 +396,6 @@ const styles = StyleSheet.create({
   },
   lines: { flex: 1, gap: 4 },
   progress: { marginTop: 5, marginRight: space.m },
-  favourites: { paddingHorizontal: space.l },
-  between: { width: space.m },
-  under: { marginTop: space.s },
-  invite: { marginHorizontal: space.l, marginBottom: space.gutter },
   folder: {
     minHeight: 64,
     flexDirection: 'row',

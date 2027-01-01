@@ -3,7 +3,7 @@ import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { lightOf } from '../data/entryLook';
-import { useEntriesOf, useListsOf } from '../data/lists';
+import { bySection, useEntriesOf, useListsOf, type Placed } from '../data/lists';
 import { HINDI } from '../data/query';
 import { shelvesOf } from '../data/shelves';
 import type { Item } from '../data/types';
@@ -19,12 +19,12 @@ import { space, useLayout } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
 import { STAGGER, WallBook } from '../ui/book';
 import { Deck, deckStep } from '../ui/Deck';
+import { BookmarkedShelf } from '../ui/Bookmarked';
 import { useDockSpace } from '../ui/dock';
-import { CountedName, EntryShelf, ListCards } from '../ui/entry';
+import { CountedName, EntryShelf, ListCards, SharedShelf } from '../ui/entry';
 import { Lights } from '../ui/Lights';
 import { PartNames } from '../ui/PartNames';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
-import { NextShelf } from '../ui/NextShelf';
 import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
 import { HomeTop } from '../ui/Side';
@@ -46,7 +46,7 @@ export function ReadScreen() {
   const [part, setPart] = useParts<ReadPart>('Books', params);
   const top = (
     <>
-      <HomeTop />
+      <HomeTop part={part} />
       <PartNames label="Read" names={PARTS} part={part} onChoose={setPart} />
     </>
   );
@@ -59,7 +59,11 @@ export function ReadScreen() {
         <ComicsPart shown={part === 'Comics'} top={top} />
       </Parted>
       <Parted part="Articles" open={part}>
-        <Articles shown={part === 'Articles'} top={top} />
+        <Articles
+          shown={part === 'Articles'}
+          top={top}
+          asked={params?.curated ? { part: 'Curated', at: params.at } : undefined}
+        />
       </Parted>
     </Screen>
   );
@@ -76,24 +80,45 @@ function ComicsPart({ shown, top }: { shown: boolean; top: React.ReactNode }) {
     <Comics
       top={top}
       above={
-        comics.length > 0 ? (
-          <>
-            <NextShelf kinds={COMIC_KINDS} style={styles.curated} />
-            <EntryShelf
-              name="Curated comics"
-              count={String(comics.length)}
-              entries={comics}
-              onAll={() => openList(comics[0].list)}
-              style={styles.curated}
-              testID="curated_comics"
-            />
-            <Txt accessibilityRole="header" kind="title" style={styles.free}>
-              Free to read
-            </Txt>
-          </>
-        ) : null
+        <>
+          <BookmarkedShelf part="Comics" style={styles.curated} />
+          {comics.length > 0 ? (
+            <>
+              <CuratedComics comics={comics} />
+              <Txt accessibilityRole="header" kind="title" style={styles.free}>
+                Free to read
+              </Txt>
+            </>
+          ) : null}
+        </>
       }
     />
+  );
+}
+
+/** With fewer than this, a category doesn't fill a shelf of its own. */
+const FILLS = 3;
+
+/** Every category has its shelf, as on the other pages, and the small ones share one. */
+function CuratedComics({ comics }: { comics: readonly Placed[] }) {
+  const sections = useMemo(() => bySection(comics), [comics]);
+  const large = sections.filter(({ entries }) => entries.length >= FILLS);
+  const small = sections.filter(({ entries }) => entries.length < FILLS);
+  return (
+    <>
+      {large.map(({ name, entries }) => (
+        <EntryShelf
+          key={name}
+          name={name}
+          count={String(entries.length)}
+          entries={entries}
+          onAll={() => openList(entries[0].list, name)}
+          style={styles.curated}
+          testID="comics_shelf"
+        />
+      ))}
+      <SharedShelf sections={small} style={styles.curated} />
+    </>
   );
 }
 
@@ -137,8 +162,8 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
           ListHeaderComponent={
             <View style={styles.header}>
               <Front items={front} shown={shown} top={top} />
-              <Shelf side="read" style={styles.shelf} />
-              <NextShelf kinds={ONLY_BOOKS} style={styles.ownShelf} />
+              <BookmarkedShelf part="Books" style={styles.shelf} />
+              <Shelf side="read" style={styles.ownShelf} />
               <CuratedLists />
               <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>

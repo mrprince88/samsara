@@ -9,6 +9,7 @@ import { canResume, usePlayer } from '../state/player';
 import { playNow, readOn } from '../state/start';
 import { useColors, useLayout } from '../theme';
 import { Button } from './base';
+import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { DOCK_GAP, TAB_BAR } from './dock';
 import { keepEntry, openLink } from './entry';
 import { Burst } from './motion';
@@ -31,8 +32,8 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
   const both = Boolean(read && listen);
   const bookmark = (
     <Round
-      icon={kept ? 'bookmark_filled' : 'bookmark'}
-      label="Up next"
+      icon={bookmarkIcon(kept)}
+      label={bookmarkLabel(kept)}
       color={kept ? colors.accent : colors.text}
       selected={kept}
       onPress={() => keepEntry(entry)}
@@ -48,14 +49,14 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
     return (
       <View style={[styles.row, style]}>
         <Button
-          icon={kept ? 'bookmark_filled' : 'bookmark'}
+          icon={bookmarkIcon(kept)}
           inBar
           onPress={() => keepEntry(entry)}
           quiet={kept}
           selected={kept}
           style={styles.main}
           testID="entry_next"
-          title={kept ? 'Up next' : 'Add to Up next'}
+          title={bookmarkLabel(kept)}
         />
       </View>
     );

@@ -28,13 +28,21 @@ export function AllScreen() {
   return shelf === 'hindiBooks' ? <HindiBooks /> : <Shows shelf={shelf} />;
 }
 
-export function Shows({ shelf, top }: { shelf: Show['collection']; top?: React.ReactNode }) {
+export function Shows({
+  shelf,
+  top,
+  above,
+}: {
+  shelf: Show['collection'];
+  top?: React.ReactNode;
+  above?: React.ReactNode;
+}) {
   const items = useOwnShelf(shelf);
   const kinds = [...new Set(showsIn(shelf).map(show => show.kind))];
   const [kind, setKind] = useState<string | null>(null);
   const shown = kind ? items.filter(item => showOf(item.itemId)?.kind === kind) : items;
   return (
-    <Grid items={shown} shelf={shelf} top={top}>
+    <Grid items={shown} shelf={shelf} top={top} above={above}>
       <ScrollView
         accessibilityRole="tablist"
         contentContainerStyle={styles.kinds}

@@ -55,7 +55,7 @@ test('a screen reader hears what it is and what was said of it', () => {
   const film = { ...entry('film'), title: 'Nosferatu', creator: null, kept: false, free: false, aloud: false };
   expect(entryLabel(film as unknown as Placed)).toBe('Nosferatu, Film');
   const book = { ...film, kind: 'book', title: 'Walden', creator: 'Henry David Thoreau', kept: true, free: true };
-  expect(entryLabel(book as unknown as Placed)).toBe('Walden, Henry David Thoreau, Book, up next, free to read');
+  expect(entryLabel(book as unknown as Placed)).toBe('Walden, Henry David Thoreau, Book, bookmarked, free to read');
 });
 
 it('opens a film in Nuvio for who has it, and otherwise where it plays', () => {

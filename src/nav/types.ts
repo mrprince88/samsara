@@ -1,5 +1,4 @@
 import type { NavigationProp, NavigatorScreenParams, RouteProp } from '@react-navigation/native';
-import type { EntryKind } from '../data/lists';
 import type { Collection } from '../data/ours';
 import type { Item, LookupField, SearchSide, Side } from '../data/types';
 import type { HeardAt } from '../state/together';
@@ -9,23 +8,24 @@ import type { Subject } from '../theme/subjects';
 export type ReadPart = 'Books' | 'Comics' | 'Articles';
 export type ListenPart = 'Audiobooks' | 'Radio' | 'Podcasts';
 export type WatchPart = 'Films' | 'Shows' | 'Documentaries' | 'Talks';
+export type HomePart = ReadPart | ListenPart | WatchPart;
 
 export type TabStackParams = {
   Today: undefined;
   /** `at` has a part that's asked for from elsewhere count as new. */
-  Read: { part?: ReadPart; at?: number } | undefined;
+  Read: { part?: ReadPart; at?: number; curated?: boolean } | undefined;
   Listen: { part?: ListenPart; at?: number } | undefined;
   Watch: { part?: WatchPart; at?: number } | undefined;
   /** All curated lists. */
-  Lists: undefined;
+  Lists: { books: boolean } | undefined;
   /** One of the curated lists, or only a section of it. */
   List: { list: string; section?: string };
   /** One thing on a curated list. */
   Entry: { id: string };
-  /** What's up next, what's begun, and the curated lists. */
+  /** What's bookmarked, what's begun, and the curated lists. */
   Yours: undefined;
-  /** All of it, or what belongs to one part of the app. */
-  UpNext: { kinds: readonly EntryKind[] } | undefined;
+  /** All that's bookmarked, or at first only what belongs to one part of a home. */
+  Bookmarked: { part?: HomePart } | undefined;
   /** Everything that was highlighted, book by book. */
   Highlights: undefined;
   Subject: { subject: Subject };

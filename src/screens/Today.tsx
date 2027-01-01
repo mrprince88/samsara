@@ -3,7 +3,7 @@ import React, { useCallback, useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useArticles, type Article } from '../data/articles';
 import { entryLabel, KIND, lightOf } from '../data/entryLook';
-import { useCopies, useUpNext, type Placed } from '../data/lists';
+import { useCopies, type Placed } from '../data/lists';
 import { useOpened, useProgress } from '../data/library';
 import { coverUrl, isAudioType } from '../data/mappers';
 import { shelvesOf } from '../data/shelves';
@@ -23,10 +23,12 @@ import { subjectFor, subjectLook } from '../theme/subjects';
 import { ArticleRow } from '../ui/ArticleRow';
 import { Icon, Skeleton, Txt } from '../ui/base';
 import { bookLabel } from '../ui/book';
+import { BookmarkedShelf } from '../ui/Bookmarked';
+import { bookmarkIcon, bookmarkLabel } from '../ui/BookmarkButton';
 import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
 import { useDockSpace, usePane } from '../ui/dock';
-import { CountedName, EntryCover, EntryShelf, keepEntry, OnCard, Score } from '../ui/entry';
+import { CountedName, EntryCover, keepEntry, OnCard, Score } from '../ui/entry';
 import { openBook } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
@@ -55,7 +57,6 @@ export function TodayScreen() {
   const { where, trouble } = useLists();
   const date = useDate();
   const { film, book, listen, essay } = usePicks(date);
-  const upNext = useUpNext();
   const { ids } = useToday();
   const articles = useArticles(ids);
   const sections = useHomeSections();
@@ -119,15 +120,7 @@ export function TodayScreen() {
           {essay ? <EssayTile entry={essay} width={width} /> : null}
           {!essay && first ? <ArticleTile article={first} width={width} /> : null}
         </View>
-        <EntryShelf
-          plain
-          name="Up next"
-          count={String(upNext.length)}
-          entries={upNext.slice(0, ON_SHELF)}
-          onAll={() => navigation.navigate('UpNext')}
-          style={styles.shelf}
-          testID="up_next"
-        />
+        <BookmarkedShelf style={styles.shelf} />
         {articles.length > 0 ? (
           <View style={styles.shelf}>
             <CountedName
@@ -152,7 +145,6 @@ export function TodayScreen() {
   );
 }
 
-const ON_SHELF = 14;
 const GAP = 12;
 
 /** What was open last, to go on with. */
@@ -267,8 +259,8 @@ function Buttons({ entry, slot }: { entry: Placed; slot: Slot }) {
   return (
     <>
       <OnCard
-        icon={kept ? 'bookmark_filled' : 'bookmark'}
-        label={`Up next: ${title}`}
+        icon={bookmarkIcon(kept)}
+        label={bookmarkLabel(kept, title)}
         selected={kept}
         onPress={() => keepEntry(entry)}
         testID={`${slot}_next`}

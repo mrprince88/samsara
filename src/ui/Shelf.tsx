@@ -20,7 +20,7 @@ export const MINE: Record<Side, string> = { read: 'My books', listen: 'My audiob
 /** How many stand on the shelf. The rest are on its own page. */
 const ON_SHELF = 14;
 
-/** What's yours, straight under the front of its home. It isn't there until something is. */
+/** What's begun and what's on the phone. It isn't there until something is. */
 export function Shelf({ side, style }: { side: Side; style?: StyleProp<ViewStyle> }) {
   const navigation = useNavigation<Nav>();
   const colors = useColors();
@@ -76,7 +76,7 @@ export function Shelf({ side, style }: { side: Side; style?: StyleProp<ViewStyle
 /** "42%", "9 h left", or why it's here if it hasn't been started. */
 export function placeWords(why: Kept['why'], part: number, left?: number): string {
   if (part > 0) return left === undefined ? `${Math.max(1, Math.round(part * 100))}%` : `${roughly(left)} left`;
-  return { started: 'Opened', loved: 'Saved', saved: 'On phone' }[why];
+  return { started: 'Opened', saved: 'On phone' }[why];
 }
 
 /** Under a cover there's room for "9 h", not for "9 h 2 min". */
@@ -124,9 +124,7 @@ const OnShelf = memo(function OnShelf({
       ) : (
         <View style={[styles.under, styles.why]}>
           <Icon
-            name={
-              why === 'loved' ? 'bookmark_filled' : why === 'saved' ? 'download' : side === 'read' ? 'book' : 'audio'
-            }
+            name={why === 'saved' ? 'download' : side === 'read' ? 'book' : 'audio'}
             size={15}
             color={colors.accent}
           />

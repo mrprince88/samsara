@@ -10,6 +10,7 @@ import { setSaved, useToday } from '../state/articles';
 import { showMessage } from '../state/messages';
 import { useColors } from '../theme';
 import { Button, Txt } from './base';
+import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { DOCK_GAP, TAB_BAR } from './dock';
 import { keepEntry } from './entry';
 import type { IconName } from './icons';
@@ -90,8 +91,8 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
         <Button inBar onPress={goOn} style={styles.next} testID="next_article" title="Next article" />
       )}
       <Round
-        icon={kept ? 'bookmark_filled' : 'bookmark'}
-        label={entry ? 'Up next' : kept ? 'Remove from saved' : 'Save this article'}
+        icon={bookmarkIcon(kept)}
+        label={bookmarkLabel(kept)}
         color={kept ? colors.accent : colors.text}
         selected={kept}
         onPress={() => (entry ? keepEntry(entry) : setSaved(article, !kept))}

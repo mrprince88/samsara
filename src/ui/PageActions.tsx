@@ -16,6 +16,7 @@ import { canResume, usePlayer } from '../state/player';
 import { playNow, readOn } from '../state/start';
 import { radius, useColors } from '../theme';
 import { Button, ProgressRing } from './base';
+import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { DOCK_GAP, TAB_BAR } from './dock';
 import { openCover } from './Hinged';
 import type { IconName } from './icons';
@@ -33,8 +34,8 @@ export function PageActions({ item, style }: { item: Item; style?: StyleProp<Vie
     <View style={[styles.row, style]}>
       <Start item={item} detail={detail} />
       <Round
-        icon={loved ? 'bookmark_filled' : 'bookmark'}
-        label={loved ? 'Take the bookmark off' : 'Bookmark'}
+        icon={bookmarkIcon(loved)}
+        label={bookmarkLabel(loved)}
         color={loved ? colors.accent : colors.text}
         selected={loved}
         onPress={() => setLoved(detail ?? item, !loved)}

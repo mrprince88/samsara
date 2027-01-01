@@ -2,9 +2,10 @@ import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BEGUN, FINISHED, originOf, sourceOf, useIsSaved, usePartRead, type Article } from '../data/articles';
 import { setSaved } from '../state/articles';
-import { space, useColors } from '../theme';
-import { IconButton, Txt } from './base';
-import { Burst, Press } from './motion';
+import { space } from '../theme';
+import { Txt } from './base';
+import { BookmarkButton } from './BookmarkButton';
+import { Press } from './motion';
 import { ArticleThumb } from './SubjectArt';
 
 /** "42% read · Aeon", or when it came out for one that hasn't been begun. */
@@ -54,21 +55,16 @@ export const ArticleRow = memo(function ArticleRow({
   );
 });
 
-/** The bookmark that keeps an article. On a card it takes the card's ink. */
 export function SaveButton({ article, ink }: { article: Article; ink?: string }) {
-  const colors = useColors();
   const saved = useIsSaved(article.id);
   return (
-    <IconButton
-      name={saved ? 'bookmark_filled' : 'bookmark'}
-      label={saved ? `Remove ${article.title} from saved` : `Save ${article.title}`}
-      color={ink ?? (saved ? colors.accent : colors.muted)}
+    <BookmarkButton
+      name={article.title}
+      on={saved}
       onPress={() => setSaved(article, !saved)}
-      selected={saved}
+      ink={ink}
       testID="save_article"
-    >
-      <Burst on={saved} colors={ink ? [ink] : [colors.primary, colors.accent]} reach={26} />
-    </IconButton>
+    />
   );
 }
 

@@ -22,7 +22,6 @@ export const useLists = create<Lists>(() => ({
 export const useHasLists = (): boolean => useLists(s => s.where === 'here');
 
 /** The kinds that share a page. They don't change, so that what's asked for by them isn't asked for again. */
-export const BOOKS: readonly EntryKind[] = ['book', 'comic', 'manga'];
 export const ONLY_BOOKS: readonly EntryKind[] = ['book'];
 export const COMIC_KINDS: readonly EntryKind[] = ['comic', 'manga'];
 export const ESSAYS: readonly EntryKind[] = ['essay'];
@@ -32,7 +31,8 @@ export const DOCUMENTARIES: readonly EntryKind[] = ['doc'];
 export const TALKS: readonly EntryKind[] = ['talk'];
 export const PODCASTS: readonly EntryKind[] = ['podcast'];
 export const EVERY_KIND: readonly EntryKind[] = [
-  ...BOOKS,
+  ...ONLY_BOOKS,
+  ...COMIC_KINDS,
   ...ESSAYS,
   ...FILMS,
   ...SHOWS,

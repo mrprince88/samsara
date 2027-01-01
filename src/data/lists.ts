@@ -1,5 +1,4 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
-import { useMemo } from 'react';
 import { articlesApi } from '../config';
 import { all, first, getValue, setValue, useLive, write, writeBatch } from './db';
 import { ask } from './http';
@@ -256,24 +255,17 @@ export const useCounts = (): Map<EntryKind, number> =>
     [],
   );
 
-/** What's wanted soon, the one that was put there last first. */
-export const useUpNext = (): Placed[] =>
+/** What's bookmarked on the lists, and since when. */
+export const useKeptEntries = (): { at: number; entry: Placed }[] =>
   useLive(
     LIST_TABLES,
     () => {
-      const at = new Map(
-        all<{ id: string; at: number }>('SELECT id, at FROM entry_marks WHERE mark = ?', [KEPT]).map(m => [m.id, m.at]),
-      );
-      return entriesWhere('mark = ?', [KEPT]).sort((a, b) => at.get(b.id)! - at.get(a.id)!);
+      const marks = all<{ id: string; at: number }>('SELECT id, at FROM entry_marks WHERE mark = ?', [KEPT]);
+      const at = new Map(marks.map(mark => [mark.id, mark.at]));
+      return entriesWhere('mark = ?', [KEPT]).map(entry => ({ at: at.get(entry.id)!, entry }));
     },
     [],
   );
-
-/** The same for one part of the app. */
-export function useNextOf(kinds: readonly EntryKind[]): Placed[] {
-  const next = useUpNext();
-  return useMemo(() => next.filter(({ kind }) => kinds.includes(kind)), [next, kinds]);
-}
 
 /** Entries with every word in their title or the names that go with them, those with the words in their title first. */
 export function findEntries(term: string): Placed[] {

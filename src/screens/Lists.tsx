@@ -1,10 +1,12 @@
+import { useRoute } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { KIND, manyOf } from '../data/entryLook';
 import { useListsOf, type ListSummary } from '../data/lists';
 import { openList } from '../nav/actions';
-import { EVERY_KIND } from '../state/lists';
+import type { Route } from '../nav/types';
+import { EVERY_KIND, ONLY_BOOKS } from '../state/lists';
 import { radius, space, useColors } from '../theme';
 import { Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
@@ -20,17 +22,18 @@ const GROUPS = [
   { name: 'Listen', sign: 'audio' },
 ] as const;
 
-/** All curated lists. */
+/** All curated lists, or those of books alone. */
 export function ListsScreen() {
+  const books = useRoute<Route<'Lists'>>().params?.books;
   const bottom = useDockSpace();
-  const lists = useListsOf(EVERY_KIND);
+  const lists = useListsOf(books ? ONLY_BOOKS : EVERY_KIND);
   const rows = useMemo(
     () =>
       GROUPS.flatMap(({ name, sign }) => {
         const some = lists.filter(({ kind }) => KIND[kind].sign === sign || (sign === 'book' && kind === 'essay'));
-        return some.length > 0 ? [name, ...some] : [];
+        return some.length === 0 ? [] : books ? some : [name, ...some];
       }),
-    [lists],
+    [books, lists],
   );
   const { shade, onScroll } = useClockShade();
   return (
@@ -43,7 +46,7 @@ export function ListsScreen() {
         ListHeaderComponent={
           <View>
             <Glow height={420} />
-            <PageTop title="Curated lists" />
+            <PageTop title={books ? 'Curated books' : 'Curated lists'} />
           </View>
         }
         onScroll={onScroll}

@@ -5,16 +5,16 @@ import { lightOf } from '../data/entryLook';
 import { bySection, type Placed } from '../data/lists';
 import { openEntry, openList } from '../nav/actions';
 import { useFrontWhen } from '../state/book';
-import { PODCASTS } from '../state/lists';
 import { pickAnother, useDate, usePicks } from '../state/picks';
 import { radius, space, useColors, useLayout } from '../theme';
 import { Txt } from '../ui/base';
+import { BookmarkedShelf } from '../ui/Bookmarked';
+import { bookmarkIcon, bookmarkLabel } from '../ui/BookmarkButton';
 import { useDockSpace, usePane } from '../ui/dock';
 import { EntryCover, EntryShelf, keepEntry, OnCard, openLink } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
 import { Press } from '../ui/motion';
-import { NextShelf } from '../ui/NextShelf';
 import { useClockShade } from '../ui/screen';
 
 /** The podcasts on the curated lists. They're heard on their own websites, or in the app that someone has for them. */
@@ -45,7 +45,7 @@ export function Podcasts({
             <Glow height={TOP_LIGHT} />
             {top}
             {podcast ? <ForToday entry={podcast} /> : null}
-            <NextShelf kinds={PODCASTS} style={styles.next} />
+            <BookmarkedShelf part="Podcasts" style={styles.next} />
           </View>
         }
         onScroll={onScroll}
@@ -103,8 +103,8 @@ function ForToday({ entry }: { entry: Placed }) {
             />
           ) : null}
           <OnCard
-            icon={entry.kept ? 'bookmark_filled' : 'bookmark'}
-            label={`Up next: ${entry.title}`}
+            icon={bookmarkIcon(entry.kept)}
+            label={bookmarkLabel(entry.kept, entry.title)}
             selected={entry.kept}
             onPress={() => keepEntry(entry)}
             testID="podcast_next"

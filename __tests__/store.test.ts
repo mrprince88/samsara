@@ -817,15 +817,17 @@ describe('yours', () => {
     mediaType,
     coverArt: '',
   });
-  test('each side keeps its own, the newest first', () => {
+  test('they come with when that was, the newest first', () => {
     library.addLoved(item('a'));
     library.addLoved(item('b', 'audio'));
     library.addLoved(item('c'));
     library.restoreKept('loved', { ...item('old'), createdAt: 5 });
-    const loved = run(() => library.useLoved('read'));
-    expect(ids(loved.last())).toEqual(['c', 'a', 'old']);
+    const loved = run(() => library.useLoved());
+    const names = () => ids(loved.last().map(one => one.item));
+    expect(names()).toEqual(['c', 'b', 'a', 'old']);
+    expect(loved.last()[3].at).toBe(5);
     act(() => library.addLoved(item('a')));
-    expect(ids(loved.last())).toEqual(['a', 'c', 'old']);
+    expect(names()).toEqual(['a', 'c', 'b', 'old']);
     act(() => library.clearLoved());
     expect(loved.last()).toEqual([]);
     loved.close();

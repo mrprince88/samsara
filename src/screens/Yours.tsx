@@ -1,14 +1,15 @@
 import { useNavigation } from '@react-navigation/native';
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useCounts, useUpNext, type EntryKind } from '../data/lists';
+import { useCounts, type EntryKind } from '../data/lists';
 import { useStarted } from '../data/library';
-import type { Nav, WatchPart } from '../nav/types';
-import { BOOKS, DOCUMENTARIES, ESSAYS, FILMS, PODCASTS, SHOWS, TALKS } from '../state/lists';
+import type { ListenPart, Nav, ReadPart, WatchPart } from '../nav/types';
+import { useBookmarked } from '../state/bookmarked';
+import { COMIC_KINDS, DOCUMENTARIES, ESSAYS, FILMS, ONLY_BOOKS, PODCASTS, SHOWS, TALKS } from '../state/lists';
 import { radius, space, useColors } from '../theme';
 import { Chip, Icon, IconButton, Txt } from '../ui/base';
+import { BookmarkedShelf } from '../ui/Bookmarked';
 import { useDockSpace } from '../ui/dock';
-import { EntryShelf } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
@@ -23,6 +24,16 @@ interface Group {
   open: (navigation: Nav) => void;
 }
 
+const read = (part: ReadPart) => (navigation: Nav) =>
+  navigation.navigate('Tabs', {
+    screen: 'ReadTab',
+    params: { screen: 'Read', params: { part, at: Date.now(), curated: true }, pop: true },
+  });
+const listen = (part: ListenPart) => (navigation: Nav) =>
+  navigation.navigate('Tabs', {
+    screen: 'ListenTab',
+    params: { screen: 'Listen', params: { part, at: Date.now() }, pop: true },
+  });
 const watch = (part: WatchPart) => (navigation: Nav) =>
   navigation.navigate('Tabs', {
     screen: 'WatchTab',
@@ -30,38 +41,22 @@ const watch = (part: WatchPart) => (navigation: Nav) =>
   });
 
 const GROUPS: readonly Group[] = [
-  { name: 'Books and comics', icon: 'book', kinds: BOOKS, open: navigation => navigation.navigate('Lists') },
+  { name: 'Books', icon: 'book', kinds: ONLY_BOOKS, open: navigation => navigation.navigate('Lists', { books: true }) },
+  { name: 'Comics', icon: 'book', kinds: COMIC_KINDS, open: read('Comics') },
+  { name: 'Essays', icon: 'article', kinds: ESSAYS, open: read('Articles') },
+  { name: 'Podcasts', icon: 'audio', kinds: PODCASTS, open: listen('Podcasts') },
   { name: 'Films', icon: 'watch', kinds: FILMS, open: watch('Films') },
   { name: 'Shows', icon: 'watch', kinds: SHOWS, open: watch('Shows') },
-  { name: 'Documentaries and talks', icon: 'watch', kinds: [...DOCUMENTARIES, ...TALKS], open: watch('Documentaries') },
-  {
-    name: 'Essays',
-    icon: 'article',
-    kinds: ESSAYS,
-    open: navigation =>
-      navigation.navigate('Tabs', {
-        screen: 'ReadTab',
-        params: { screen: 'Read', params: { part: 'Articles', at: Date.now() }, pop: true },
-      }),
-  },
-  {
-    name: 'Podcasts',
-    icon: 'audio',
-    kinds: PODCASTS,
-    open: navigation =>
-      navigation.navigate('Tabs', {
-        screen: 'ListenTab',
-        params: { screen: 'Listen', params: { part: 'Podcasts', at: Date.now() }, pop: true },
-      }),
-  },
+  { name: 'Documentaries', icon: 'watch', kinds: DOCUMENTARIES, open: watch('Documentaries') },
+  { name: 'Talks', icon: 'watch', kinds: TALKS, open: watch('Talks') },
 ];
 
-/** What's up next, what's begun, and the curated lists. */
+/** What's bookmarked, what's begun, and the curated lists. */
 export function YoursScreen() {
   const navigation = useNavigation<Nav>();
   const bottom = useDockSpace();
   const { shade, onScroll } = useClockShade();
-  const upNext = useUpNext();
+  const bookmarked = useBookmarked();
   const counts = useCounts();
   const reading = useStarted('read');
   const listening = useStarted('listen');
@@ -90,18 +85,10 @@ export function YoursScreen() {
           }
         />
         <View style={styles.numbers}>
-          <Number count={upNext.length} name="Up next" onPress={() => navigation.navigate('UpNext')} />
+          <Number count={bookmarked.length} name="Bookmarked" onPress={() => navigation.navigate('Bookmarked')} />
           <Number count={started} name="Started" onPress={() => openMine(reading.length > 0 ? 'read' : 'listen')} />
         </View>
-        <EntryShelf
-          plain
-          name="Up next"
-          count={String(upNext.length)}
-          entries={upNext}
-          onAll={() => navigation.navigate('UpNext')}
-          style={styles.shelf}
-          testID="yours_next"
-        />
+        <BookmarkedShelf style={styles.shelf} />
         <View style={styles.chips}>
           <Chip title={MINE.read} onPress={() => openMine('read')} testID="yours_read" />
           <Chip title={MINE.listen} onPress={() => openMine('listen')} testID="yours_listen" />

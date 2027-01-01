@@ -467,7 +467,16 @@ const newest = (table: Saved, limit = -1) => booksFrom(`SELECT ${KEPT} FROM ${ta
 const remove = (table: Saved, itemId: string) => write(table, `DELETE FROM ${table} WHERE itemId = ?`, [itemId]);
 const ofSide = (items: readonly Item[], side: Side) => items.filter(item => sideOf(item.mediaType) === side);
 
-export const useLoved = (side: Side): Item[] => useLive(['loved'], () => ofSide(newest('loved'), side), [side]);
+/** What's bookmarked of the archive's books and recordings, and since when. */
+export const useLoved = (): { at: number; item: Item }[] =>
+  useLive(
+    ['loved'],
+    () => {
+      const at = new Map(keptItems('loved').map(({ itemId, createdAt }) => [itemId, createdAt]));
+      return newest('loved').map(item => ({ at: at.get(item.itemId)!, item }));
+    },
+    [],
+  );
 
 export const useOpened = (limit: number): Item[] => useLive(['opened'], () => newest('opened', limit), [limit]);
 

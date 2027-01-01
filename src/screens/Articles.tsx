@@ -1,40 +1,47 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { FlashList } from '@shopify/flash-list';
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { originOf, sourceOf, useArticles, useSavedArticles, useSubjectCounts, type Article } from '../data/articles';
-import { bySection, useEntriesOf, useListsOf, useNextOf } from '../data/lists';
+import { originOf, sourceOf, useArticles, useSubjectCounts, type Article } from '../data/articles';
+import { bySection, useEntriesOf, useListsOf } from '../data/lists';
 import type { Nav } from '../nav/types';
 import { openDay, useToday } from '../state/articles';
 import { setFrontBook } from '../state/book';
 import { ESSAYS } from '../state/lists';
 import { space, useColors, useLayout } from '../theme';
 import { SUBJECTS, subjectLook } from '../theme/subjects';
-import { ArticleRow, SaveButton } from '../ui/ArticleRow';
+import { SaveButton } from '../ui/ArticleRow';
 import { Button, Chip, FullMessage, Skeleton, Txt } from '../ui/base';
 import { cardTitleSize } from '../ui/cardTitle';
 import { useDockHeight, useDockSpace, usePane } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import { EssayTiles } from '../ui/ListTiles';
 import { Lights, useFront } from '../ui/Lights';
-import { EntryRow } from '../ui/entry';
-import { glideTo, Press } from '../ui/motion';
+import { Press } from '../ui/motion';
 import { PARTS_HEIGHT } from '../ui/PartNames';
-import { Layer } from '../ui/screen';
+import { Layer, useParts } from '../ui/screen';
 import { SignTile, SignTiles } from '../ui/SignTile';
 import { ArticlePicture, Sign } from '../ui/SubjectArt';
 import { useScreenReader } from '../ui/voice';
 
-type Part = 'Today' | 'Curated' | 'Subjects' | 'Saved';
+type Part = 'Today' | 'Curated' | 'Subjects';
 
-/** The day's articles, the essays on the curated lists, and what was kept. It's a part of what there is to read. */
-export function Articles({ shown, top: homeTop }: { shown: boolean; top: React.ReactNode }) {
-  const [part, setPart] = useState<Part>('Today');
+/** The day's articles and the essays on the curated lists. It's a part of what there is to read. */
+export function Articles({
+  shown,
+  top: homeTop,
+  asked,
+}: {
+  shown: boolean;
+  top: React.ReactNode;
+  /** Another page wants to show one of its parts. */
+  asked?: { part?: Part; at?: number };
+}) {
+  const [part, setPart] = useParts<Part>('Today', asked);
   const insets = useSafeAreaInsets();
   const { fontScale } = useLayout();
   const essays = useListsOf(ESSAYS).length > 0;
-  const parts: readonly Part[] = essays ? ['Today', 'Curated', 'Subjects', 'Saved'] : ['Today', 'Subjects', 'Saved'];
+  const parts: readonly Part[] = essays ? ['Today', 'Curated', 'Subjects'] : ['Today', 'Subjects'];
   const open = parts.includes(part) ? part : 'Today';
   useFocusEffect(
     useCallback(() => {
@@ -54,7 +61,7 @@ export function Articles({ shown, top: homeTop }: { shown: boolean; top: React.R
         <View style={StyleSheet.absoluteFill}>
           <Glow height={460} />
           <View style={[styles.flex, { marginTop: top - space.s }]}>
-            {open === 'Subjects' ? <Subjects /> : open === 'Saved' ? <Saved /> : <Essays />}
+            {open === 'Subjects' ? <Subjects /> : <Essays />}
           </View>
         </View>
       )}
@@ -70,7 +77,7 @@ export function Articles({ shown, top: homeTop }: { shown: boolean; top: React.R
           <Chip
             key={name}
             title={name}
-            label={name === 'Curated' ? 'Curated essays' : name === 'Saved' ? 'Saved articles' : undefined}
+            label={name === 'Curated' ? 'Curated essays' : undefined}
             selected={name === open}
             onPress={() => setPart(name)}
             testID={`articles_${name}`}
@@ -388,63 +395,10 @@ function SubjectTiles() {
   );
 }
 
-/* ---- Saved ---- */
-
-function Saved() {
-  const navigation = useNavigation<Nav>();
-  const bottom = useDockSpace();
-  const saved = useSavedArticles();
-  const next = useNextOf(ESSAYS);
-  const open = useCallback((article: Article) => navigation.navigate('Article', { id: article.id }), [navigation]);
-  const shown = useRef(new Animated.Value(0)).current;
-  useEffect(() => glideTo(shown, 1, 220), [shown]);
-  return (
-    <Animated.View style={[styles.flex, { opacity: shown }]}>
-      <FlashList
-        contentContainerStyle={{ paddingTop: space.s, paddingBottom: bottom }}
-        data={saved}
-        keyExtractor={article => article.id}
-        ListHeaderComponent={
-          next.length > 0 ? (
-            <View>
-              <Txt accessibilityRole="header" kind="title" style={styles.savedName}>
-                Essays up next
-              </Txt>
-              {next.map(essay => (
-                <EntryRow key={essay.id} entry={essay} keeps />
-              ))}
-              {saved.length > 0 ? (
-                <Txt accessibilityRole="header" kind="title" style={[styles.savedName, styles.secondName]}>
-                  Saved articles
-                </Txt>
-              ) : null}
-            </View>
-          ) : null
-        }
-        ListEmptyComponent={
-          next.length > 0 ? null : (
-            <FullMessage
-              quiet
-              icon="bookmark"
-              title="Nothing saved yet"
-              text="Press the bookmark on an article or an essay to keep it here."
-            />
-          )
-        }
-        renderItem={({ item }) => <ArticleRow article={item} size={88} round={18} onOpen={open} />}
-        showsVerticalScrollIndicator={false}
-        testID="saved_articles"
-      />
-    </Animated.View>
-  );
-}
-
 const CARD_EDGE = 22;
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  savedName: { paddingHorizontal: space.l, paddingBottom: space.xs },
-  secondName: { paddingTop: space.m },
   chipRow: { flexGrow: 0 },
   chips: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.s },
   waiting: { gap: GAP, paddingHorizontal: space.gutter, width: '100%', maxWidth: WIDEST + 32, alignSelf: 'center' },

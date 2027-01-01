@@ -2,27 +2,42 @@ import React, { memo } from 'react';
 import { Linking, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { entryLabel, KIND, lineFor, pictureFor, scoreOf } from '../data/entryLook';
-import { setKept, type Entry, type ListSummary, type Placed } from '../data/lists';
+import { setKept, type Entry, type EntryKind, type ListSummary, type Placed, type Section } from '../data/lists';
 import { openEntry, openList } from '../nav/actions';
 import { arrived } from '../state/arrivals';
 import { showMessage } from '../state/messages';
 import { radius, space, useColors, useLayout } from '../theme';
 import { inkOn } from '../theme/colors';
 import { subjectFor } from '../theme/subjects';
-import { Icon, IconButton, Txt } from './base';
+import { Icon, Txt } from './base';
 import { cardHeight } from './book';
+import { BookmarkButton } from './BookmarkButton';
 import { Cover } from './Cover';
-import { Burst, Press, SwapIcon } from './motion';
+import { Press, SwapIcon } from './motion';
 import { SubjectThumb } from './SubjectArt';
 import { say } from './voice';
 
 /** What's shown of an entry of the curated lists wherever it stands. */
 
+/** The tab where they're kept. */
+const HOME_OF: Record<EntryKind, 'read' | 'listen' | 'watch'> = {
+  book: 'read',
+  comic: 'read',
+  manga: 'read',
+  essay: 'read',
+  podcast: 'listen',
+  film: 'watch',
+  tv: 'watch',
+  anime: 'watch',
+  doc: 'watch',
+  talk: 'watch',
+};
+
 /** Bookmarks it, and takes that back the second time. */
-export function keepEntry({ id, kept }: Pick<Placed, 'id' | 'kept'>) {
+export function keepEntry({ id, kind, kept }: Pick<Placed, 'id' | 'kind' | 'kept'>) {
   setKept(id, !kept);
-  say(kept ? 'Taken back' : 'Up next');
-  if (!kept) arrived('today');
+  say(kept ? 'Bookmark taken off' : 'Bookmarked');
+  if (!kept) arrived(HOME_OF[kind]);
 }
 
 /** Opens a website, or the app that someone has for it, such as YouTube's. */
@@ -164,24 +179,6 @@ function Ribbon({ foot }: { foot: number }) {
   );
 }
 
-/** The bookmark that puts an entry up next, as articles have one. */
-function Keep({ entry }: { entry: Placed }) {
-  const colors = useColors();
-  const { kept } = entry;
-  return (
-    <IconButton
-      name={kept ? 'bookmark_filled' : 'bookmark'}
-      label={`Up next: ${entry.title}`}
-      color={kept ? colors.accent : colors.muted}
-      onPress={() => keepEntry(entry)}
-      selected={kept}
-      testID="keep"
-    >
-      <Burst on={kept} colors={[colors.primary, colors.accent]} reach={26} />
-    </IconButton>
-  );
-}
-
 /** An entry in a list, with a bookmark, or else the sign of what it is. */
 export const EntryRow = memo(function EntryRow({ entry, keeps }: { entry: Placed; keeps?: boolean }) {
   const colors = useColors();
@@ -219,7 +216,7 @@ export const EntryRow = memo(function EntryRow({ entry, keeps }: { entry: Placed
           </View>
         )}
       </Press>
-      {keeps ? <Keep entry={entry} /> : null}
+      {keeps ? <BookmarkButton name={title} on={entry.kept} onPress={() => keepEntry(entry)} testID="keep" /> : null}
     </View>
   );
 });
@@ -263,52 +260,104 @@ export function CountedName({
   );
 }
 
-/** How wide an entry is on a shelf. */
-const shelfWidth = ({ kind }: Placed) => (kind === 'talk' ? 196 : kind === 'podcast' ? 142 : 112);
+/** How wide one of them is on a shelf: a talk, something square, and a book or a poster. */
+export const shelfWidth = (shape: number) => (shape < 1 ? 196 : shape === 1 ? 142 : 112);
 /** How high they all are where films stand beside talks. */
 const TOGETHER = 148;
 
-/** A row of entries under their name. */
-export function EntryShelf({
+/** A row of covers under their name, as high as the tallest of them. `shapeOf` is how high one is for its width. */
+export function CoverShelf<T>({
   name,
   count,
-  entries,
+  data,
+  idOf,
+  shapeOf,
+  render,
   onAll,
-  plain,
   style,
   testID,
 }: {
   name: string;
   count?: string;
-  entries: readonly Placed[];
+  data: readonly T[];
+  idOf: (one: T) => string;
+  shapeOf: (one: T) => number;
+  render: (one: T, width: number) => React.ReactElement;
   onAll?: () => void;
-  /** All of them are bookmarked, and needn't say so. */
-  plain?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
   const { fontScale } = useLayout();
-  if (entries.length === 0) return null;
-  const shapeOf = (one: Placed) => KIND[one.kind].shape;
-  const mixed = entries.some(one => shapeOf(one) !== shapeOf(entries[0]));
-  const widthOf = (one: Placed) => (mixed ? Math.round(TOGETHER / shapeOf(one)) : shelfWidth(one));
-  const tallest = Math.max(...entries.map(one => Math.round(widthOf(one) * shapeOf(one))));
-  const height = cardHeight(fontScale, tallest);
+  if (data.length === 0) return null;
+  const mixed = data.some(one => shapeOf(one) !== shapeOf(data[0]));
+  const widthOf = (one: T) => (mixed ? Math.round(TOGETHER / shapeOf(one)) : shelfWidth(shapeOf(one)));
+  const height = cardHeight(fontScale, Math.max(...data.map(one => Math.round(widthOf(one) * shapeOf(one)))));
   return (
     <View style={style}>
       <CountedName name={name} count={count} onAll={onAll} testID={testID && `all_${testID}`} />
       <FlashList
         contentContainerStyle={styles.shelf}
-        data={entries}
+        data={data}
         horizontal
         ItemSeparatorComponent={Gap}
-        keyExtractor={entry => entry.id}
-        renderItem={({ item }) => <EntryCard entry={item} width={widthOf(item)} plain={plain} />}
+        keyExtractor={idOf}
+        renderItem={({ item }) => render(item, widthOf(item))}
         showsHorizontalScrollIndicator={false}
         style={{ height }}
         testID={testID}
       />
     </View>
+  );
+}
+
+const shapeOfEntry = ({ kind }: Placed) => KIND[kind].shape;
+const idOfEntry = ({ id }: Placed) => id;
+const renderEntry = (entry: Placed, width: number) => <EntryCard entry={entry} width={width} />;
+
+/** A row of entries under their name. */
+export const EntryShelf = ({
+  entries,
+  ...shelf
+}: {
+  name: string;
+  count?: string;
+  entries: readonly Placed[];
+  onAll?: () => void;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}) => <CoverShelf {...shelf} data={entries} idOf={idOfEntry} shapeOf={shapeOfEntry} render={renderEntry} />;
+
+/** Room for a name on one line, so that they all look alike. */
+const NAME = 168;
+
+/** Several names beside each other, each over its few covers. */
+export function SharedShelf({ sections, style }: { sections: readonly Section[]; style?: StyleProp<ViewStyle> }) {
+  const { fontScale } = useLayout();
+  if (sections.length === 0) return null;
+  return (
+    <ScrollView
+      contentContainerStyle={styles.shared}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={style}
+      testID="shared_shelf"
+    >
+      {sections.map(({ name, entries }) => {
+        const width = shelfWidth(shapeOfEntry(entries[0]));
+        return (
+          <View key={name} style={{ width: Math.max(entries.length * (width + space.m) - space.m, NAME * fontScale) }}>
+            <Txt accessibilityRole="header" kind="heading" numberOfLines={2} style={styles.sharedName}>
+              {name}
+            </Txt>
+            <View style={styles.together}>
+              {entries.map(entry => (
+                <EntryCard key={entry.id} entry={entry} width={width} />
+              ))}
+            </View>
+          </View>
+        );
+      })}
+    </ScrollView>
   );
 }
 
@@ -463,6 +512,10 @@ const styles = StyleSheet.create({
   row: { paddingHorizontal: space.l, gap: space.m },
   shelf: { paddingHorizontal: space.l },
   gap: { width: space.m },
+  // Their covers stand on the same line, also where one name needs two lines and another one.
+  shared: { paddingHorizontal: space.l, paddingTop: space.m, gap: 22, alignItems: 'flex-end' },
+  sharedName: { marginBottom: 10 },
+  together: { flexDirection: 'row', gap: space.m },
   list: { width: 188, borderRadius: radius.l, overflow: 'hidden', padding: space.gutter },
   listName: { fontSize: 18, lineHeight: 22, marginBottom: 2 },
   tilted: { position: 'absolute' },

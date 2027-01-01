@@ -209,14 +209,14 @@ export const saveArticle = (id: string, save: boolean, now = Date.now()): void =
 
 export const useIsSaved = (id: string): boolean => useLive(['article_marks'], () => Boolean(markOf(id)?.savedAt), [id]);
 
-/** The one saved last comes first. */
-export const useSavedArticles = (): Article[] =>
+/** What's bookmarked of them, and since when. */
+export const useSavedArticles = (): { at: number; article: Article }[] =>
   useLive(
     ['articles', 'article_marks'],
     () =>
-      all<Article>(
-        `SELECT ${ARTICLE} FROM articles JOIN article_marks USING (id) WHERE savedAt IS NOT NULL ORDER BY savedAt DESC`,
-      ),
+      all<Article & { savedAt: number }>(
+        `SELECT ${ARTICLE}, savedAt FROM articles JOIN article_marks USING (id) WHERE savedAt IS NOT NULL`,
+      ).map(({ savedAt, ...article }) => ({ at: savedAt, article })),
     [],
   );
 
