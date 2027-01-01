@@ -16,7 +16,7 @@ import { Round } from './PageActions';
 
 /**
  * What can be done with something on a curated list. A book that's free is there to be read, and a talk to be watched; of
- * everything else one can only say that it's done, that it's up next, or that it's nothing for oneself.
+ * everything else one can only say that it's done, or that it's up next.
  */
 export function EntryActions({ id, style }: { id: string; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
@@ -32,7 +32,6 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
   const both = Boolean(read && listen);
   const bookmark = (
     <Round
-      key="next"
       icon={mark === 'next' ? 'bookmark_filled' : 'bookmark'}
       label="Up next"
       color={mark === 'next' ? colors.accent : colors.text}
@@ -41,42 +40,11 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
       testID="entry_next"
     />
   );
-  const cross = (
-    <Round
-      key="no"
-      icon="close"
-      label="Not for me"
-      color={mark === 'no' ? colors.accent : colors.text}
-      selected={mark === 'no'}
-      onPress={() => markEntry(entry, 'no')}
-      testID="entry_no"
-    />
-  );
   const link = playsAt(entry)?.url;
   const nuvio = hasNuvio ? nuvioLink(entry) : null;
   const opens = nuvio ?? link;
-  if (!isFree && !opens) {
-    const isDone = mark === 'done';
-    return (
-      <View style={[styles.row, style]}>
-        <Button
-          icon="check"
-          inBar
-          onPress={() => markEntry(entry, 'done')}
-          quiet={isDone}
-          selected={isDone}
-          style={styles.main}
-          testID="entry_done"
-          title={isDone ? done : MARK_AS[done] ?? done}
-        />
-        {bookmark}
-        {cross}
-      </View>
-    );
-  }
   const tick = (
     <Round
-      key="done"
       icon="check"
       label={done}
       color={mark === 'done' ? colors.accent : colors.text}
@@ -87,13 +55,26 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
       <Burst on={mark === 'done'} colors={[colors.primary, colors.accent, colors.text]} />
     </Round>
   );
+  // What can't be opened here can still be kept for later, which is what most people will want with it.
+  if (!isFree && !opens) {
+    return (
+      <View style={[styles.row, style]}>
+        <Button
+          icon={mark === 'next' ? 'bookmark_filled' : 'bookmark'}
+          inBar
+          onPress={() => markEntry(entry, 'next')}
+          quiet={mark === 'next'}
+          selected={mark === 'next'}
+          style={styles.main}
+          testID="entry_next"
+          title={mark === 'next' ? 'Up next' : 'Add to Up next'}
+        />
+        {tick}
+      </View>
+    );
+  }
   // On a narrow phone there's only room for the two that matter most.
-  const rounds = [
-    both ? <Hear key="hear" id={listen!} entry={entry} round /> : null,
-    tick,
-    bookmark,
-    both ? null : cross,
-  ];
+  const hear = both && width >= 350 ? <Hear id={listen!} entry={entry} round /> : null;
   return (
     <View style={[styles.row, style]}>
       {read ? (
@@ -108,21 +89,15 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
           onPress={() => openLink(opens!)}
           style={styles.main}
           testID="entry_open"
-          title={nuvio ? 'Nuvio' : kind === 'podcast' ? 'Listen' : 'Watch'}
+          title={nuvio ? (width < 350 ? 'Nuvio' : 'Open in Nuvio') : kind === 'podcast' ? 'Listen' : 'Watch'}
         />
       )}
-      {rounds.filter(Boolean).slice(0, width < 350 ? 2 : 3)}
+      {hear}
+      {tick}
+      {bookmark}
     </View>
   );
 }
-
-/** As long as it isn't done, the button says what it does, and then what was done. */
-const MARK_AS: Record<string, string> = {
-  Finished: 'Mark as finished',
-  Watched: 'Mark as watched',
-  Heard: 'Mark as heard',
-  Read: 'Mark as read',
-};
 
 /** The copy at the archive, or what the list knows of it if that isn't on the phone any more. */
 const itemOf = (id: string, entry: Placed, mediaType: string) =>

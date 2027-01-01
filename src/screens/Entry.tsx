@@ -13,7 +13,7 @@ import { lookForCopy } from '../state/lists';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { FullMessage, Icon, IconButton, Txt } from '../ui/base';
 import { useDockSpace, usePane } from '../ui/dock';
-import { EntryCover, EntryShelf, openLink, Score } from '../ui/entry';
+import { EntryCover, EntryShelf, markEntry, openLink, Score } from '../ui/entry';
 import { EntryActions } from '../ui/EntryActions';
 import { Glow } from '../ui/Glow';
 import { Press } from '../ui/motion';
@@ -118,13 +118,12 @@ function Page({ entry }: { entry: Placed }) {
         {/* On a phone they're where the tabs are. */}
         {wide ? <EntryActions id={entry.id} style={styles.actions} /> : null}
         {look.sign === 'book' ? <Copy entry={entry} /> : null}
-        {links.length > 0 ? (
-          <View style={styles.links}>
-            {links.map(link => (
-              <LinkChip key={link.url} link={link} title={title} />
-            ))}
-          </View>
-        ) : null}
+        <View style={styles.links}>
+          {links.map(link => (
+            <LinkChip key={link.url} link={link} title={title} />
+          ))}
+          <NotForMe entry={entry} />
+        </View>
         <EntryShelf
           name={look.sign === 'watch' || !creator ? 'By the same people' : `More by ${creator}`}
           entries={same}
@@ -141,6 +140,7 @@ function Page({ entry }: { entry: Placed }) {
         />
       </Animated.ScrollView>
       <TopBar
+        scroll={scroll}
         title={title}
         right={<IconButton name="share" label="Share" filled onPress={share} testID="share" />}
         floating={scroll.interpolate({
@@ -167,6 +167,28 @@ function LinkChip({ link, title }: { link: EntryLink; title: string }) {
     >
       <Icon name="browser" size={19} color={colors.text} />
       <Txt kind="heading">{link.name}</Txt>
+    </Press>
+  );
+}
+
+/** Keeps it out of what the app suggests. */
+function NotForMe({ entry }: { entry: Placed }) {
+  const colors = useColors();
+  const said = entry.mark === 'no';
+  const ink = said ? colors.onPrimary : colors.text;
+  return (
+    <Press
+      accessibilityHint="Keeps it out of the suggestions"
+      accessibilityRole="button"
+      accessibilityState={{ selected: said }}
+      onPress={() => markEntry(entry, 'no')}
+      style={[styles.link, { backgroundColor: said ? colors.primary : colors.raised }]}
+      testID="entry_no"
+    >
+      <Icon name="eye_off" size={19} color={ink} />
+      <Txt kind="heading" style={{ color: ink }}>
+        Not for me
+      </Txt>
     </Press>
   );
 }
