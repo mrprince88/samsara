@@ -9,13 +9,12 @@ import { PODCASTS } from '../state/lists';
 import { pickAnother, useDate, usePicks } from '../state/picks';
 import { radius, space, useColors, useLayout } from '../theme';
 import { Txt } from '../ui/base';
-import { useDockSpace } from '../ui/dock';
+import { useDockSpace, usePane } from '../ui/dock';
 import { EntryCover, EntryShelf, markEntry, OnCard, openLink } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
 import { Press } from '../ui/motion';
 import { NextShelf } from '../ui/NextShelf';
-import { PullDown } from '../ui/PullDown';
 import { useClockShade } from '../ui/screen';
 
 /** The podcasts on the curated lists. They're heard on their own websites, or in the app that someone has for them. */
@@ -50,7 +49,6 @@ export function Podcasts({
           </View>
         }
         onScroll={onScroll}
-        refreshControl={<PullDown />}
         renderItem={({ item: { name, entries: some } }) => (
           <EntryShelf
             name={name}
@@ -72,7 +70,8 @@ export function Podcasts({
 function ForToday({ entry }: { entry: Placed }) {
   const colors = useColors();
   const { fontScale } = useLayout();
-  const size = fontScale > 1.4 ? 104 : 128;
+  const pane = usePane();
+  const size = fontScale > 1.4 || pane < 390 ? 104 : 128;
   return (
     <View style={[styles.today, { backgroundColor: colors.dark ? '#FFFFFF17' : '#0000000F' }]}>
       <Press
@@ -90,7 +89,7 @@ function ForToday({ entry }: { entry: Placed }) {
         <Txt kind="title" maxFontSizeMultiplier={1.4} numberOfLines={2}>
           {entry.title}
         </Txt>
-        <Txt kind="label" maxFontSizeMultiplier={1.5} numberOfLines={1}>
+        <Txt kind="label" maxFontSizeMultiplier={1.5} numberOfLines={2}>
           {entry.creator}
         </Txt>
         <View style={styles.buttons}>
@@ -137,5 +136,5 @@ const styles = StyleSheet.create({
     maxWidth: 560,
   },
   words: { flex: 1, gap: 2 },
-  buttons: { flexDirection: 'row', gap: space.s, marginTop: space.s },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginTop: space.s },
 });

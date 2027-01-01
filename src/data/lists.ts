@@ -93,14 +93,11 @@ const TABLES = ['entries', 'entry_places'];
 /** More than all lists have together, so the sections of each stay in their order. */
 const LONGEST_SECTION = 100_000;
 
-/**
- * Gets the lists. Says whether anything on them has changed. `fresh` has the server read them again first, which it
- * otherwise does once a day.
- */
-export async function fetchLists(fresh = false, signal?: AbortSignal): Promise<boolean> {
+/** Gets the lists. Says whether anything on them has changed. */
+export async function fetchLists(signal?: AbortSignal): Promise<boolean> {
   const known = countEntries() > 0 ? getValue<string | null>('listsTag', null) : null;
   const headers: Record<string, string> = known ? { 'If-None-Match': known } : {};
-  const { text, tag } = await ask(`${articlesApi}/lists${fresh ? '?fresh=1' : ''}`, { headers }, signal);
+  const { text, tag } = await ask(`${articlesApi}/lists`, { headers }, signal);
   if (text === null) return false;
   const sent = (JSON.parse(text) as Sent[]).filter(isReadable);
   // Lists that were emptied by mistake somewhere on the way shouldn't empty the phone.
@@ -134,9 +131,19 @@ export const LIST_TABLES = [...TABLES, 'entry_marks', 'entry_copies'];
 
 type Kept = Omit<Placed, 'links' | 'free' | 'aloud'> & { links: string; read: string | null; listen: string | null };
 
+/** What's known of a manga is about the series that was made of it. */
+const OF_THE_SERIES = { score: null, year: null, episodes: null, actors: null };
+
+/** So are its links, but for the one that says otherwise. */
+function linksOf(kind: EntryKind, links: EntryLink[]): EntryLink[] {
+  const own = kind === 'manga' ? links.filter(({ name }) => / manga$/i.test(name)) : [];
+  return own.length > 0 ? own.map(({ name, url }) => ({ name: name.replace(/ manga$/i, ''), url })) : links;
+}
+
 const opened = ({ links, read, listen, ...entry }: Kept): Placed => ({
   ...entry,
-  links: JSON.parse(links) as EntryLink[],
+  ...(entry.kind === 'manga' ? OF_THE_SERIES : null),
+  links: linksOf(entry.kind, JSON.parse(links) as EntryLink[]),
   free: read !== null,
   aloud: listen !== null,
 });
@@ -190,14 +197,13 @@ export interface ListSummary {
   /** What most of it is. */
   kind: EntryKind;
   count: number;
-  done: number;
   /** A few of its entries, to show what it's like. */
   front: Placed[];
 }
 
 const IN_FRONT = 2;
 
-/** The lists with these kinds on them, and how much of each is finished. What's ticked isn't what to show of them. */
+/** The lists with these kinds on them. What's ticked isn't what to show of them. */
 export const useListsOf = (kinds: readonly EntryKind[]): ListSummary[] =>
   useLive(LIST_TABLES, () => listsOf(entriesWhere(among(kinds), [], IN_EACH_LIST)), [kinds]);
 
@@ -211,7 +217,6 @@ export function listsOf(entries: readonly Placed[]): ListSummary[] {
       name,
       kind: some[0].kind,
       count: some.length,
-      done: some.filter(({ mark }) => mark === 'done').length,
       front: [...left, ...pictured.filter(entry => !left.includes(entry))].slice(0, IN_FRONT),
     };
   });

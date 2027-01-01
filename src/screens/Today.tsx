@@ -3,9 +3,9 @@ import React, { useCallback, useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useArticles, type Article } from '../data/articles';
 import { entryLabel, KIND, lightOf } from '../data/entryLook';
-import { useUpNext, type Placed } from '../data/lists';
+import { useCopies, useUpNext, type Placed } from '../data/lists';
 import { useOpened, useProgress } from '../data/library';
-import { isAudioType } from '../data/mappers';
+import { coverUrl, isAudioType } from '../data/mappers';
 import { shelvesOf } from '../data/shelves';
 import { MONTHS } from '../data/text';
 import type { Item } from '../data/types';
@@ -18,7 +18,7 @@ import { useLists } from '../state/lists';
 import { pickAnother, useDate, usePicks, type Slot } from '../state/picks';
 import { heardOf, usePlayer } from '../state/player';
 import { readOn } from '../state/start';
-import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
+import { CoverTheme, radius, space, type, useColors, useLayout } from '../theme';
 import { subjectFor, subjectLook } from '../theme/subjects';
 import { ArticleRow } from '../ui/ArticleRow';
 import { Icon, Skeleton, Txt } from '../ui/base';
@@ -32,7 +32,6 @@ import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
 import { Press } from '../ui/motion';
 import { PlayButton } from '../ui/PlayButton';
-import { PullDown } from '../ui/PullDown';
 import { Screen, useClockShade } from '../ui/screen';
 import { placeWords } from '../ui/Shelf';
 import { HomeTop } from '../ui/Side';
@@ -90,7 +89,6 @@ export function TodayScreen() {
       <ScrollView
         contentContainerStyle={{ paddingBottom: bottom }}
         onScroll={onScroll}
-        refreshControl={where === 'none' ? undefined : <PullDown />}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         testID="today"
@@ -292,14 +290,20 @@ function Buttons({ entry, slot }: { entry: Placed; slot: Slot }) {
 }
 
 const COVER = { book: 118, listen: 118 };
+/** Two lines of title and one of author. */
+const WORDS = 2 * type.heading.lineHeight + type.small.lineHeight + 4;
 
 /** The book of the day, or what to listen to. */
 function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'listen'; width: number }) {
   const { title, creator } = entry;
   const name = slot === 'book' ? 'Book' : 'Audiobook';
+  // The cover of a book is too tall for a recording, which has a square one of its own.
+  const recording = useCopies(entry.id)?.listen;
+  const pictured =
+    slot === 'listen' && recording ? { ...entry, id: recording, colour: null, cover: coverUrl(recording) } : entry;
   return (
     <View style={{ width }}>
-      <Ground entry={entry}>
+      <Ground entry={pictured}>
         <Press
           accessibilityLabel={`${name} for today. ${entryLabel(entry)}`}
           accessibilityRole="button"
@@ -313,7 +317,7 @@ function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'list
             {slot === 'book' ? (
               <EntryCover entry={entry} width={Math.round(COVER.book / 1.48)} height={COVER.book} round={radius.s} />
             ) : (
-              <EntryCover entry={entry} width={COVER.listen} height={COVER.listen} round={radius.l} />
+              <EntryCover entry={pictured} width={COVER.listen} height={COVER.listen} round={radius.l} />
             )}
           </View>
           <TileWords title={title} line={creator} />
@@ -376,9 +380,10 @@ const TileName = ({ name }: { name: string }) => (
   </Txt>
 );
 
+/** They take the same room whatever is in them, so two tiles end together, and the next book doesn't move the page. */
 const TileWords = ({ title, line }: { title: string; line: string | null }) => (
-  <View style={styles.tileWords}>
-    <Txt kind="heading" maxFontSizeMultiplier={1.4} numberOfLines={1}>
+  <View style={[styles.tileWords, { height: WORDS * Math.min(useLayout().fontScale, 1.4) }]}>
+    <Txt kind="heading" maxFontSizeMultiplier={1.4} numberOfLines={2}>
       {title}
     </Txt>
     <Txt kind="small" maxFontSizeMultiplier={1.4} numberOfLines={1}>
@@ -496,7 +501,7 @@ const styles = StyleSheet.create({
   film: { flexDirection: 'row', gap: 16, padding: 14 },
   filmWords: { flex: 1, justifyContent: 'space-between', gap: space.m, paddingVertical: 2 },
   filmTitle: { fontSize: 24, lineHeight: 28, marginTop: 3 },
-  buttons: { flexDirection: 'row', gap: space.s },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   pair: { flexDirection: 'row', gap: GAP },
   small: { paddingTop: 14, paddingBottom: 15 },
   tileName: { paddingHorizontal: 16, paddingRight: 56 },

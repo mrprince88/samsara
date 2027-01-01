@@ -15,7 +15,6 @@ import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
 import { NextShelf } from '../ui/NextShelf';
 import { PartNames } from '../ui/PartNames';
-import { PullDown } from '../ui/PullDown';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
 import { HomeTop } from '../ui/Side';
 
@@ -137,7 +136,6 @@ function ToWatch({
           </View>
         }
         onScroll={onScroll}
-        refreshControl={<PullDown />}
         renderItem={({ item: { list, name, first, entries: some } }) => (
           <View style={styles.shelf}>
             {first ? (

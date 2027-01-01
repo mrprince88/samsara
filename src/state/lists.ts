@@ -51,15 +51,15 @@ export function whyNot(error: unknown): string {
 let asking: Promise<void> | null = null;
 
 /**
- * Gets the lists once a day, and whenever someone pulls them down. Whoever has them goes on seeing them if that doesn't
- * work. Until they're here, they're asked for each time.
+ * Gets the lists once a day. Whoever has them goes on seeing them if that doesn't work. Until they're here, they're
+ * asked for each time.
  */
-export function refreshLists(fresh = false, now = Date.now()): Promise<void> {
+export function refreshLists(now = Date.now()): Promise<void> {
   const day = dayOf(now);
   const isHere = useLists.getState().where === 'here';
-  if (!fresh && isHere && getValue('listsFetched', -1) === day) return Promise.resolve();
+  if (isHere && getValue('listsFetched', -1) === day) return Promise.resolve();
   if (!asking) useLists.setState({ trouble: null });
-  asking ??= fetchLists(fresh)
+  asking ??= fetchLists()
     .then(
       () => {
         setValue('listsFetched', day);

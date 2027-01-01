@@ -147,6 +147,15 @@ describe('getting the lists', () => {
   });
 });
 
+test('a manga has nothing on it that is about the series made of it', async () => {
+  const manga = { id: 'm1', kind: 'manga', title: 'Planets', by: 'Someone', sections: [['Comics', 'Manga', 0]] };
+  const links = ['IMDb', 'AniList', 'AniList manga'].map(name => [name, `https://planets.example/${name.length}`]);
+  server({ status: 200, body: [{ ...manga, year: 2017, score: 5.8, episodes: 12, actors: 'An actor', links }] });
+  await fetchLists();
+  expect(getEntry('m1')).toMatchObject({ creator: 'Someone', year: null, score: null, episodes: null, actors: null });
+  expect(getEntry('m1')?.links).toEqual([{ name: 'AniList', url: 'https://planets.example/13' }]);
+});
+
 describe('keeping them up to date', () => {
   test('a phone without them says why they did not come, and asks again', async () => {
     const after = async (answer: Parameters<typeof server>[0]) => {
@@ -170,23 +179,21 @@ describe('keeping them up to date', () => {
     await refreshLists();
     for (const status of [404, 502]) {
       server({ status });
-      await expect(refreshLists(true)).rejects.toThrow();
+      await expect(refreshLists(Date.now() + DAY)).rejects.toThrow();
       expect(useLists.getState()).toEqual({ where: 'here', trouble: null });
       expect(countEntries()).toBe(6);
     }
   });
 
-  test('they are asked for once a day, and when they are pulled down', async () => {
+  test('they are asked for once a day', async () => {
     const now = Date.now();
-    await refreshLists(false, now);
+    await refreshLists(now);
     const asked = server({ status: 304 });
-    await refreshLists(false, now);
+    await refreshLists(now);
     expect(asked).toHaveLength(0);
-    await refreshLists(true, now);
-    expect(asked.map(({ url }) => url)).toEqual([expect.stringMatching(/\/lists\?fresh=1$/)]);
-    await refreshLists(false, now + DAY);
-    await refreshLists(false, now + DAY);
-    expect(asked).toHaveLength(2);
+    await refreshLists(now + DAY);
+    await refreshLists(now + DAY);
+    expect(asked.map(({ url }) => url)).toEqual([expect.stringMatching(/\/lists$/)]);
   });
 
   test('two that ask at the same time get one answer', async () => {
@@ -214,11 +221,11 @@ describe('what the phone has', () => {
     ]);
   });
 
-  test('a list counts what is finished and shows what is not', () => {
+  test('a list shows first what is not finished', () => {
     setMark('f1', 'done');
     const withCovers = entriesOf(['film']).map(film => ({ ...film, cover: 'https://covers.example/f.jpg' }));
     const [films] = listsOf(withCovers);
-    expect(films).toMatchObject({ name: 'Films', kind: 'film', count: 2, done: 1 });
+    expect(films).toMatchObject({ name: 'Films', kind: 'film', count: 2 });
     expect(titles(films.front)).toEqual(['Metropolis', 'Nosferatu']);
   });
 
