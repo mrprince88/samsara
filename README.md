@@ -9,13 +9,13 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 
 ## What you can do
 
-- **Begin with Today.** Go on where you stopped, or start a film, a book, an audiobook or an essay picked for the day. If it isn't for you, ask for another.
-- **Go through the curated lists.** Books, essays, films, shows, documentaries, talks and podcasts, chosen by hand and sorted by subject. Bookmark what you want to come back to, and see which of the books and comics are free to read or hear. With Nuvio on your phone, films and shows open in it.
+- **Begin with Today.** Go on where you stopped, or start a film or show, a book or comic, an audiobook or an essay picked for the day. If it isn't for you, ask for another.
+- **Go through the curated lists.** Books, comics, essays, films, shows, documentaries, talks and podcasts, chosen by hand and sorted by subject. Bookmark what you want to come back to, and see which of the books and comics are free to read or hear. With Nuvio on your phone, films and shows open in it.
 - **Read** novels and old illustrated books. Choose the size, the typeface and the colour of the paper, scroll down or turn pages sideways, and see how long is left in the chapter.
 - **Listen** to audiobooks while you do something else. Set the speed or a sleep timer, and every book remembers where you stopped.
 - **Switch between the two.** For about 370 audiobooks the app has the same book to read. Go from listening to reading and back, and you land at about the same place.
 - **Have anything read to you.** Books without a recording, old scanned books and articles are read aloud by your phone's own voice, and the page follows along. Turn the dial to pick a voice, or to download another.
-- **Search everything at once.** One field finds books, audiobooks, comics and articles. It suggests while you type, puts what you most likely meant first, and shows at a glance what's to read and what's to hear.
+- **Search everything at once.** One field finds books, audiobooks, comics and articles, and every section is one tap away under it. It suggests while you type, puts what you most likely meant first, and shows at a glance what's to read and what's to hear.
 - **Find a sentence again.** Search inside the book you're reading, old scans too. Hold a word to highlight it, and drag over as much as you like: half a sentence, or three paragraphs. There are four colours and room for a note, and everything you've highlighted is listed beside the chapters.
 - **Take your highlights with you.** Save them all from the settings as Markdown files, one for each book, for Obsidian or any other app for notes.
 - **Find something new.** See other well-loved books every day and the newest recordings, browse handpicked books of 24 kinds, or pick an audiobook by how much time you have.
