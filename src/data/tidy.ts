@@ -32,8 +32,9 @@ export function titleCase(text: string): string {
 const ROLES =
   'author|authors|artist|editor|translator|illustrator|ill|illus|ed|eds|tr|trans|comp|compiler|joint author|former owner|narrator|publisher|creator|contributor|supposed author|attributed name|graf|gr[äa]fin|sir|dame|mrs|baron|baroness|count|countess|earl of [^,]+|duke of [^,]+|viscount|marquis|saint|king of [^,]+|emperor of [^,]+|pseud';
 const ROLE = new RegExp(`,\\s*(?:${ROLES})\\.?(?=\\s*(?:,|$))`, 'giu');
+/** The years of a life, but not those in the name itself: "Congress of 1765". */
 const YEARS =
-  /,?\s*\(?(?:b\. |d\. |ca?\. ?|active |fl\. ?|approximately )*(?:\d{3,4}\??|\d{1,2}(?:st|nd|rd|th) cent(?:ury|\.)?)(?:\s*(?:B\.?C\.?|A\.?D\.?))?(?:\s*[-–]\s*(?:ca?\. ?|approximately )?(?:\d{3,4}\??)?(?:\s*(?:B\.?C\.?|A\.?D\.?))?)?\)?\.?(?=\s*(?:,|;|$))/giu;
+  /(?<!\bof\s*|\d),?\s*\(?(?:b\. |d\. |ca?\. ?|active |fl\. ?|approximately )*(?:\d{3,4}\??|\d{1,2}(?:st|nd|rd|th) cent(?:ury|\.)?)(?:\s*(?:B\.?C\.?|A\.?D\.?))?(?:\s*[-–]\s*(?:ca?\. ?|approximately )?(?:\d{3,4}\??)?(?:\s*(?:B\.?C\.?|A\.?D\.?))?)?\)?\.?(?=\s*(?:,|;|$))/giu;
 /** Catalogues give a noble's family name twice: "Byron, George Gordon Byron, Baron". */
 const NOBLE = /,\s*(?:\d+\w+ )?(?:baron|baroness|earl|viscount|viscountess|marquis|duke|duchess|count|countess)\b/i;
 const SUFFIX = /^(jr|sr|ii|iii|iv)\.?$/i;
@@ -244,7 +245,7 @@ const TONGUES =
   /^(.+), (English|American|French|German|Russian|Indic|Indian|Hindi|Urdu|Sanskrit|Bengali|Irish|Scottish|Italian|Spanish|Greek|Latin|Persian|Arabic|Chinese|Japanese)$/;
 
 /** "Private investigators -- England -- Fiction" is a drawer in a library. Its first word or two is the subject. */
-export function tidySubject(raw: string): string {
+function tidySubject(raw: string): string {
   const [head, second = ''] = decodeEntities(raw)
     .split(/\s*(?:--|—)\s*/)
     .map(part => part.trim());

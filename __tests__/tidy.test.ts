@@ -33,6 +33,7 @@ describe('names', () => {
     ['GEORGE ORWELL', 'George Orwell'],
     ['Various', 'Various authors'],
     ['Unknown', ''],
+    ['Stamp Act Congress of 1765', 'Stamp Act Congress of 1765'],
   ])('%s', (raw, said) => expect(tidyName(raw)).toBe(said));
 
   test('two people or a place stay as they are', () => {
