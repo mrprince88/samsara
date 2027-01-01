@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -239,12 +240,29 @@ class PlayerService : MediaSessionService() {
   }
 
   private inner class Commands : MediaSession.Callback {
-    override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo) =
-      MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-        .setAvailableSessionCommands(
-          MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP).add(SLEEP).add(ART).add(VOICE).build(),
+    /**
+     * Any app on the phone may ask for this: a watch, a car, a headset, or one that's up to something. They all may play,
+     * pause and skip. What is played, and with which picture, only Samsara says, as it's opened with Samsara's own rights.
+     */
+    override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+      val accepted = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+      val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP)
+      if (controller.uid == Process.myUid()) return accepted
+        .setAvailableSessionCommands(commands.add(SLEEP).add(ART).add(VOICE).build())
+        .build()
+      return accepted
+        .setAvailableSessionCommands(commands.build())
+        .setAvailablePlayerCommands(
+          MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+            .removeAll(
+              Player.COMMAND_SET_MEDIA_ITEM,
+              Player.COMMAND_CHANGE_MEDIA_ITEMS,
+              Player.COMMAND_SET_PLAYLIST_METADATA,
+            )
+            .build(),
         )
         .build()
+    }
 
     override fun onCustomCommand(
       session: MediaSession,
