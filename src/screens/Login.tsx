@@ -116,7 +116,6 @@ const styles = StyleSheet.create({
     gap: space.l,
     width: '100%',
     maxWidth: 520,
-    alignSelf: 'center',
   },
   links: {
     flexDirection: 'row',

@@ -10,6 +10,9 @@ export const PARTS_HEIGHT = 48;
 /** Where to scroll to for one of them, with some of the one before it still to be seen. */
 const before = ({ x, width }: LayoutRectangle) => Math.max(0, x - width);
 
+/** They're large already. Any larger, the last of four would be out of sight, and nothing would say that it's there. */
+const MOST = 1.15;
+
 /** The parts of a home under the name of the app. The one that's open has a mark under it. */
 export function PartNames<T extends string>({
   names,
@@ -63,7 +66,7 @@ export function PartNames<T extends string>({
             style={styles.part}
             testID={`part_${name}`}
           >
-            <Txt kind="title" maxFontSizeMultiplier={1.3} tone={chosen ? 'text' : 'muted'} style={styles.name}>
+            <Txt kind="title" maxFontSizeMultiplier={MOST} tone={chosen ? 'text' : 'muted'} style={styles.name}>
               {name}
             </Txt>
             <View style={[styles.mark, chosen && { backgroundColor: colors.accent }]} />

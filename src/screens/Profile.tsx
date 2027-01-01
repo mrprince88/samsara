@@ -166,7 +166,7 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: space.l, gap: space.m, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  page: { paddingHorizontal: space.l, gap: space.m, width: '100%', maxWidth: 640 },
   person: { paddingVertical: space.s, gap: space.m },
   appearance: { borderRadius: radius.l, padding: space.gutter, gap: space.m },
   row: {
