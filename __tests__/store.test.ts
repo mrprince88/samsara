@@ -7,6 +7,8 @@ import * as library from '../src/data/library';
 import {
   extensionOf,
   isExplicit,
+  isForbidden,
+  isSafe,
   mapDetail,
   mapSearchDoc,
   parseRuntime,
@@ -222,6 +224,15 @@ describe('what a title says outright', () => {
     'सविता भाभी 12',
     'मस्तराम की कहानियाँ',
     'देसी सेक्स वीडियो',
+    'Sabita Bhabhi Bengali Episode 6',
+    'Letters to Penthouse XXXXVIII: Down and Dirty Lust',
+    'Weekly Playboy',
+    '[rutor.is] PLAYBOY archive 1953-2020 (93GB)',
+    'Playboy',
+    'Penthouse USA, 1994-09',
+    'Hustler 1980 All Issues',
+    'Truyen Sex Audio Cong So',
+    'Bhabhi ki Pussy ka Water',
   ])('%s', title => expect(isExplicit(title)).toBe(true));
   test.each([
     'Sussex',
@@ -283,7 +294,75 @@ describe('what a title says outright', () => {
     'भोसले राजवंश',
     // The word the Mimamsa has for what the Vedas ask of us.
     'चोदना और धर्म',
+    'Playboy Interview: Timothy Leary',
+    'The Death of the Playboy',
+    'The Shot in the Penthouse',
+    'Penthouse Murder Mystery',
   ])('and doesn’t: %s', title => expect(isExplicit(title)).toBe(false));
+});
+
+describe('safe mode', () => {
+  const safe = (title: string, adult = false) => isSafe({ title, adult });
+  test.each([
+    'Playboy 1975 05',
+    'The Kama Sutra of Vatsyayana',
+    'KAMASUTRA',
+    'सम्पूर्ण कामसूत्र',
+    'The Joy Of Sex',
+    'The Joy of Gay Sex: An Intimate Guide',
+    'The Complete Manual of Sexual Positions',
+    '365 Sex Moves',
+    'The Sex Bible',
+    'Extreme Sex: A New World of Erotic Photography',
+    'Glamour Nude Photography',
+    'Ep196: Sex With Timaree',
+  ])('leaves out: %s', title => expect(safe(title)).toBe(false));
+  test.each([
+    'Emma',
+    'The Second Sex',
+    'Studies in the Psychology of Sex, Volume 1',
+    'The Descent of Man and Selection in Relation to Sex',
+    'Sex and Common-Sense',
+    'Why Women Have Better Sex Under Socialism',
+    'Sex Guidance In Family Life Education',
+    'The Playboy of the Western World',
+    'The Nude Figure: A Visual Reference for the Artist',
+    'Painting The Nude In Oils',
+    'The Naked and the Dead',
+    'The Naked Sun',
+  ])('keeps: %s', title => expect(safe(title)).toBe(true));
+  test('leaves out what’s marked, whatever it’s called', () => expect(safe('Emma', true)).toBe(false));
+});
+
+describe('what offers children', () => {
+  const offers = [
+    'Jailbait gallery',
+    'Lolicon pack',
+    'nude_preteens',
+    'Preteen nude set',
+    '12yo sexy',
+    'XXX 9 years old',
+  ];
+  test.each(offers)('never comes in: %s', title => {
+    expect(isForbidden(title)).toBe(true);
+    expect(mapSearchDoc(doc('x', { title }))).toBeNull();
+    expect(mapDetail({ metadata: { identifier: 'x', title, mediatype: 'texts' } } as never, null)).toBeNull();
+  });
+  test('not even if only its address says so', () =>
+    expect(mapSearchDoc(doc('preteen-nude-set', { title: 'Pictures' }))).toBeNull());
+  test.each([
+    'Lolita',
+    'Lolita, Vladimir Nabokov',
+    'Sex Education for Preteens',
+    'Child Sexual Abuse: A Guide for Parents',
+    'Preventing the Sexual Exploitation of Children: Naked Truths About Underage Trafficking',
+    'The Naked Ape',
+    'The 13 Clocks',
+    'Sex and the City, Season 6',
+    'Nude Photography Annual Vol. 7 1958',
+    'A Child’s Garden of Verses',
+    'Under Age',
+  ])('has nothing to do with: %s', title => expect(isForbidden(title)).toBe(false));
 });
 
 describe('records', () => {
@@ -496,6 +575,18 @@ describe('finding', () => {
     await library.addBooks([doc('a', { title: 'New', downloads: 2 })]);
     expect(all('SELECT title, year, downloads FROM books')).toEqual([{ title: 'New', year: '1900', downloads: 2 }]);
   });
+  test('one that isn’t for everyone stays marked, whatever a list that only has its title says', async () => {
+    await library.addBooks([doc('a', { title: 'Quiet', collection: 'no-preview' })]);
+    await library.addBooks([doc('a', { title: 'Quiet' })]);
+    expect(all('SELECT adult FROM books')).toEqual([{ adult: 1 }]);
+    expect(library.booksWith(['quiet'], true, 5)).toEqual([]);
+    expect(library.booksWith(['quiet'], false, 5)).toHaveLength(1);
+  });
+  test('safe mode goes by the title of those the phone has known for long', async () => {
+    await library.addBooks([doc('k', { title: 'The Kama Sutra' }), doc('s', { title: 'The Sutra of Hui Neng' })]);
+    expect(ids(library.booksWith(['sutra'], true, 5))).toEqual(['s']);
+    expect(ids(library.booksWith(['sutra'], false, 5)).sort()).toEqual(['k', 's']);
+  });
 });
 
 describe('the archive’s favourites of the week', () => {
@@ -505,6 +596,12 @@ describe('the archive’s favourites of the week', () => {
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('sort[]=week desc');
     expect(library.itemsById(['a', 'b', 'x']).size).toBe(2);
+  });
+  test('the archive is asked which of them aren’t for everyone, as their titles seldom say', async () => {
+    web(() => found([doc('b'), doc('a')]), ['b']);
+    expect(await library.fetchPopular('title:hindi')).toEqual(['a']);
+    expect(await library.fetchPopular('title:hindi', true)).toEqual(['b', 'a']);
+    expect([...library.itemsById(['a', 'b']).keys()]).toEqual(['a']);
   });
 });
 
@@ -590,7 +687,7 @@ describe('more of the same', () => {
       heard('hidden', 'Hidden', '1:20:00', 60, { collection: 'no-preview' }),
       heard('long', 'Long', '2:00:00', 9),
     ]);
-    const probe = run(() => library.useListensOfLength(3600, 7200, 5));
+    const probe = run(() => library.useListensOfLength(3600, 7200, 5, false));
     expect(probe.last().map(({ itemId, seconds }) => [itemId, seconds])).toEqual([
       ['emma2', 4200],
       ['dracula', 4800],

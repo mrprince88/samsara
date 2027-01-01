@@ -9,6 +9,7 @@ import type { Item } from '../data/types';
 import { setFrontBook } from '../state/book';
 import { useSubject } from '../state/browse';
 import { useHomeSections, useHomeUpkeep } from '../state/home';
+import { usePrefs } from '../state/prefs';
 import { useTurn } from '../state/turn';
 import { radius, space, useLayout } from '../theme';
 import { FullMessage, Skeleton, Txt } from '../ui/base';
@@ -121,7 +122,12 @@ function Front({ picks }: { picks: Item[] }) {
   const step = wheelStep(width);
   const [length, setLength] = useState(0);
   const { from, to } = LENGTHS[length];
-  const found = useListensOfLength(from, to, ON_WHEEL);
+  const found = useListensOfLength(
+    from,
+    to,
+    ON_WHEEL,
+    usePrefs(s => s.hideAdult),
+  );
   const items = length === 0 && picks.length > 0 ? picks : found;
   const [at, setAt] = useState(0);
   const item = items[Math.max(0, Math.min(at, items.length - 1))] as Item | undefined;

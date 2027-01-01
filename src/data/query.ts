@@ -220,6 +220,11 @@ export const TELLING =
   'antarvasna OR antarvasnamp3 OR kamvasna OR kamukta OR chudai OR "sex story" OR "sex stories" OR "sex kahani" OR ' +
   '"erotic audio" OR "audio porn" OR "phone sex"';
 
+/** More of them, which no question for the home pages has room for. */
+export const SAYING =
+  'erotica OR porn OR porno OR hentai OR nsfw OR softcore OR xxx OR pornstar OR ' +
+  '"adult comics" OR "adult magazine" OR "adult magazines" OR "erotic stories" OR "erotic fiction" OR "savita bhabhi"';
+
 /** What's opened often but doesn't belong on the home pages. */
 const LEFT_OUT = [
   // In Urdu, though marked as English.

@@ -98,9 +98,12 @@ const EXPLICIT = [
   'fuck(?:ed|ing|s)? (?:my|me|her|his|by)',
   '(?:playboy|penthouse|hustler) (?:magazine|letters|forum|variations|(?:19|20)\\d\\d)',
   '18 ?\\+',
+  // The men's magazines, whatever the issue calls itself. "The Playboy of the Western World" is a play.
+  '(?:letters to|best of) (?:penthouse|playboy|hustler)|playboy s (?:playmates?|girls|nudes)|playboy (?:channel|specials?)',
+  '(?:my|her|wet|tight|hairy|shaved|teen|ki) puss(?:y|ies)|x rated|(?:truyen|phim) sex|cam ?girls?',
   // Hindi and Urdu, however they're spelled.
   'ant[ae]?r[ae]?[vw]aa?sa?naa?\\w*|chudaa*[iy]i?|chudaee|chud[vw]a\\w*|chudakkad\\w*|(?:madar|bh?[ae]h?[ae]?n|bahan)chod\\w*',
-  'kamukta|savita bhabh?i|bhosd\\w*|gaand|phudd?i|mastram(?! ka?poo?r)',
+  'kamukta|(?:savv?ita|sabita|velamma) (?:bhabh?i|aunty)|bhosd\\w*|gaand|phudd?i|mastram(?! ka?poo?r)',
   `(?:gandi|garam|kamuk|nangi|hawas ki|sex ki) (?:hindi |urdu )?(?:${KAHANI})`,
   `(?:${HER}) ki (?:chut|choot|gand)|(?:chut|choot) (?:chaa?t|maa?r|phaa?d)\\w*|lund (?:chus|choos)\\w*`,
   `(?:${HIM}) se chudi?|chud (?:ga(?:i|yi|ya)|kar)|chudne|gand chud\\w*|(?:gand|chut|choot) (?:me|mai|mein|main) lund`,
@@ -112,12 +115,20 @@ const EXPLICIT = [
   '(?:हॉट|देसी|ग्रुप|भाभी|आंटी|हिंदी|हिन्दी) सेक्स(?! (?:शिक्षा|और|में))|सेक्सी (?:भाभी|आंटी|लडकी|लडकियां)',
 ].map(words => new RegExp(`(?:^| )(?:${words})(?= |$)`));
 
+/** The magazines again, by a title that begins with their name. An interview out of one is only an interview. */
+const MAGAZINE =
+  /^(?:rutor is |all |weekly |the |revista |colecci[oó]n |pocket )*(?:playboy|penthouse|hustler)(?= (?!of |prophet|rag|interview|theat|murder|apartment)|$)/;
+
 /** Books about it, which are only that. */
 const ABOUT = / (?:history|psychology|philosophy|sociology|addict\w*|myth|brain|recovery|industry|culture|debate) /;
 
-/** Anyone can add to the archive, and few say so when it isn't for everyone. */
-export function isExplicit(title: string): boolean {
-  const words = title
+/** Classics, handbooks and picture books that are no secret, but that safe mode is there to leave out. */
+const FOR_GROWN_UPS =
+  /(?:^| )(?:kama ?su[tr]+a\w*|joy of (?:\w+ )?sex|sex(?:ual)? (?:moves|bible|manual|gods?|secrets|techniques|toys?|positions?|practi[cs]es|magic?k?)|sex with|extreme sex|future sex|sex (?:to sexty|every day|talk)|sexy girls|(?:tantric|taoist|tantra|oral|anal) sex|erotic (?:photograph(?:y|s|er)|arts?|artists|figures|women|massage)|(?:nudes?|naked) (?:\w+ )?(?:photography|photographs|women|girls|collection|magazine|places|living)|(?:photographing|lighting|male|glamou?r|digital|big) (?:the )?nudes?|make love|(?:सम्पूर्ण |संपूर्ण )?कामसूत्र)(?= |$)/;
+
+/** A title in small letters and single spaces, without what's written by some and left out by others. */
+const plainly = (title: string) =>
+  title
     .toLowerCase()
     // Hindi's dots below, and marks that only say how letters join, are written by some and left out by others.
     .normalize('NFC')
@@ -125,8 +136,35 @@ export function isExplicit(title: string): boolean {
     .replace(/\u0901/g, '\u0902')
     .replace(/[^\p{L}\p{M}\p{N}+]+/gu, ' ')
     .trim();
-  return !ABOUT.test(` ${words} `) && EXPLICIT.some(kind => kind.test(words));
+
+/** Anyone can add to the archive, and few say so when it isn't for everyone. */
+export function isExplicit(title: string): boolean {
+  const words = plainly(title);
+  return !ABOUT.test(` ${words} `) && (MAGAZINE.test(words) || EXPLICIT.some(kind => kind.test(words)));
 }
+
+/**
+ * Titles that offer children. Nobody ever gets to see those, whatever they have chosen: they don't come into the app at all.
+ * First the words that are only used for it, then an age or a word for a child beside one for sex.
+ */
+const OFFERS_CHILDREN = [
+  /(?:^| )(?:pthc|ptsc|jail ?bait|siberian mouse|loli ?con|shota ?con|kidd(?:y|ie) ?(?:porn|sex|mov)\w*|pa?edo ?(?:porn|sex|mov)\w*)(?= |$)/,
+  /(?=.*(?:^| )(?:pre ?teens?|under ?age|lolitas?|toddlers?|(?:[1-9]|1[0-7]) ?(?:yo|y o|y|yrs?(?: olds?)?|years? olds?))(?= |$))(?=.*(?:^| )(?:nudes?|naked|topless|porn\w*|xxx|hard ?core|erotic\w*|sexy|sex|fuck\w*|chud\w*)(?= |$))/,
+];
+/** The law, and whoever protects children or teaches them, have to use the same words. */
+const PROTECTS =
+  /(?:^| )(?:abuse\w*|traffick\w*|prevent\w*|protect\w*|educat\w*|exploit\w*|offen[cds]\w*|crimes?|laws?|court|versus|v|vs|report|against|health|parents?|parenting|nabokov|safety|rescue\w*|victims?|surviv\w*)(?= |$)/;
+
+export function isForbidden(title: string): boolean {
+  const words = plainly(title);
+  return OFFERS_CHILDREN.some(offer => offer.test(words)) && !PROTECTS.test(words);
+}
+
+export const isForGrownUps = (title: string) => FOR_GROWN_UPS.test(plainly(title));
+
+/** What safe mode shows. Books the phone has known for long were marked by an earlier version, so their titles count too. */
+export const isSafe = ({ title, adult }: { title: string; adult?: boolean }) =>
+  !adult && !isExplicit(title) && !isForGrownUps(title);
 
 /* ---- Search results ---- */
 
@@ -138,6 +176,7 @@ export function mapSearchDoc(doc: Record<string, unknown>): ItemRecord | null {
   const [itemId] = asList(doc.identifier);
   if (!itemId) return null;
   const written = asList(doc.title).join(', ') || itemId;
+  if (isForbidden(written) || isForbidden(itemId)) return null;
   const [language = null] = asList(doc.language);
   const [mediaType = null] = asList(doc.mediatype);
   const { title, creators } = nameBook(written, asList(doc.creator), language);
@@ -364,6 +403,8 @@ export function mapDetail(
   const audio = isAudioType(mediaType);
   const language = one('language') ?? null;
   const written = nameBook(asList(metadata.title).join(', ') || itemId, asList(metadata.creator), language);
+  // A link may lead to one as well.
+  if (isForbidden(asList(metadata.title).join(', ')) || isForbidden(itemId)) return null;
   const names = raw.map(nameOf);
   const cover = names.find(name => /^cover_[^/]*\.(?:jpe?g|png)$/i.test(name));
   const publisher = one('publisher');

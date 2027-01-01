@@ -1,6 +1,6 @@
 import { getJson } from './http';
 import { mapSearchDoc, type MetadataResponse } from './mappers';
-import { looksForeign, TELLING, theseQuery, withoutOtherLanguages } from './query';
+import { looksForeign, SAYING, TELLING, theseQuery, withoutOtherLanguages } from './query';
 import { htmlToText } from './text';
 import type { ItemRecord } from './types';
 
@@ -24,7 +24,10 @@ const FIELDS = [
 /** The one collection that matters: books that aren't for every shelf. */
 const UNSUITABLE = 'no-preview';
 /** Few are in it. Many more only say what they are in the words they're filed under. */
-const UNSUITABLE_QUERY = `(collection:${UNSUITABLE} OR subject:(${TELLING}) OR creator:(antarvasna OR kamukta))`;
+const UNSUITABLE_QUERY =
+  `(collection:${UNSUITABLE} OR subject:(${TELLING} OR ${SAYING}) OR creator:(antarvasna OR kamukta) OR ` +
+  // Jazz was played at festivals and in clubs by those names.
+  '(mediatype:texts AND subject:(playboy OR penthouse OR hustler)))';
 
 interface SearchResponse {
   response?: { numFound?: number; docs?: Record<string, unknown>[] };
@@ -67,31 +70,29 @@ async function answer(
 const booksOf = (docs: Record<string, unknown>[]) =>
   docs.map(mapSearchDoc).filter((item): item is ItemRecord => item !== null && !looksForeign(item));
 
-/** The most popular books a query finds, and how many there are altogether. */
-export async function searchPage(
-  query: string,
-  signal?: AbortSignal,
-  rows?: number,
-): Promise<{ items: ItemRecord[]; total: number }> {
+/** What a query finds, with the ones marked that aren't for everyone. They come in the same order, so none is missed. */
+async function marked(query: string, signal?: AbortSignal, order?: Order, rows?: number) {
   const [found, unsuitable] = await Promise.all([
-    answer(query, FIELDS, signal, undefined, rows),
-    answer(`${query} AND ${UNSUITABLE_QUERY}`, ['identifier'], signal),
+    answer(query, FIELDS, signal, order, rows),
+    answer(`${query} AND ${UNSUITABLE_QUERY}`, ['identifier'], signal, order, rows),
   ]);
-  const marked = new Set(unsuitable.docs.map(doc => doc.identifier));
-  const items = booksOf(found.docs.map(doc => (marked.has(doc.identifier) ? { ...doc, collection: UNSUITABLE } : doc)));
+  const those = new Set(unsuitable.docs.map(doc => doc.identifier));
+  const items = booksOf(found.docs.map(doc => (those.has(doc.identifier) ? { ...doc, collection: UNSUITABLE } : doc)));
   return { items, total: found.total };
 }
 
+/** The most popular books a query finds, and how many there are altogether. */
+export const searchPage = (query: string, signal?: AbortSignal, rows?: number) =>
+  marked(query, signal, 'downloads desc', rows);
+
 /** The books people open most this week, of those a query finds. */
 export async function openedMost(query: string): Promise<ItemRecord[]> {
-  const { docs } = await answer(query, FIELDS, undefined, 'week desc', 100);
-  return booksOf(docs);
+  return (await marked(query, undefined, 'week desc', 100)).items;
 }
 
 /** The latest that a query finds. */
 export async function justAdded(query: string): Promise<ItemRecord[]> {
-  const { docs } = await answer(query, FIELDS, undefined, 'publicdate desc', 40);
-  return booksOf(docs);
+  return (await marked(query, undefined, 'publicdate desc', 40)).items;
 }
 
 /** Which of these items people open most this week. */

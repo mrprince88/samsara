@@ -19,9 +19,12 @@ function archive(comics: object[], manga: object[], uploads: Record<string, obje
   const asked: string[] = [];
   jest.spyOn(globalThis, 'fetch').mockImplementation(async input => {
     const url = decodeURIComponent(String(input));
-    asked.push(url);
+    // Which of them aren't for everyone: none.
+    const aside = url.includes('collection:no-preview');
+    if (!aside) asked.push(url);
     const id = /metadata\/(.+)$/.exec(url)?.[1];
-    const answer = id ? uploads[id] : { response: { docs: url.includes('title:manga') ? manga : comics } };
+    const series = url.includes('title:manga') ? manga : comics;
+    const answer = id ? uploads[id] : { response: { docs: aside ? [] : series } };
     if (answer instanceof Error) throw answer;
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) } as Response;
   });

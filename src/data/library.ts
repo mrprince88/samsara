@@ -3,7 +3,7 @@ import { aboutWork, justAdded, metadata, openedMost, search, searchPage } from '
 import { isLeftOut } from './comicsLeftOut';
 import { all, first, getValue, placeholders, setValue, useLive, write, writeBatch } from './db';
 import { detailOfShow, episodesOf } from './episodes';
-import { coverUrl, mapDetail, mapSearchDoc, playableFiles, sideOf, toReadOnline } from './mappers';
+import { coverUrl, isForbidden, isSafe, mapDetail, mapSearchDoc, playableFiles, sideOf, toReadOnline } from './mappers';
 import { detailOfIssue } from './issues';
 import { dressed, isOwnComic, issuesOf, showOf } from './ours';
 import { otherSpellings } from './spellings';
@@ -50,13 +50,13 @@ const COLUMNS =
   'itemId, title, creator, mediaType, seconds, year, pages, downloads, rating, adult, language, plain, people, aloud';
 /** The list that comes with the app says less than a search does, and mustn't undo what one found. */
 const MAY_BE_MISSING = ['seconds', 'year', 'pages', 'language', 'aloud'];
+/** Nor may what only knows a book's title take back that it isn't for everyone. */
+const updating = (name: string) => {
+  if (name === 'adult') return 'adult = MAX(excluded.adult, adult)';
+  return MAY_BE_MISSING.includes(name) ? `${name} = COALESCE(excluded.${name}, ${name})` : `${name} = excluded.${name}`;
+};
 const STORE = `INSERT INTO books (${COLUMNS}) VALUES (${placeholders(COLUMNS.split(', ').length)})
-  ON CONFLICT (itemId) DO UPDATE SET ${COLUMNS.split(', ')
-    .slice(1)
-    .map(name =>
-      MAY_BE_MISSING.includes(name) ? `${name} = COALESCE(excluded.${name}, ${name})` : `${name} = excluded.${name}`,
-    )
-    .join(', ')}`;
+  ON CONFLICT (itemId) DO UPDATE SET ${COLUMNS.split(', ').slice(1).map(updating).join(', ')}`;
 
 /** LibriVox puts its name on everything it reads. */
 const SAYS_ALOUD = /librivox|audio ?book/i;
@@ -96,7 +96,7 @@ const READ_ALOUD = "(mediaType IS NOT 'audio' OR aloud = 1)";
 const IN_ANOTHER =
   /[[(](?:in )?(?:arabic|bengali|bulgarian|chinese|czech|danish|dutch|finnish|french|german|greek|gujarati|hebrew|hungarian|indonesian|italian|japanese|kannada|korean|malayalam|marathi|norwegian|persian|polish|portuguese|punjabi|romanian|russian|serbian|spanish|swedish|tamil|telugu|turkish|ukrainian|urdu|vietnamese)(?: (?:edition|version|audiobook|translation))?[\])]/i;
 const suits = (hideAdult: boolean) => (item: Pick<ItemRecord, 'title'> & { adult?: boolean }) =>
-  !(hideAdult && item.adult) && !IN_ANOTHER.test(item.title);
+  !(hideAdult && !isSafe(item)) && !isForbidden(item.title) && !IN_ANOTHER.test(item.title);
 
 /** The best-loved books a search finds, or audiobooks, or whatever else can be heard. */
 export async function findBooks(
@@ -148,7 +148,7 @@ export async function findOnSubject(
   setTimeout(() => store(items, false).catch(() => {}), 0);
   if (isComics(subject))
     return items.filter(item => !item.adult && !isLeftOut(item) && (item.files ?? 0) < TOO_MANY).map(asSeries);
-  return hideAdult ? items.filter(item => !item.adult) : items;
+  return hideAdult ? items.filter(isSafe) : items;
 }
 
 /** Each issue of a comic comes with some thirteen files. */
@@ -201,7 +201,7 @@ export function booksWith(words: readonly string[], hideAdult: boolean, limit: n
     } ORDER BY downloads DESC LIMIT ?`,
     [...ways.flat().flatMap(way => [`%${way}%`, `%${plainTitle(way) || way}%`, `%${nameKey(way) || way}%`]), limit],
   );
-  return known.filter(suits(false));
+  return known.filter(suits(hideAdult));
 }
 
 /* ---- By length ---- */
@@ -211,15 +211,15 @@ const bestOfEach = (where: string) =>
   `SELECT ${ITEM} FROM books WHERE ${where} GROUP BY plain, mediaType ORDER BY MAX(downloads) DESC`;
 
 /** The best-loved recordings that take between so many and so many seconds. */
-export const useListensOfLength = (from: number, to: number, limit: number): Item[] =>
+export const useListensOfLength = (from: number, to: number, limit: number, hideAdult: boolean): Item[] =>
   useLive(
     ['books'],
     () =>
       booksFrom(
         `${bestOfEach("mediaType = 'audio' AND aloud = 1 AND adult = 0 AND seconds >= ? AND seconds < ?")} LIMIT ?`,
         [from, to, limit],
-      ),
-    [from, to, limit],
+      ).filter(item => !hideAdult || isSafe(item)),
+    [from, to, limit, hideAdult],
   );
 
 /* ---- Editions ---- */
@@ -301,7 +301,7 @@ export function useMoreBy(creator: string | null, exceptId: string, hideAdult: b
             AND itemId <> ? AND plain <> ? ${hideAdult ? 'AND adult = 0' : ''}`,
         ),
         [`|${name}|`, exceptId, open],
-      );
+      ).filter(item => !hideAdult || isSafe(item));
     },
     [creator, exceptId, hideAdult],
   );

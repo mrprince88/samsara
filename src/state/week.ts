@@ -4,6 +4,7 @@ import { orderOfWeek } from '../data/archive';
 import { getValue, setValue } from '../data/db';
 import { episodesOf } from '../data/episodes';
 import { fetchPopular, itemsById, oncePerTitle } from '../data/library';
+import { isSafe } from '../data/mappers';
 import { fetchNewSeries, newSeriesAmong } from '../data/newSeries';
 import { sideBySide } from '../data/sideBySide';
 import { ownComics, ownHindiBooks, ownManga, showsIn, type Collection } from '../data/ours';
@@ -86,7 +87,7 @@ function itemsOn(shelf: Collection, week: Week, hideAdult: boolean, turn: number
     return turned(Array.from({ length: longest }, (_, i) => inTurns.flatMap(items => items[i] ?? [])).flat(), by);
   }
   const known = itemsById(ids, !hideAdult);
-  const fresh = ids.flatMap(id => known.get(id) ?? []);
+  const fresh = ids.flatMap(id => known.get(id) ?? []).filter(item => !hideAdult || isSafe(item));
   if (shelf === 'hindiBooks') return turned(oncePerTitle([...fresh, ...ownHindiBooks()], ''), by);
   // The archive can't say how often the app's own pages are opened, so those and what's new take turns.
   const own = turned(

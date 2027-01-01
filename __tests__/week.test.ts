@@ -43,6 +43,9 @@ function archive(answers: Record<Exclude<Collection, 'comics'>, object[] | Error
   const asked: string[] = [];
   jest.spyOn(globalThis, 'fetch').mockImplementation(async input => {
     const url = decodeURIComponent(String(input));
+    // Which of them aren't for everyone: none that don't say so in their title.
+    if (url.includes('collection:no-preview'))
+      return { ok: true, status: 200, text: async () => '{"response":{"docs":[]}}' } as Response;
     asked.push(url);
     const named = url.includes('identifier:');
     const answer =

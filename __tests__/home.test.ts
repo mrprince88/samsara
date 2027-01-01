@@ -69,7 +69,7 @@ test('the archive’s favourites are asked for every two days, and go first from
   const fetch = answer(2);
   fetch.mockClear();
   await refreshLists(start);
-  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(fetch).toHaveBeenCalledTimes(8);
   expect(idsOf(kept())).toEqual([popular, own]);
   expect(
     kept()[0]
@@ -94,7 +94,7 @@ test('it is asked again two mornings later, even if that is earlier in the day',
   await refreshLists(start + DAY);
   expect(fetch).not.toHaveBeenCalled();
   await refreshLists(start + 2 * DAY - 3 * 60 * 60 * 1000);
-  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(fetch).toHaveBeenCalledTimes(8);
 });
 
 test('another version of the app asks again on the same day', async () => {
@@ -105,7 +105,7 @@ test('another version of the app asks again on the same day', async () => {
   expect(fetch).not.toHaveBeenCalled();
   setValue('homepageVersion', 7);
   await refreshLists(again);
-  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(fetch).toHaveBeenCalledTimes(8);
 });
 
 test('a list that does not come stays as it was, and is asked for again', async () => {

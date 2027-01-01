@@ -6,12 +6,14 @@ import { getValue, setValue, useLive } from '../data/db';
 import { genreBooks } from '../data/chosen';
 import { comics, hindiBooks } from '../data/ours';
 import { buildSections, itemIdsOf, makeShuffle } from '../data/homepage';
+import { isForGrownUps } from '../data/mappers';
 import { addBooks, fetchNewest, fetchPopular, itemsById } from '../data/library';
 import { NEWEST, POPULAR } from '../data/query';
 import { shelvesOf } from '../data/shelves';
 import type { SectionPlan, HomeList, HomeSection } from '../data/types';
 import { isDrawn } from '../theme/jackets';
 import { lookAt } from '../theme/looks';
+import { usePrefs } from './prefs';
 import { anyPlace, isFirstVisit, isLate, isTime, setReady, turnPages, useTurn, whenNew } from './turn';
 import { refreshWeek, turnShelves } from './week';
 
@@ -70,8 +72,10 @@ const useShown = create<{ shown: SectionPlan[][] }>(() => ({ shown: lists.slice(
 
 const { place } = whenNew();
 
-function sectionsIn(list: SectionPlan[], order: ReturnType<typeof makeShuffle>, turn: number) {
+/** Nothing explicit is ever among them. Safe mode leaves out what's for grown-ups as well. */
+function sectionsIn(list: SectionPlan[], order: ReturnType<typeof makeShuffle>, turn: number, hideAdult: boolean) {
   const items = itemsById(itemIdsOf(list));
+  if (hideAdult) for (const [id, { title }] of items) if (isForGrownUps(title)) items.delete(id);
   return buildSections(list, items, order, place + turn);
 }
 
@@ -79,7 +83,12 @@ function sectionsIn(list: SectionPlan[], order: ReturnType<typeof makeShuffle>, 
 export function useHomeSections(): HomeSection[][] {
   const shown = useShown(s => s.shown);
   const turn = useTurn(s => s.turn);
-  return useLive(['books'], () => shown.map(each => sectionsIn(each, shuffle, turn)), [shown, turn]);
+  const hideAdult = usePrefs(s => s.hideAdult);
+  return useLive(['books'], () => shown.map(each => sectionsIn(each, shuffle, turn, hideAdult)), [
+    shown,
+    turn,
+    hideAdult,
+  ]);
 }
 
 /** Nearly all covers. The odd one is always missing. */
@@ -114,8 +123,9 @@ async function fetchCovers(sections: HomeSection[]): Promise<number> {
 async function getNextReady(list: SectionPlan[], now: number) {
   const seed = anySeed();
   const { turn } = useTurn.getState();
-  if ((await fetchCovers(sectionsIn(list, orderOf(seed), turn))) >= ENOUGH) setValue('homepageOrder', seed);
-  const next = await fetchCovers(sectionsIn(list, orderOf(seed), turn + 1));
+  const { hideAdult } = usePrefs.getState();
+  if ((await fetchCovers(sectionsIn(list, orderOf(seed), turn, hideAdult))) >= ENOUGH) setValue('homepageOrder', seed);
+  const next = await fetchCovers(sectionsIn(list, orderOf(seed), turn + 1, hideAdult));
   if (next >= (isLate(now) ? AT_LEAST : ENOUGH)) setReady(turn + 1);
 }
 
