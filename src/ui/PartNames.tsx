@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, View, type LayoutRectangle } from 'react-native';
-import { space, useColors } from '../theme';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, ScrollView, StyleSheet, type LayoutRectangle } from 'react-native';
+import { useFlight } from '../state/flight';
+import { space, useColors, useLayout } from '../theme';
 import { Txt } from './base';
-import { Touch } from './motion';
+import { glideTo, Touch } from './motion';
 
 /** How high they are. */
 export const PARTS_HEIGHT = 48;
@@ -13,7 +14,13 @@ const before = ({ x, width }: LayoutRectangle) => Math.max(0, x - width);
 /** They're large already. Any larger, the last of four would be out of sight, and nothing would say that it's there. */
 const MOST = 1.15;
 
-/** The parts of a home under the name of the app. The one that's open has a mark under it. */
+const isSame = (a: LayoutRectangle | undefined, b: LayoutRectangle) => a?.x === b.x && a.width === b.width;
+
+/** Where they were, and which one was open last, by what they're parts of. */
+let measured: { fontScale: number; places: Record<string, LayoutRectangle> } = { fontScale: 0, places: {} };
+const open: Record<string, string> = {};
+
+/** The parts of a home under the name of the app. The mark under the one that's open moves to the next. */
 export function PartNames<T extends string>({
   names,
   part,
@@ -28,15 +35,33 @@ export function PartNames<T extends string>({
 }) {
   const colors = useColors();
   const row = useRef<React.ElementRef<typeof ScrollView>>(null);
-  const places = useRef(new Map<T, LayoutRectangle>());
+  const { fontScale } = useLayout();
+  const [places, setPlaces] = useState(() => (measured.fontScale === fontScale ? measured.places : {}));
+  useEffect(() => {
+    measured = { fontScale, places };
+  }, [fontScale, places]);
+  const place = places[part] as LayoutRectangle | undefined;
+  const index = names.indexOf(part);
 
   // On a small phone they don't all fit, and the one that's open has to be seen whole.
+  const left = place && before(place);
+  const isMoved = useRef(false);
   useEffect(() => {
-    const place = places.current.get(part);
-    if (place) {
-      row.current?.scrollTo({ x: before(place), animated: true });
-    }
-  }, [part]);
+    if (left === undefined) return;
+    row.current?.scrollTo({ x: left, animated: isMoved.current });
+    isMoved.current = true;
+  }, [left]);
+
+  // Each part has these names over it. The mark of one that's only just been built sets out from where the last one was.
+  const [at] = useState(() => new Animated.Value(Math.max(0, names.indexOf((open[label] ?? part) as T))));
+  useEffect(() => {
+    open[label] = part;
+    // Under something that flies there nobody sees it move.
+    if (useFlight.getState().flight) at.setValue(index);
+    else glideTo(at, index);
+  }, [at, index, label, part]);
+  const inputRange = names.map((_, i) => i);
+  const isMeasured = names.length > 1 && names.every(name => places[name]);
 
   return (
     <ScrollView
@@ -56,12 +81,9 @@ export function PartNames<T extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: chosen }}
             hitSlop={{ left: 8, right: 8 }}
-            onLayout={({ nativeEvent: { layout } }) => {
-              places.current.set(name, layout);
-              if (chosen) {
-                row.current?.scrollTo({ x: before(layout), animated: false });
-              }
-            }}
+            onLayout={({ nativeEvent: { layout } }) =>
+              setPlaces(known => (isSame(known[name], layout) ? known : { ...known, [name]: layout }))
+            }
             onPress={() => onChoose(name)}
             style={styles.part}
             testID={`part_${name}`}
@@ -69,10 +91,30 @@ export function PartNames<T extends string>({
             <Txt kind="title" maxFontSizeMultiplier={MOST} tone={chosen ? 'text' : 'muted'} style={styles.name}>
               {name}
             </Txt>
-            <View style={[styles.mark, chosen && { backgroundColor: colors.accent }]} />
           </Touch>
         );
       })}
+      {place && isMeasured ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.mark,
+            {
+              width: place.width,
+              backgroundColor: colors.accent,
+              transform: [
+                { translateX: at.interpolate({ inputRange, outputRange: names.map(name => places[name].x) }) },
+                {
+                  scaleX: at.interpolate({
+                    inputRange,
+                    outputRange: names.map(name => places[name].width / place.width),
+                  }),
+                },
+              ],
+            },
+          ]}
+        />
+      ) : null}
     </ScrollView>
   );
 }
@@ -82,5 +124,5 @@ const styles = StyleSheet.create({
   parts: { gap: 20, paddingHorizontal: space.l },
   part: { height: PARTS_HEIGHT, justifyContent: 'center' },
   name: { fontSize: 20 },
-  mark: { position: 'absolute', left: 0, right: 0, bottom: 3, height: 3, borderRadius: 2 },
+  mark: { position: 'absolute', left: 0, bottom: 3, height: 3, borderRadius: 2, transformOrigin: 'left' },
 });
