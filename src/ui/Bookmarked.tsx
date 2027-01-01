@@ -17,7 +17,7 @@ import { bookLabel, kindName, lineOf } from './book';
 import { BookmarkButton } from './BookmarkButton';
 import { CompletedTick } from './Completed';
 import { Cover } from './Cover';
-import { CoverShelf, EntryCard, EntryRow } from './entry';
+import { CoverShelf, EntryCard, EntryRow, EVEN_ROW, IN_ROW } from './entry';
 import { openBook } from './flight';
 import { Press } from './motion';
 import { ArticleThumb } from './SubjectArt';
@@ -136,7 +136,9 @@ function ArticleCard({ article, width }: { article: Article; width: number }) {
   );
 }
 
-const SMALL = 60;
+/** Whether books or posters stand between smaller pictures. */
+export const isMixed = (all: readonly Bookmarked[]) =>
+  all.some(one => shapeOf(one) > 1) && all.some(one => shapeOf(one) <= 1);
 
 function titleOf(one: Bookmarked): string {
   if (one.type === 'item') return one.item.title;
@@ -144,27 +146,36 @@ function titleOf(one: Bookmarked): string {
 }
 
 /** One of them in a list, with its bookmark to take off, or the tick of what's completed. */
-export const BookmarkedRow = memo(function BookmarkedRow({ one, completed }: { one: Bookmarked; completed?: boolean }) {
+export const BookmarkedRow = memo(function BookmarkedRow({
+  one,
+  completed,
+  even,
+}: {
+  one: Bookmarked;
+  completed?: boolean;
+  /** As high as the others, where they're mixed. */
+  even?: boolean;
+}) {
   const open = useOpenArticle();
   const item = one.type === 'item' ? one.item : undefined;
   const end = completed ? <CompletedTick id={one.id} name={titleOf(one)} item={item} /> : undefined;
   switch (one.type) {
     case 'entry':
-      return <Entry id={one.id} end={end} />;
+      return <Entry id={one.id} end={end} even={even} />;
     case 'item':
-      return <ItemRow item={one.item} end={end} />;
+      return <ItemRow item={one.item} end={end} even={even} />;
     case 'article':
-      return <ArticleRow article={one.article} size={SMALL} round={radius.m} onOpen={open} end={end} />;
+      return <ArticleRow article={one.article} onOpen={open} end={end} minHeight={even ? EVEN_ROW : undefined} />;
   }
 });
 
 /** As it is now, as its bookmark may have been taken off. */
-function Entry({ id, end }: { id: string; end?: React.ReactNode }) {
+function Entry({ id, ...rest }: { id: string; end?: React.ReactNode; even?: boolean }) {
   const entry = useEntry(id);
-  return entry ? <EntryRow entry={entry} keeps signed end={end} /> : null;
+  return entry ? <EntryRow entry={entry} keeps signed {...rest} /> : null;
 }
 
-function ItemRow({ item, end }: { item: Item; end?: React.ReactNode }) {
+function ItemRow({ item, end, even }: { item: Item; end?: React.ReactNode; even?: boolean }) {
   const cover = useRef<ViewInstance>(null);
   const loved = useIsLoved(item.itemId);
   return (
@@ -174,10 +185,10 @@ function ItemRow({ item, end }: { item: Item; end?: React.ReactNode }) {
         accessibilityRole="button"
         onPress={() => openBook(item, cover)}
         shrink={0.98}
-        style={styles.press}
+        style={[styles.press, even && styles.even]}
         testID="bookmarked_row"
       >
-        <ItemCover box={cover} item={item} width={SMALL} round={radius.s} />
+        <ItemCover box={cover} item={item} width={IN_ROW} round={isAudioType(item.mediaType) ? radius.m : radius.s} />
         <View style={styles.words}>
           <Txt kind="heading" numberOfLines={2}>
             {item.title}
@@ -206,5 +217,6 @@ const styles = StyleSheet.create({
     paddingLeft: space.l,
     paddingRight: 6,
   },
+  even: { minHeight: EVEN_ROW },
   words: { flex: 1, gap: 3 },
 });

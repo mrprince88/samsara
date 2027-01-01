@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { findArticles, type Article } from '../data/articles';
 import { isKindOfBook } from '../data/chosen';
-import { lightOf } from '../data/entryLook';
+import { KIND, lightOf } from '../data/entryLook';
 import { isComicItem, type Best } from '../data/found';
 import { useIsLoved, type Edition } from '../data/library';
 import { findEntries, type Placed } from '../data/lists';
@@ -26,7 +26,7 @@ import { setFrontBook } from '../state/book';
 import { useHasLists } from '../state/lists';
 import { useCurrentTrack, usePlayer } from '../state/player';
 import { chooseKind, findOthers, runSearch, sideFrom, useSearch, type Fetched, type Kind } from '../state/search';
-import { playNow, readOn } from '../state/start';
+import { playNow, readOn, useIsStarting } from '../state/start';
 import { radius, space, useColors, useLayout } from '../theme';
 import { subjectLook } from '../theme/subjects';
 import { ArticleRow } from '../ui/ArticleRow';
@@ -36,7 +36,7 @@ import type { IconName } from '../ui/icons';
 import { BookmarkButton } from '../ui/BookmarkButton';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
-import { EntryRow } from '../ui/entry';
+import { EntryRow, IN_ROW } from '../ui/entry';
 import { openBook } from '../ui/flight';
 import { Appear, Press } from '../ui/motion';
 import { CardShelf, ShelfName } from '../ui/OwnShelf';
@@ -93,7 +93,7 @@ type Row =
   | { type: 'best'; key: string; best: Best }
   | { type: 'shelf'; key: string; kind: Fetched; items: readonly Item[] | null }
   | { type: 'heading'; key: string; of: 'articles' | 'curated'; more: boolean }
-  | { type: 'entry'; key: string; entry: Placed }
+  | { type: 'entry'; key: string; entry: Placed; even: boolean }
   | { type: 'free'; key: string }
   | { type: 'article'; key: string; article: Article }
   | { type: 'book' | 'recording'; key: string; book: Edition; place: number }
@@ -183,14 +183,17 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
           { type: 'heading', key: 'articles', of: 'articles', more: articles.length > LISTED },
           ...articles.slice(0, LISTED).map((article): Row => ({ type: 'article', key: article.id, article })),
         ];
-  const asEntry = (entry: Placed): Row => ({ type: 'entry', key: `entry/${entry.id}`, entry });
+  const asEntries = (some: readonly Placed[]): Row[] => {
+    const even = some.some(one => KIND[one.kind].shape > 1);
+    return some.map(entry => ({ type: 'entry', key: `entry/${entry.id}`, entry, even }));
+  };
   // They're on the phone, so they're there at once, and what the archive finds comes under them.
   const curated: Row[] =
     entries.length === 0
       ? []
       : [
           { type: 'heading', key: 'curated', of: 'curated', more: entries.length > LISTED },
-          ...entries.slice(0, LISTED).map(asEntry),
+          ...asEntries(entries.slice(0, LISTED)),
         ];
   const everything = (): Row[] => {
     if (isLooking) return [...curated, { type: 'looking', key: 'looking' }];
@@ -206,7 +209,7 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
     if (which === 'articles' || which === 'curated') {
       const rows =
         which === 'curated'
-          ? entries.map(asEntry)
+          ? asEntries(entries)
           : articles.map((article): Row => ({ type: 'article', key: article.id, article }));
       return rows.length > 0 ? rows : [{ type: 'nothing', key: 'nothing' }];
     }
@@ -289,9 +292,9 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
       case 'free':
         return <ShelfName name="Free to read and hear" testID="found_free" />;
       case 'entry':
-        return <EntryRow entry={row.entry} signed />;
+        return <EntryRow entry={row.entry} signed even={row.even} />;
       case 'article':
-        return <ArticleRow article={row.article} size={70} round={radius.m} onOpen={openArticle} />;
+        return <ArticleRow article={row.article} onOpen={openArticle} />;
       case 'book':
       case 'recording': {
         const props = { book: row.book, open: opened.has(row.key), onOpen: open, author: name };
@@ -512,7 +515,7 @@ function BestMatch({ best, side, author }: { best: Best; side: Side; author: str
       icon={icons ? 'book' : undefined}
       title="Read"
       quiet={side === 'listen' && !!listen}
-      onPress={() => readOn(read)}
+      onPress={() => readOn(read, cover)}
       style={act}
       testID="best_read"
     />
@@ -579,18 +582,13 @@ function ListenButton({
 }) {
   const current = useCurrentTrack()?.itemId === item.itemId;
   const isPlaying = usePlayer(s => s.playing) && current;
-  const [starting, setStarting] = useState(false);
   return (
     <Button
       icon={icon ? (isPlaying ? 'pause' : 'audio') : undefined}
       title={isPlaying ? 'Pause' : 'Listen'}
       quiet={quiet}
-      loading={starting}
-      onPress={() => {
-        if (isPlaying) return Player.pause();
-        setStarting(true);
-        playNow(item).finally(() => setStarting(false));
-      }}
+      loading={useIsStarting(item.itemId)}
+      onPress={() => (isPlaying ? Player.pause() : playNow(item))}
       style={[style, icon ? styles.listenIcon : styles.listen]}
       testID="best_listen"
     />
@@ -654,7 +652,7 @@ const BookFound = memo(function BookFound(props: FoundProps) {
       style={styles.row}
       testID="search_result"
     >
-      <Cover box={cover} uri={item.coverArt} width={62} height={91} mediaType={item.mediaType} round={6} />
+      <Cover box={cover} uri={item.coverArt} width={IN_ROW} height={88} mediaType={item.mediaType} round={6} />
       <View style={styles.lines}>
         <Txt kind="item" numberOfLines={2}>
           {item.title}
@@ -685,7 +683,7 @@ const RecordingFound = memo(function RecordingFound({ longest, ...props }: Found
       style={styles.row}
       testID="search_result"
     >
-      <Cover box={cover} uri={item.coverArt} width={64} height={64} mediaType="audio" round={16} />
+      <Cover box={cover} uri={item.coverArt} width={IN_ROW} height={IN_ROW} mediaType="audio" round={16} />
       <View style={styles.lines}>
         <Txt kind="item" numberOfLines={2}>
           {item.title}
@@ -841,8 +839,8 @@ const styles = StyleSheet.create({
   otherwise: { gap: 2, paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.s },
   noOthers: { paddingHorizontal: space.l, paddingTop: space.l },
   edition: { paddingLeft: 44 },
-  lookingBook: { width: 62, height: 91, borderRadius: 6 },
-  lookingRecording: { width: 64, height: 64, borderRadius: radius.m },
+  lookingBook: { width: IN_ROW, height: 88, borderRadius: 6 },
+  lookingRecording: { width: IN_ROW, height: IN_ROW, borderRadius: radius.m },
   lookingLines: { flex: 1, gap: 10 },
   lookingBest: { gap: 10 },
   lookingButton: { height: 46, width: 104, borderRadius: radius.pill, marginTop: space.s },

@@ -60,7 +60,7 @@ export function SubjectScreen() {
             </View>
           }
           onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scroll } } }], { useNativeDriver: true })}
-          renderItem={({ item }) => <ArticleRow article={item} size={68} round={14} onOpen={open} />}
+          renderItem={({ item }) => <ArticleRow article={item} onOpen={open} />}
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           testID="subject_articles"

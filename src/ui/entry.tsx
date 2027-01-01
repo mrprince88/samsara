@@ -1,9 +1,9 @@
-import React, { memo } from 'react';
-import { Linking, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import React, { memo, useRef, type RefObject } from 'react';
+import { Linking, ScrollView, StyleSheet, View, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { entryLabel, KIND, lineFor, pictureFor, scoreOf } from '../data/entryLook';
 import { setKept, type Entry, type EntryKind, type ListSummary, type Placed } from '../data/lists';
-import { openEntry, openList } from '../nav/actions';
+import { openList } from '../nav/actions';
 import { arrived } from '../state/arrivals';
 import { showMessage } from '../state/messages';
 import { radius, space, useColors, useLayout } from '../theme';
@@ -14,6 +14,7 @@ import { cardHeight } from './book';
 import { BookmarkButton } from './BookmarkButton';
 import { Cover } from './Cover';
 import { SignedLine } from './Curated';
+import { showEntry } from './flight';
 import { Press, SwapIcon } from './motion';
 import { SubjectThumb } from './SubjectArt';
 import { say } from './voice';
@@ -53,18 +54,22 @@ export function EntryCover({
   height = Math.round(width * KIND[entry.kind].shape),
   round = radius.m,
   shadow,
+  box,
 }: {
   entry: Pick<Placed, 'id' | 'title' | 'creator' | 'cover' | 'kind' | 'section'>;
   width: number;
   height?: number;
   round?: number;
   shadow?: boolean;
+  /** To find out where on the screen it is. */
+  box?: RefObject<ViewInstance | null>;
 }) {
   if (entry.kind === 'essay') {
     return <SubjectThumb id={entry.id} subject={subjectFor(entry.section)} size={width} round={round} />;
   }
   return (
     <Cover
+      box={box}
       plainToo
       uri={pictureFor(entry)}
       width={width}
@@ -135,15 +140,16 @@ function Card({
   /** With the sign of the curated lists, where others aren't from there. */
   signed?: boolean;
 }) {
+  const cover = useRef<ViewInstance>(null);
   return (
     <>
       <Press
         accessibilityLabel={entryLabel(entry, signed)}
         accessibilityRole="button"
-        onPress={() => openEntry(entry)}
+        onPress={() => showEntry(entry, cover)}
         testID="entry"
       >
-        <EntryCover entry={entry} width={width} round={onWall ? radius.s : undefined} />
+        <EntryCover box={cover} entry={entry} width={width} round={onWall ? radius.s : undefined} />
         {entry.free || entry.aloud ? <Free aloud={!entry.free} small={width < 100} /> : null}
         <Txt kind="item" numberOfLines={2} style={styles.title}>
           {entry.title}
@@ -186,21 +192,30 @@ function Ribbon({ foot }: { foot: number }) {
   );
 }
 
+/** How wide every picture in a list is, so that all names begin below each other. */
+export const IN_ROW = 60;
+/** How high each row is where books and posters stand between smaller pictures, so that the names are equally far apart. */
+export const EVEN_ROW = Math.round(IN_ROW * 1.48) + 18;
+
 /** An entry in a list, with a bookmark, or else the sign of what it is. */
 export const EntryRow = memo(function EntryRow({
   entry,
   keeps,
   signed,
   end,
+  even,
 }: {
   entry: Placed;
   keeps?: boolean;
+  /** As high as the others. */
+  even?: boolean;
   /** Stands where its bookmark would. */
   end?: React.ReactNode;
   /** With the sign of the curated lists, where others aren't from there. */
   signed?: boolean;
 }) {
   const colors = useColors();
+  const cover = useRef<ViewInstance>(null);
   const { kind, title, creator, year, section } = entry;
   const { name, sign, shape } = KIND[kind];
   const isEssay = kind === 'essay';
@@ -211,18 +226,19 @@ export const EntryRow = memo(function EntryRow({
   ]
     .filter(Boolean)
     .join(' · ');
-  const width = shape < 1 ? 92 : 60;
+  // The still of a talk is cut to a square.
+  const height = Math.round(IN_ROW * Math.max(1, shape));
   return (
     <View style={styles.entryRow}>
       <Press
         accessibilityLabel={entryLabel(entry, signed)}
         accessibilityRole="button"
-        onPress={() => openEntry(entry)}
+        onPress={() => showEntry(entry, cover)}
         shrink={0.98}
-        style={styles.entryPress}
+        style={[styles.entryPress, even && styles.even]}
         testID="entry_row"
       >
-        <EntryCover entry={entry} width={width} round={shape === 1 ? radius.m : radius.s} />
+        <EntryCover box={cover} entry={entry} width={IN_ROW} height={height} round={shape > 1 ? radius.s : radius.m} />
         <View style={styles.entryWords}>
           <Txt kind="heading" numberOfLines={isEssay ? 3 : 2}>
             {title}
@@ -287,7 +303,7 @@ export function CountedName({
 }
 
 /** How wide one of them is on a shelf: a talk, something square, and a book or a poster. */
-export const shelfWidth = (shape: number) => (shape < 1 ? 196 : shape === 1 ? 142 : 112);
+const shelfWidth = (shape: number) => (shape < 1 ? 196 : shape === 1 ? 142 : 112);
 /** So many are all there from the start, and the shelf ends where the longest of their names does. */
 const FEW = 5;
 /** How high they all are where films stand beside talks. */
@@ -524,6 +540,7 @@ const styles = StyleSheet.create({
     paddingLeft: space.l,
     paddingRight: 6,
   },
+  even: { minHeight: EVEN_ROW },
   entryWords: { flex: 1, gap: 3 },
   sign: { width: 42, height: 42, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   heading: {

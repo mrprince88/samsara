@@ -2,14 +2,15 @@ import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BEGUN, FINISHED, originOf, sourceOf, useIsSaved, usePartRead, type Article } from '../data/articles';
 import { setSaved } from '../state/articles';
-import { space } from '../theme';
+import { radius, space } from '../theme';
 import { Txt } from './base';
 import { BookmarkButton } from './BookmarkButton';
+import { IN_ROW } from './entry';
 import { Press } from './motion';
 import { ArticleThumb } from './SubjectArt';
 
 /** "42% read · Aeon", or when it came out for one that hasn't been begun. */
-export function aboutArticle(article: Article, part: number): string {
+function aboutArticle(article: Article, part: number): string {
   const source = sourceOf(article);
   if (part >= FINISHED) return `Read · ${source}`;
   if (part > BEGUN) return `${Math.round(part * 100)}% read · ${source}`;
@@ -19,18 +20,15 @@ export function aboutArticle(article: Article, part: number): string {
 /** An article in a list. */
 export const ArticleRow = memo(function ArticleRow({
   article,
-  size,
-  round,
   onOpen,
   end,
+  minHeight,
 }: {
   article: Article;
-  /** Of its picture. */
-  size: number;
-  round: number;
   onOpen: (article: Article) => void;
   /** Stands where its bookmark would. */
   end?: React.ReactNode;
+  minHeight?: number;
 }) {
   const about = aboutArticle(article, usePartRead(article.id));
   return (
@@ -40,10 +38,10 @@ export const ArticleRow = memo(function ArticleRow({
         accessibilityRole="button"
         onPress={() => onOpen(article)}
         shrink={0.98}
-        style={styles.press}
+        style={[styles.press, { minHeight }]}
         testID="article_row"
       >
-        <ArticleThumb article={article} size={size} round={round} />
+        <ArticleThumb article={article} size={IN_ROW} round={radius.m} />
         <View style={styles.words}>
           <Txt kind="heading" numberOfLines={3}>
             {article.title}

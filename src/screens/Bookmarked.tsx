@@ -8,7 +8,7 @@ import { useBookmarkedList, type Bookmarked } from '../state/bookmarked';
 import { useCompletedList } from '../state/completed';
 import { space } from '../theme';
 import { FullMessage, Notice } from '../ui/base';
-import { BookmarkedRow } from '../ui/Bookmarked';
+import { BookmarkedRow, isMixed } from '../ui/Bookmarked';
 import { ChipBar } from '../ui/ChipBar';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
@@ -106,11 +106,13 @@ function Marked({
     { of: null, title: 'All', testID: 'bookmarked_All' },
     ...parts.map(name => ({ of: name, title: name, testID: `bookmarked_${name}` })),
   ];
+  const shown = part ? all.filter(one => one.part === part) : all;
+  const even = isMixed(shown);
   return (
     <Screen>
       <FlashList
         contentContainerStyle={{ paddingBottom: bottom }}
-        data={part ? all.filter(one => one.part === part) : all}
+        data={shown}
         keyExtractor={({ id }) => id}
         getItemType={({ type }) => type}
         ListEmptyComponent={nothing}
@@ -125,7 +127,7 @@ function Marked({
           </View>
         }
         onScroll={onScroll}
-        renderItem={({ item }) => <BookmarkedRow one={item} completed={completed} />}
+        renderItem={({ item }) => <BookmarkedRow one={item} completed={completed} even={even} />}
         showsVerticalScrollIndicator={false}
         testID="bookmarked_list"
       />
