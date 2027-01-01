@@ -1,8 +1,11 @@
 import type { AnyNode, Element } from 'domhandler';
 import { DomUtils, parseDocument, Parser } from 'htmlparser2';
+import { tidyCode } from './code';
 
 export type Block =
   | { type: 'heading' | 'text'; text: string }
+  /** Part of a program, on a website. Its lines are as long as they are, and set in as they were. */
+  | { type: 'code'; text: string }
   /**
    * `alt` is what the book says the picture shows: empty for decoration, missing if it doesn't say. `path` is where it is
    * in the book, or its whole address for one on a website.
@@ -126,6 +129,8 @@ class PageReader {
   private line = '';
   private margin = '';
   private afterBreak = false;
+  /** What there is so far of a program, and how many elements it's in. */
+  private code: { text: string; within: number } | null = null;
 
   constructor(private readonly path: string, private readonly blocks: Block[], private readonly online = false) {}
 
@@ -162,10 +167,13 @@ class PageReader {
     const setIn = around.whole && !around.heading ? SET_IN.exec(classes) : null;
     const ownLine = OWN_LINE.has(name) || stanza || setIn !== null;
 
-    if (!skipped) {
+    if (!skipped && this.code) {
+      if (ownLine || name === 'br') this.endCodeLine(name === 'br');
+    } else if (!skipped) {
       if (ownLine) this.startLine(name);
       this.startElement(name, attribs, implied);
       this.afterBreak = name === 'br';
+      if (this.online && name === 'pre') this.code = { text: '', within: this.open.length };
     }
     // Asked for again, because a heading may just have ended.
     const { heading, whole, keepsLines, margin } = this.inside;
@@ -210,12 +218,15 @@ class PageReader {
     const { name: opened, skipped, ownLine } = this.inside;
     // Where a page is cut off in the middle of a tag, the end of it comes without a start.
     if (name !== opened) return;
-    if (!skipped && ownLine) {
+    if (!skipped && ownLine && this.code) {
+      if (this.open.length - 1 === this.code.within) this.endCode();
+      else this.endCodeLine();
+    } else if (!skipped && ownLine) {
       if (this.open[this.open.length - 2].whole) this.endLine();
       else this.endBlock();
     }
     this.open.pop();
-    if (!skipped && name === 'tr') this.endRow();
+    if (!skipped && name === 'tr' && !this.code) this.endRow();
   }
 
   private startLine(name: string) {
@@ -232,6 +243,10 @@ class PageReader {
   private addText(text: string) {
     const { skipped, keepsLines } = this.inside;
     if (skipped) return;
+    if (this.code) {
+      this.code.text += text;
+      return;
+    }
     if (!keepsLines) return this.addWords(text);
     text.split('\n').forEach((line, i) => {
       if (i > 0) this.endLine();
@@ -254,6 +269,18 @@ class PageReader {
     const line = whole ? this.line.trim() : this.line.trimEnd();
     if (line || !whole) this.lines.push(whole ? this.margin + line : line);
     this.line = '';
+  }
+
+  /** What's in an element of its own is on a line of its own, and there's no empty one before it. */
+  private endCodeLine(always = false) {
+    const code = this.code!;
+    if (always || (code.text && !code.text.endsWith('\n'))) code.text += '\n';
+  }
+
+  private endCode() {
+    const text = tidyCode(this.code!.text);
+    this.code = null;
+    if (text) this.blocks.push({ type: 'code', text });
   }
 
   private endBlock() {

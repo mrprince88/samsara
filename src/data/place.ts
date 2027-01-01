@@ -10,8 +10,8 @@ export function minutesInto(blocks: readonly Block[]): number[] {
   const sums = [0];
   for (const block of blocks) {
     let minutes = 0;
-    if (block.type === 'heading' || block.type === 'text') {
-      const { text } = block;
+    if (block.type === 'heading' || block.type === 'text' || block.type === 'code') {
+      const text = block.type === 'code' ? block.text.replace(/\s+/g, ' ') : block.text;
       const spaced = text.length < 40 || text.slice(0, 200).includes(' ');
       minutes = text.length / (spaced ? PACE : PACE_WITHOUT_SPACES);
     } else if (block.type === 'image') minutes = 0.1;

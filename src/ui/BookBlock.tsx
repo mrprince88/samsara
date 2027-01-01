@@ -4,6 +4,7 @@ import type { Block } from '../data/epub';
 import { Device } from '../native';
 import { space, useColors } from '../theme';
 import { Txt } from './base';
+import { Code } from './Code';
 import { glideTo } from './motion';
 import { usePaper, useReadingType } from './reading';
 import { useReadFirst } from './voice';
@@ -13,6 +14,7 @@ import { Washed, type Wash } from './Washed';
 export const BLANK: Record<Block['type'], [above: number, below: number]> = {
   heading: [space.l, space.s],
   text: [space.s, space.s],
+  code: [space.m, space.m],
   image: [space.m, space.m],
   rule: [space.l, space.l],
 };
@@ -101,6 +103,8 @@ export function BlockView({
           <Washed text={block.text} washes={washes} />
         </Txt>
       );
+    case 'code':
+      return <Code text={block.text} style={styles.code} />;
     case 'image':
       return (
         <>
@@ -212,6 +216,7 @@ const styles = StyleSheet.create({
   heading: { marginTop: BLANK.heading[0], marginBottom: BLANK.heading[1], textAlign: 'center' },
   // An even left edge and even gaps between words are easier to follow than two straight sides.
   paragraph: { marginVertical: BLANK.text[0] },
+  code: { marginVertical: BLANK.code[0] },
   /** A wash reaches a little past its letters. */
   washed: { overflow: 'visible' },
   picture: { alignSelf: 'center', marginVertical: BLANK.image[0] },

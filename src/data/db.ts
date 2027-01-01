@@ -74,6 +74,10 @@ const LAYOUTS = [
     // The archive's free copies of a book, to read and to hear. Null for what was looked for and isn't there.
     `CREATE TABLE entry_copies (id TEXT PRIMARY KEY, read TEXT, listen TEXT, at INTEGER NOT NULL) WITHOUT ROWID`,
   ],
+  [
+    // Code used to be kept as if it were a paragraph, and only code has lines. Such an article is fetched again.
+    "DELETE FROM article_texts WHERE json LIKE '%\\n%'",
+  ],
 ];
 
 function bringUpToDate(db: DB) {

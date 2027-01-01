@@ -132,8 +132,23 @@
     return cutOff;
   }
 
+  /** Code as it's seen, with its lines and what they're set in by, and without the numbers beside them. */
+  function codeOf(pre) {
+    const beside = all('*', pre).filter(
+      element =>
+        element.tagName === 'BUTTON' ||
+        (/^\s*\d+\s*$/.test(element.textContent) && getComputedStyle(element).userSelect === 'none'),
+    );
+    const was = beside.map(element => element.style.display);
+    beside.forEach(element => (element.style.display = 'none'));
+    const code = pre.innerText;
+    beside.forEach((element, i) => (element.style.display = was[i]));
+    return code;
+  }
+
   function takeText() {
     const cutOff = markUnseen();
+    const codes = all('pre').map(pre => (pre.querySelector('pre') ? null : codeOf(pre)));
     // The picture the website chose for this screen, rather than the first of the ones it could have.
     const pictures = all('img').map(img => (/^https:/.test(img.currentSrc) ? img.currentSrc : ''));
     const copy = document.cloneNode(true);
@@ -142,6 +157,9 @@
       if (!pictures[i]) return;
       img.src = pictures[i];
       img.removeAttribute('srcset');
+    });
+    all('pre', copy).forEach((pre, i) => {
+      if (codes[i] !== null) pre.textContent = codes[i];
     });
     all('[data-samsara-unseen]', copy).forEach(element => element.remove());
     const article = new window.Readability(copy, { charThreshold: 400 }).parse();
