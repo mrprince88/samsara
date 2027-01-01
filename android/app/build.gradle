@@ -90,7 +90,7 @@ android {
         applicationId "org.samsara.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 28
+        versionCode 29
         versionName "2.0.0"
         externalNativeBuild {
             cmake {
@@ -112,6 +112,10 @@ android {
             useLegacyPackaging = true
             // Converts JPEGs to a smaller size before they're decoded. MainApplication has them decoded small instead.
             excludes += ["**/libnative-imagetranscoder.so"]
+        }
+        resources {
+            // For Kotlin's own tools, not for a phone.
+            excludes += ["DebugProbesKt.bin", "kotlin/**", "kotlin-tooling-metadata.json", "META-INF/*.version"]
         }
         // Left unpacked, so the phone needn't keep an unpacked copy next to it.
         dex {
