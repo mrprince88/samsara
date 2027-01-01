@@ -11,14 +11,18 @@ export const TAB_BAR = 64;
 export const PLAYER_BAR = 64;
 export const DOCK_GAP = 8;
 /** On a tablet the tabs stand at the side instead. */
-export const RAIL = 92;
-export const DRAWER = 220;
+const RAIL = 92;
+const DRAWER = 220;
+
+/** How wide the tabs at the side are, beside a camera that's cut out of the screen there. */
+export function useSide() {
+  const { wide, expanded } = useLayout();
+  const { left } = useSafeAreaInsets();
+  return wide ? (expanded ? DRAWER : RAIL) + left : 0;
+}
 
 /** How much of the screen's width the tabs leave to the page. */
-export function usePane() {
-  const { width, wide, expanded } = useLayout();
-  return width - (expanded ? DRAWER : wide ? RAIL : 0);
-}
+export const usePane = () => useLayout().width - useSide();
 
 /** How much of the bottom of a page the bars cover. */
 export function useDockHeight() {

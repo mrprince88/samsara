@@ -19,7 +19,7 @@ import { useOpenBook } from '../state/book';
 import { setFrom } from '../state/search';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { Txt } from '../ui/base';
-import { DOCK_GAP, DRAWER, RAIL, TAB_BAR, useDockHeight, useKeyboardLift } from '../ui/dock';
+import { DOCK_GAP, TAB_BAR, useDockHeight, useKeyboardLift, useSide } from '../ui/dock';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
 import { MiniPlayer } from '../ui/MiniPlayer';
@@ -129,6 +129,7 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const height = useDockHeight();
+  const sideWidth = useSide();
   const aside = useScreenReader();
   const arrivals = useArrivals();
 
@@ -170,8 +171,10 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
       <View
         accessibilityRole="tablist"
         style={[
-          expanded ? styles.drawer : styles.rail,
+          styles.side,
           {
+            width: sideWidth,
+            gap: expanded ? space.xs : space.s,
             paddingTop: insets.top + space.l,
             paddingLeft: insets.left,
             backgroundColor: colors.background,
@@ -525,15 +528,15 @@ const styles = StyleSheet.create({
   gliding: { position: 'absolute', top: 0, bottom: 0, width: 260, justifyContent: 'center' },
   placeName: { position: 'absolute', left: ICON + space.s },
   selected: { fontWeight: '700' },
-  rail: { width: RAIL, gap: space.s, paddingHorizontal: 6, borderRightWidth: StyleSheet.hairlineWidth },
+  side: { borderRightWidth: StyleSheet.hairlineWidth },
   railTab: {
     minHeight: 68,
+    marginHorizontal: 6,
     borderRadius: radius.l,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.xs,
   },
-  drawer: { width: DRAWER, gap: space.xs, borderRightWidth: StyleSheet.hairlineWidth },
   drawerTab: {
     minHeight: 54,
     marginHorizontal: space.m,
