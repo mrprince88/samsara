@@ -19,7 +19,7 @@ import { glideTo, useStill } from './motion';
 import { useScreenReader } from './voice';
 
 const IDEAS = [
-  'Books, authors, articles',
+  'Books, films, articles',
   '“Sherlock Holmes”',
   '“ghost stories”',
   '“प्रेमचंद”',

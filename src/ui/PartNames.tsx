@@ -1,11 +1,14 @@
-import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { ScrollView, StyleSheet, View, type LayoutRectangle } from 'react-native';
 import { space, useColors } from '../theme';
 import { Txt } from './base';
 import { Touch } from './motion';
 
 /** How high they are. */
 export const PARTS_HEIGHT = 48;
+
+/** Where to scroll to for one of them, with some of the one before it still to be seen. */
+const before = ({ x, width }: LayoutRectangle) => Math.max(0, x - width);
 
 /** The parts of a home under the name of the app. The one that's open has a mark under it. */
 export function PartNames<T extends string>({
@@ -21,8 +24,20 @@ export function PartNames<T extends string>({
   onChoose: (part: T) => void;
 }) {
   const colors = useColors();
+  const row = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const places = useRef(new Map<T, LayoutRectangle>());
+
+  // On a small phone they don't all fit, and the one that's open has to be seen whole.
+  useEffect(() => {
+    const place = places.current.get(part);
+    if (place) {
+      row.current?.scrollTo({ x: before(place), animated: true });
+    }
+  }, [part]);
+
   return (
     <ScrollView
+      ref={row}
       accessibilityLabel={label}
       accessibilityRole="tablist"
       contentContainerStyle={styles.parts}
@@ -38,6 +53,12 @@ export function PartNames<T extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: chosen }}
             hitSlop={{ left: 8, right: 8 }}
+            onLayout={({ nativeEvent: { layout } }) => {
+              places.current.set(name, layout);
+              if (chosen) {
+                row.current?.scrollTo({ x: before(layout), animated: false });
+              }
+            }}
             onPress={() => onChoose(name)}
             style={styles.part}
             testID={`part_${name}`}

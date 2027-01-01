@@ -93,7 +93,7 @@ function Markdown({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.gutter, gap: space.m },
+  content: { padding: space.l, paddingTop: space.m, gap: space.m },
   heading: { marginTop: space.m },
   item: { paddingLeft: space.m },
   bold: { fontWeight: '700' },

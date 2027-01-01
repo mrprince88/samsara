@@ -14,7 +14,9 @@ export function TopBar({
   note,
   right,
   close,
+  quiet,
   floating,
+  scroll,
 }: {
   title?: string;
   /** Stands under the title, which makes room for it. */
@@ -22,41 +24,55 @@ export function TopBar({
   right?: ReactNode;
   /** A cross in place of the arrow, for screens that cover the tabs. */
   close?: boolean;
+  /** Over something to read, where nothing else should catch the eye. */
+  quiet?: boolean;
   /** Lies over the page. From 0 to 1, how much of its title and background shows. */
   floating?: Animated.AnimatedInterpolation<number>;
+  /** How far the page under it has gone, which keeps the clock readable over it. */
+  scroll?: Animated.Value;
 }) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const colors = useColors();
   // Over a page, the title is only there once the page has scrolled away from its own.
   const first = useReadFirst(floating ? undefined : title);
+  const isPage = !floating && !quiet;
+  // First the page's own title goes out of sight, and then it's here. At no time are there two.
+  const closing = floating?.interpolate({ inputRange: [0, 0.5], outputRange: [0, 1], extrapolate: 'clamp' });
+  const named = floating?.interpolate({ inputRange: [0.5, 1], outputRange: [0, 1], extrapolate: 'clamp' });
   return (
     <View pointerEvents="box-none" style={[{ paddingTop: insets.top }, floating && styles.floating]}>
+      {scroll ? (
+        <ClockShade
+          opacity={scroll.interpolate({ inputRange: [4, 40], outputRange: [0, 1], extrapolate: 'clamp' })}
+          behindBar
+        />
+      ) : null}
       {floating ? (
         <Animated.View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, opacity: floating }]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, opacity: closing }]}
         />
       ) : null}
-      <View pointerEvents="box-none" style={styles.bar}>
+      <View pointerEvents="box-none" style={[styles.bar, quiet && styles.quiet]}>
         <IconButton
           name={close ? 'close' : 'back'}
           label={close ? 'Close' : 'Back'}
-          filled={floating !== undefined}
+          filled={!quiet}
           onPress={() => navigation.goBack()}
           testID="top_back"
         />
         <Animated.View
           importantForAccessibility={floating ? 'no-hide-descendants' : 'auto'}
-          style={[styles.flex, floating && { opacity: floating }]}
+          style={[styles.flex, floating && { opacity: named }]}
         >
           <Txt
             ref={first}
             accessibilityRole="header"
-            kind={note === undefined ? 'title' : 'heading'}
+            kind={note !== undefined ? 'heading' : isPage ? 'page' : 'title'}
             maxFontSizeMultiplier={note === undefined ? 1.5 : 1.4}
-            numberOfLines={1}
-            style={styles.title}
+            numberOfLines={isPage ? 2 : 1}
+            style={quiet && styles.title}
           >
             {title ?? ''}
           </Txt>
@@ -93,13 +109,38 @@ export function Heading({ title, left, right }: { title: string; left?: ReactNod
   );
 }
 
+/** Between the clock and the page that goes by under it. */
+function ClockShade({
+  opacity,
+  behindBar,
+}: {
+  opacity: Animated.Value | Animated.AnimatedInterpolation<number>;
+  /** It goes on behind the buttons under the clock, which have to be seen over a white cover too. */
+  behindBar?: boolean;
+}) {
+  const insets = useSafeAreaInsets();
+  const { background } = useColors();
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.floating,
+        behindBar && styles.behind,
+        {
+          height: insets.top + (behindBar ? 88 : 12),
+          opacity,
+          backgroundImage: `linear-gradient(180deg, ${background}D9 0%, ${background}99 60%, ${background}00 100%)`,
+        },
+      ]}
+    />
+  );
+}
+
 /**
  * Keeps the clock readable over a page that scrolls under it. At the top of the page there's only the cover's light
  * behind the clock, and nothing comes between them. Another `list` starts at its top again.
  */
 export function useClockShade(list?: string) {
-  const insets = useSafeAreaInsets();
-  const { background } = useColors();
   const shown = useRef(new Animated.Value(0)).current;
   const scrolled = useRef(false);
   const turn = useCallback(
@@ -115,20 +156,7 @@ export function useClockShade(list?: string) {
     (event: NativeSyntheticEvent<NativeScrollEvent>) => turn(event.nativeEvent.contentOffset.y > 8),
     [turn],
   );
-  const shade = (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles.floating,
-        {
-          height: insets.top + 12,
-          opacity: shown,
-          backgroundImage: `linear-gradient(180deg, ${background}D9 0%, ${background}99 60%, ${background}00 100%)`,
-        },
-      ]}
-    />
-  );
-  return { shade, onScroll };
+  return { shade: <ClockShade opacity={shown} />, onScroll };
 }
 
 export function Screen({
@@ -204,13 +232,16 @@ const styles = StyleSheet.create({
   under: { opacity: 0 },
   flex: { flex: 1 },
   floating: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
+  behind: { zIndex: 0 },
   bar: {
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: space.xs,
-    gap: space.xs,
+    paddingHorizontal: space.m,
+    paddingVertical: space.s,
+    gap: space.s,
   },
+  quiet: { paddingHorizontal: space.xs, paddingVertical: 0, gap: space.xs },
   title: { paddingHorizontal: space.xs },
   heading: {
     flexDirection: 'row',

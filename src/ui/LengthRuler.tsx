@@ -115,7 +115,7 @@ export function LengthRuler({ onChange }: { onChange: (index: number) => void })
 }
 
 const styles = StyleSheet.create({
-  words: { alignItems: 'center', gap: 1, marginBottom: space.s },
+  words: { alignItems: 'center', gap: 1, marginTop: space.s, marginBottom: space.s },
   full: { fontWeight: '800' },
   stop: { width: STEP, height: 58, alignItems: 'center', justifyContent: 'flex-end' },
   ticks: { position: 'absolute', left: 0, top: 0, height: 30, width: STEP },

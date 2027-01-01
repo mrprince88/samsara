@@ -111,7 +111,8 @@ export function LoginScreen() {
 
 const styles = StyleSheet.create({
   form: {
-    padding: space.gutter,
+    paddingHorizontal: space.l,
+    paddingVertical: space.m,
     gap: space.l,
     width: '100%',
     maxWidth: 520,

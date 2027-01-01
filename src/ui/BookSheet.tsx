@@ -10,7 +10,7 @@ import { space, useColors } from '../theme';
 import { Chip, FullMessage, Icon, IconButton, Txt } from './base';
 import { dropHighlight, Quote } from './Highlighting';
 import { Touch } from './motion';
-import { MessageHost, Sheet, SheetTitle, SwipeAway } from './overlay';
+import { MessageHost, Sheet, SHEET_SIDE, SheetTitle, SwipeAway } from './overlay';
 import { useRowRemoval } from './voice';
 
 /** The chapters of a book, and beside them what's highlighted in it. */
@@ -99,8 +99,9 @@ function ChapterList({
   const insets = useSafeAreaInsets();
   return (
     <FlashList
-      contentContainerStyle={{ paddingBottom: insets.bottom + space.l }}
+      contentContainerStyle={{ paddingHorizontal: SHEET_SIDE, paddingBottom: insets.bottom + space.l }}
       data={contents}
+      style={styles.list}
       initialScrollIndex={Math.max(0, chapter - 3)}
       keyExtractor={(_, i) => String(i)}
       renderItem={({ item, index }) => {
@@ -146,8 +147,9 @@ export function HighlightList({
   }
   return (
     <FlashList
-      contentContainerStyle={{ paddingBottom: insets.bottom + space.l }}
+      contentContainerStyle={{ paddingHorizontal: SHEET_SIDE, paddingBottom: insets.bottom + space.l }}
       data={highlights}
+      style={styles.list}
       keyboardShouldPersistTaps="handled"
       keyExtractor={one => String(one.id)}
       renderItem={({ item }) => (
@@ -197,6 +199,8 @@ function HighlightRow({ highlight, onPress }: { highlight: Highlight; onPress: (
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // As far as the sheet goes, so that the mark of how far one is stands at its edge and not on the words.
+  list: { flex: 1, marginHorizontal: -SHEET_SIDE },
   strong: { fontWeight: '700' },
   top: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginBottom: space.s },
   tabs: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.s },

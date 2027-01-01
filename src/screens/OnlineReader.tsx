@@ -41,6 +41,7 @@ export function OnlineReaderScreen() {
   return (
     <Screen>
       <TopBar
+        quiet
         close
         title={detail?.title}
         right={

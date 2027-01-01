@@ -50,26 +50,30 @@ function Content({ detail }: { detail: NonNullable<ReturnType<typeof useDetail>>
         Details
       </Txt>
       <Details detail={detail} />
-      <TextButton
-        title="See it on archive.org"
-        onPress={() =>
-          navigation.navigate('Web', { url: `https://archive.org/details/${detail.itemId}`, title: detail.title })
-        }
-        testID="on_archive"
-      />
+      <View style={styles.link}>
+        <TextButton
+          title="See it on archive.org"
+          onPress={() =>
+            navigation.navigate('Web', { url: `https://archive.org/details/${detail.itemId}`, title: detail.title })
+          }
+          testID="on_archive"
+        />
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   page: {
-    padding: space.gutter,
-    paddingTop: space.l,
+    paddingHorizontal: space.l,
+    paddingTop: space.m,
     width: '100%',
     maxWidth: 680,
     alignSelf: 'center',
   },
   creator: { marginTop: space.xs },
   text: { marginTop: space.l, gap: space.m },
+  // The words in a button begin a little way into it.
+  link: { flexDirection: 'row', marginTop: space.s, marginLeft: -space.m },
   details: { marginTop: space.xl, marginBottom: space.m },
 });

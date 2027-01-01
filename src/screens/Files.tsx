@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   filterBar: { flexGrow: 0 },
   filters: {
     gap: space.s,
-    paddingHorizontal: space.gutter,
+    paddingHorizontal: space.l,
     paddingVertical: space.s,
   },
   row: {
@@ -136,8 +136,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m,
-    paddingLeft: space.gutter,
-    paddingRight: space.s,
+    paddingLeft: space.l,
+    paddingRight: space.m,
     paddingVertical: space.m,
   },
 });

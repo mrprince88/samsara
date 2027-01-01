@@ -66,6 +66,7 @@ export function SubjectScreen() {
           testID="subject_articles"
         />
         <TopBar
+          scroll={scroll}
           title={subject}
           floating={scroll.interpolate({
             inputRange: [height - insets.top - 110, height - insets.top - 60],
