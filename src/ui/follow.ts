@@ -28,3 +28,16 @@ export function followDown<T>(
   else list.scrollToIndex({ index: block, animated: false, viewOffset: -top });
   return true;
 }
+
+const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
+
+/** Goes to a block. What's before it may turn out taller than it was taken for, so it looks again where it has landed. */
+export async function landOn<T>(list: FlashListRef<T> | null, block: number, top: number) {
+  for (let tries = 0; list && tries < 4; tries++) {
+    const box = list.getLayout(block);
+    const off = box ? list.getFirstItemOffset() + box.y - top - list.getAbsoluteLastScrollOffset() : 0;
+    if (tries && Math.abs(off) < 2) return;
+    await list.scrollToIndex({ index: block, animated: false, viewOffset: -top });
+    await pause(50);
+  }
+}

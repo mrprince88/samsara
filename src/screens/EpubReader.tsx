@@ -32,11 +32,12 @@ import { FullMessage, Icon, IconButton, Loading, Txt } from '../ui/base';
 import { BlockView, Heard, type Landed, type Seen } from '../ui/BookBlock';
 import { BookSheet } from '../ui/BookSheet';
 import { PLAYER_BAR } from '../ui/dock';
-import { followDown } from '../ui/follow';
+import { followDown, landOn } from '../ui/follow';
+import { useAtRest } from '../ui/rest';
 import { FromHere } from '../ui/FromHere';
 import { HighlightBar, NotePage, useHighlighting } from '../ui/Highlighting';
 import { MiniPlayer } from '../ui/MiniPlayer';
-import { glideTo, springTo, Touch } from '../ui/motion';
+import { glideTo, Touch } from '../ui/motion';
 import { Opening } from '../ui/Opening';
 import { Sheet, SheetTitle } from '../ui/overlay';
 import { PageTurner, type Turner } from '../ui/PageTurner';
@@ -192,9 +193,10 @@ export function EpubReader({
     setPlace(index);
     if (sideways) return turner.current?.show(index, part);
     const top = reader ? 0 : insets.top + BAR;
-    list.current?.scrollToIndex({ index, animated: false, viewOffset: -top });
-    // With a line or two above it, so that it's plain where it stands.
-    if (part > 0) setTimeout(() => followDown(list.current, index, part, true, { top: top + 52, height }), 90);
+    landOn(list.current, index, top).then(() => {
+      // With a line or two above it, so that it's plain where it stands.
+      if (part > 0) followDown(list.current, index, part, true, { top: top + 52, height });
+    });
   };
 
   const jump = useRef(goTo);
@@ -540,8 +542,7 @@ const LONGEST_CHAPTER = 150;
 function useAway(shown: boolean) {
   const away = useRef(new Animated.Value(shown ? 0 : 1)).current;
   useEffect(() => {
-    if (shown) springTo(away, 0, 2, 16);
-    else glideTo(away, 1, 200);
+    glideTo(away, shown ? 0 : 1);
   }, [away, shown]);
   return away;
 }
@@ -805,7 +806,7 @@ function Chapters({
 function Needle({ x }: { x: number }) {
   const { primary } = useColors();
   const at = useRef(new Animated.Value(x)).current;
-  useEffect(() => springTo(at, x, 2, 22), [at, x]);
+  useEffect(() => glideTo(at, x), [at, x]);
   return <Animated.View style={[styles.needle, { backgroundColor: primary, transform: [{ translateX: at }] }]} />;
 }
 
@@ -856,10 +857,7 @@ function Pages({
   const reader = useScreenReader();
   const margin = marginOf(width);
   const top = reader ? space.m : insets.top + BAR;
-  // Saved once movement stops, however it began: a fling, a slow drag or a jump from the contents.
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(settle.current), []);
-  const settled = () => {
+  const wait = useAtRest(() => {
     const pages = list.current;
     const shown = pages?.computeVisibleIndices();
     if (!pages || !shown || shown.startIndex < 0) return;
@@ -872,19 +870,11 @@ function Pages({
       first++;
     }
     onPlace(first, shown.endIndex);
-  };
-  const latest = useRef(settled);
-  useEffect(() => {
-    latest.current = settled;
   });
   const look = useMemo(
     () => [size, font, reader, paper.name, spoken, seen, landed, washes],
     [size, font, reader, paper, spoken, seen, landed, washes],
   );
-  const wait = () => {
-    clearTimeout(settle.current);
-    settle.current = setTimeout(() => latest.current(), 250);
-  };
   return (
     <FlashList
       ref={list}
