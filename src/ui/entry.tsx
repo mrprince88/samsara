@@ -269,6 +269,8 @@ export function CountedName({
 
 /** How wide an entry is on a shelf. */
 const shelfWidth = ({ kind }: Placed) => (kind === 'talk' ? 196 : kind === 'podcast' ? 142 : 112);
+/** How high they all are where films stand beside talks. */
+const TOGETHER = 148;
 
 /** A row of entries under their name. */
 export function EntryShelf({
@@ -288,8 +290,10 @@ export function EntryShelf({
 }) {
   const { fontScale } = useLayout();
   if (entries.length === 0) return null;
-  // Wide ones among tall ones stand on the same line.
-  const height = Math.max(...entries.map(one => entryHeight(shelfWidth(one), KIND[one.kind].shape, fontScale)));
+  const shapeOf = (one: Placed) => KIND[one.kind].shape;
+  const mixed = entries.some(one => shapeOf(one) !== shapeOf(entries[0]));
+  const widthOf = (one: Placed) => (mixed ? Math.round(TOGETHER / shapeOf(one)) : shelfWidth(one));
+  const height = Math.max(...entries.map(one => entryHeight(widthOf(one), shapeOf(one), fontScale)));
   return (
     <View style={style}>
       <CountedName name={name} count={count} onAll={onAll} testID={testID && `all_${testID}`} />
@@ -301,7 +305,7 @@ export function EntryShelf({
         keyExtractor={entry => entry.id}
         renderItem={({ item }) => (
           <View style={[styles.stand, { height }]}>
-            <EntryCard entry={item} width={shelfWidth(item)} />
+            <EntryCard entry={item} width={widthOf(item)} />
           </View>
         )}
         showsHorizontalScrollIndicator={false}

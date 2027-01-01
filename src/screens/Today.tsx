@@ -445,7 +445,8 @@ function PaperTile({
 }) {
   const { fontScale } = useLayout();
   const { ground, ink, tint } = subjectLook(subject);
-  const { size, lines } = cardTitleSize(title, width - 2 * 22, Math.min(fontScale, 1.3));
+  // The sign stands beside the words, and never behind them.
+  const { size, lines } = cardTitleSize(title, width - 22 - BESIDE, Math.min(fontScale, 1.3));
   const fitting = Math.min(size, 38);
   return (
     <View>
@@ -480,6 +481,9 @@ function PaperTile({
   );
 }
 
+/** How much room the sign on a tile of paper takes. */
+const BESIDE = 118;
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   strong: { fontWeight: '600' },
@@ -500,9 +504,9 @@ const styles = StyleSheet.create({
   tileWords: { paddingHorizontal: 16, marginTop: 12, gap: 1 },
   corner: { position: 'absolute', top: 7, right: 8 },
   paper: { padding: 22, paddingBottom: 20, minHeight: 168 },
-  paperSign: { position: 'absolute', right: -34, bottom: -44, opacity: 0.9 },
-  paperTitle: { marginTop: 8, marginRight: 24, fontWeight: '800', letterSpacing: -0.9 },
-  paperLine: { marginTop: 10, marginRight: 96, fontWeight: '500' },
+  paperSign: { position: 'absolute', right: -38, bottom: -44, opacity: 0.9 },
+  paperTitle: { marginTop: 8, marginRight: BESIDE - 22, fontWeight: '800', letterSpacing: -0.9 },
+  paperLine: { marginTop: 10, marginRight: BESIDE - 22, fontWeight: '500' },
   paperButton: {
     position: 'absolute',
     top: 8,
