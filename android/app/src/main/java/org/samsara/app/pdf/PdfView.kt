@@ -271,8 +271,12 @@ class PdfView(context: Context) : View(context) {
     main.removeCallbacks(sharpen)
     if (zoom > 1.05f) main.postDelayed(sharpen, 150)
     if (tops.isNotEmpty()) {
-      // The page under the middle of the screen is the one being read.
-      val page = if (offsetY <= 0) 1 else pageAt((offsetY + height / 2f) / zoom) + 1
+      // The page under the middle of the screen is the one being read. A low one at either end never gets there.
+      val page = when {
+        offsetY <= 0 -> 1
+        offsetY >= maxY -> tops.size
+        else -> pageAt((offsetY + height / 2f) / zoom) + 1
+      }
       if (page != currentPage) {
         currentPage = page
         onPage?.invoke(page, tops.size)
