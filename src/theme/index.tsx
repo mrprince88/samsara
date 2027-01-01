@@ -79,9 +79,14 @@ export function CoverTheme({
   return <ColorContext.Provider value={itemId ? own : around}>{children}</ColorContext.Provider>;
 }
 
+/** Gives what's inside it colours that were taken from somewhere else on the screen. */
+export const WithColors = ColorContext.Provider;
+
 /** Phone, small tablet, large tablet: tabs move from the bottom to a rail to a drawer. */
 export function useLayout() {
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const wide = width >= 600;
+  // `lying`: a phone held sideways, with little room from top to bottom.
   // `fontScale` lets anything with a fixed height leave room for larger text.
-  return { width, wide: width >= 600, expanded: width >= 1000, fontScale };
+  return { width, wide, lying: wide && height < 500, expanded: width >= 1000, fontScale };
 }
