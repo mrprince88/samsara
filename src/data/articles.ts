@@ -4,6 +4,7 @@ import { isSubject, subjectFor, SUBJECTS, type Subject } from '../theme/subjects
 import { all, first, getValue, setValue, useLive, write, writeBatch } from './db';
 import { readArticle, type Block } from './epub';
 import { getJson } from './http';
+import type { PageCopy } from './pageCopy';
 import { decodeEntities, MONTHS, plainWords } from './text';
 
 export interface Article {
@@ -273,6 +274,8 @@ export interface ArticleText {
   /** Empty if the website doesn't say. */
   author: string;
   blocks: Block[];
+  /** It's from the archive's copy, as its website doesn't have it any more. */
+  copy?: PageCopy;
 }
 
 /** What the reader shows of a website's text. Titles are repeated at its beginning, and lines are left over at its end. */

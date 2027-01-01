@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { findNodeHandle, StyleSheet, View, type ViewInstance } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { AD_HOSTS, mayGoTo, messageOf, readPage, startPage } from '../data/page';
+import { isGone } from '../data/pageCopy';
 import { Device } from '../native';
 
 /** What became of an article's page. */
@@ -11,7 +12,8 @@ export type Outcome =
   | { type: 'settled' }
   /** Its website has to show it, and may have asked its reader to subscribe. */
   | { type: 'website'; asks?: boolean }
-  | { type: 'failed' };
+  /** It didn't come: there's no connection, or the website doesn't have it any more, or doesn't answer. */
+  | { type: 'gone' };
 
 /** How long a page has to arrive, and then to give its text. Longer than this nobody waits, and the website can still be opened. */
 const PATIENCE = 20_000;
@@ -34,7 +36,8 @@ export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outc
   const beginWait = () => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      if (!answered.current) tell.current({ type: 'website' });
+      // One that hasn't even begun by now is from a website that doesn't answer.
+      if (!answered.current) tell.current({ type: met.current ? 'website' : 'gone' });
     }, PATIENCE);
   };
   // The page only starts to load once it's known whom not to ask for anything.
@@ -54,7 +57,11 @@ export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outc
       clearTimeout(timer.current);
     };
   }, []);
+  const lost = useRef(false);
   const answer = (outcome: Outcome) => {
+    // What a website shows instead of the page isn't the page.
+    if (lost.current) return;
+    lost.current = outcome.type === 'gone';
     answered.current = true;
     tell.current(outcome);
   };
@@ -73,7 +80,10 @@ export function PageReader({ link, onOutcome }: { link: string; onOutcome: (outc
         domStorageEnabled
         injectedJavaScript={startPage}
         mediaPlaybackRequiresUserAction
-        onError={() => answer({ type: 'failed' })}
+        onError={() => answer({ type: 'gone' })}
+        onHttpError={({ nativeEvent }) => {
+          if (isGone(nativeEvent.statusCode)) answer({ type: 'gone' });
+        }}
         // What's given to a page as it starts can still end up in the empty one before it. The page takes this only once.
         onLoadProgress={() => {
           if (!met.current) web.current?.injectJavaScript(startPage);

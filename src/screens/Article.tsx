@@ -37,8 +37,9 @@ import {
 import { aloudText, type AloudText } from '../data/aloud';
 import type { Block } from '../data/epub';
 import { bookByOneOf, otherForm } from '../data/library';
+import { copyOfPage, isCopy, isPdf, safeLink, type PageCopy } from '../data/pageCopy';
 import { minutesInto, minutesLeft, sayMinutes } from '../data/place';
-import { formatLength, shortTitle } from '../data/text';
+import { formatLength, sayDay, shortTitle } from '../data/text';
 import type { Item } from '../data/types';
 import { openItem } from '../nav/actions';
 import type { Route } from '../nav/types';
@@ -96,10 +97,10 @@ function Gone() {
 }
 
 /**
- * `waiting` for its text, `text` for one that's here, `website` for one that only its website shows, and `failed` when
- * nothing came.
+ * `waiting` for its text, `text` for one that's here, `website` for one that only its website shows, `gone` for one that
+ * nobody has any more, and `failed` when there's no connection.
  */
-type Status = 'waiting' | 'text' | 'website' | 'failed';
+type Status = 'waiting' | 'text' | 'website' | 'gone' | 'failed';
 
 /** The text of an article: the one the phone has kept, or else the one its website gives everyone. */
 function useText(article: Article) {
@@ -108,13 +109,32 @@ function useText(article: Article) {
   const [before] = useState(() => (kept === undefined ? earlyText(id) : null));
   const [text, setText] = useState<ArticleText | null>(kept ?? before);
   const [status, setStatus] = useState<Status>(
-    text ? 'text' : kept === null || isFilm(article) ? 'website' : 'waiting',
+    text ? 'text' : kept === null || isFilm(article) || isPdf(article.link) ? 'website' : 'waiting',
   );
   // The page stays open behind the text until it's certain that everyone gets it.
   const [asking, setAsking] = useState(status === 'waiting' || before ? 1 : 0);
   // Someone who has begun to read shouldn't have it taken away: where that's likely, the text waits until it's certain.
   const [unsure] = useState(() => asksReaders(article.link));
   const got = useRef(before);
+  const [copy, setCopy] = useState<PageCopy | null>(null);
+  const looking = useRef<AbortController>(null);
+  useEffect(() => () => looking.current?.abort(), []);
+  /** A page that its website has lost may still be at the archive. */
+  const lookForPage = () => {
+    const controller = new AbortController();
+    looking.current = controller;
+    copyOfPage(article.link, controller.signal).then(
+      found => {
+        if (controller.signal.aborted) return;
+        setCopy(found);
+        if (found) setAsking(n => n + 1);
+        else setStatus('gone');
+      },
+      () => {
+        if (!controller.signal.aborted) setStatus('failed');
+      },
+    );
+  };
   const show = () => {
     setText(got.current);
     setStatus('text');
@@ -124,7 +144,7 @@ function useText(article: Article) {
       case 'text':
         // What's being read already stays as it is.
         if (got.current) return;
-        got.current = textOf(outcome.html, outcome.author, article.title);
+        got.current = { ...textOf(outcome.html, outcome.author, article.title), ...(copy ? { copy } : null) };
         if (unsure) return;
         keepEarly(id, got.current);
         return show();
@@ -146,17 +166,22 @@ function useText(article: Article) {
         setText(null);
         setStatus('website');
         return setAsking(0);
-      case 'failed':
+      case 'gone':
+        setAsking(0);
         // What has arrived is here to stay.
-        if (!got.current) setStatus('failed');
-        return setAsking(0);
+        if (got.current) return;
+        if (copy || isCopy(article.link)) return setStatus('failed');
+        return lookForPage();
     }
   };
   const again = () => {
+    setCopy(null);
     setStatus('waiting');
     setAsking(n => n + 1);
   };
-  const page = asking ? <PageReader key={asking} link={article.link} onOutcome={onOutcome} /> : null;
+  const page = asking ? (
+    <PageReader key={asking} link={copy?.link ?? safeLink(article.link)} onOutcome={onOutcome} />
+  ) : null;
   return { text, status, unsure, page, again };
 }
 
@@ -324,7 +349,7 @@ function Page({ article }: { article: Article }) {
     else if (Math.abs(y - before.current.turned) > TURN) setBarsAway(down);
   };
 
-  const website = () => openWebsite(article.link, paper.dark ? DARK_BAR : LIGHT_BAR);
+  const website = () => openWebsite(text?.copy?.link ?? article.link, paper.dark ? DARK_BAR : LIGHT_BAR);
   useInstead(id, unsure && status === 'waiting' ? 'website' : status, website, again);
   // They may have stepped aside for a text that isn't there any more.
   useEffect(() => {
@@ -410,12 +435,12 @@ function useInstead(id: string, status: Status, onWebsite: () => void, onAgain: 
   });
   useFocusEffect(
     useCallback(() => {
-      if (status !== 'website' && status !== 'failed') return;
+      if (status !== 'website' && status !== 'gone' && status !== 'failed') return;
       const instead =
-        status === 'website'
+        status !== 'failed'
           ? { title: 'Open in browser', icon: 'browser' as const, testID: 'article_open' }
           : { title: 'Try again', testID: 'article_again' };
-      const onPress = () => (status === 'website' ? latest.current.onWebsite() : latest.current.onAgain());
+      const onPress = () => (status === 'failed' ? latest.current.onAgain() : latest.current.onWebsite());
       useReading.setState({ instead: { id, onPress, ...instead } });
       return () => {
         // The page that took this one's place may have put its own there already.
@@ -501,6 +526,11 @@ function Byline({ article, text, minutes }: { article: Article; text: ArticleTex
       <Txt kind="label" tone="muted" testID="article_facts">
         {facts}
       </Txt>
+      {text?.copy ? (
+        <Txt kind="label" tone="muted" testID="article_copy">
+          {`From the Internet Archive’s copy of ${sayDay(text.copy.at)}, as ${siteOf(article.link)} didn’t open.`}
+        </Txt>
+      ) : null}
     </View>
   );
 }
@@ -525,6 +555,8 @@ function Instead({ article, status, onPress }: { article: Article; status: Statu
           <Txt accessibilityRole="header" kind="title">
             {status === 'failed'
               ? 'The article won’t load'
+              : status === 'gone'
+              ? 'This page isn’t there'
               : isFilm(article)
               ? 'This one is a film'
               : `Read it on ${site}`}
@@ -532,8 +564,12 @@ function Instead({ article, status, onPress }: { article: Article; status: Statu
           <Txt tone="muted">
             {status === 'failed'
               ? 'Check your connection and try again.'
+              : status === 'gone'
+              ? `It didn’t open on ${site}, and the Internet Archive kept no copy.`
               : isFilm(article)
               ? `It plays on ${site}, in your browser.`
+              : isPdf(article.link)
+              ? 'It’s a PDF, and opens in your browser.'
               : 'This article can’t be shown here. It opens in your browser.'}
           </Txt>
           <Button

@@ -166,6 +166,12 @@ export const plainTitle = (title: string) =>
     .replace(/^(the|a|an) |[^\p{L}\p{N}\u0900-\u0903\u093a-\u094f\u0955-\u0957\u0962\u0963]/gu, '')
     .trim();
 
+/** "9 November 2026" */
+export const sayDay = (at: number) => {
+  const date = new Date(at);
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+};
+
 /** What a search compares: small letters without accents, and one kind of apostrophe. */
 export const plainWords = (text: string) =>
   text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").toLowerCase();
