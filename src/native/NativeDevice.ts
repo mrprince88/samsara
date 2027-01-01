@@ -4,6 +4,13 @@ export interface Spec extends TurboModule {
   notificationsEnabled(): boolean;
   openNotificationSettings(): void;
   copyText(text: string): void;
+  /** Resolves to a folder someone chose, as JSON: { uri, name }, or to an empty string if they closed the picker. */
+  chooseFolder(): Promise<string>;
+  /**
+   * Saves texts in a folder: { name, text }[] as JSON. Resolves to the names, as JSON, of those that are there already and
+   * say something else. Unless told to `replace` them, it leaves those alone.
+   */
+  saveTexts(folder: string, files: string, replace: boolean): Promise<string>;
   /** A time of day the way the phone writes it: "19:30", or "7:30 PM". */
   clockAt(at: number): string;
   /** Resolves to what was said, or an empty string if nothing was. Rejects without a recogniser. */

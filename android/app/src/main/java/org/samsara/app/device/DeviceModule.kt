@@ -60,23 +60,31 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
   private val fetching = Executors.newFixedThreadPool(4)
   private val client by lazy { OkHttpClient() }
   private var listening: Promise? = null
+  private var choosing: Promise? = null
 
-  private val onHeard = object : BaseActivityEventListener() {
+  private val onAnswer = object : BaseActivityEventListener() {
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-      if (requestCode != LISTEN) return
-      listening?.resolve(data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty())
-      listening = null
+      when (requestCode) {
+        LISTEN -> {
+          listening?.resolve(data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty())
+          listening = null
+        }
+        CHOOSE -> {
+          choosing?.resolve(data?.data?.takeIf { resultCode == Activity.RESULT_OK }?.let { sayFolder(context, it) }.orEmpty())
+          choosing = null
+        }
+      }
     }
   }
 
   override fun initialize() {
     super.initialize()
-    context.addActivityEventListener(onHeard)
+    context.addActivityEventListener(onAnswer)
     Washes.register(context)
   }
 
   override fun invalidate() {
-    context.removeActivityEventListener(onHeard)
+    context.removeActivityEventListener(onAnswer)
     background.shutdown()
     books.shutdown()
     fetching.shutdown()
@@ -111,6 +119,26 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     } catch (error: ActivityNotFoundException) {
       listening = null
       promise.reject("no_recogniser", "This device has no speech recogniser.", error)
+    }
+  }
+
+  override fun chooseFolder(promise: Promise) {
+    val activity = context.currentActivity ?: return promise.resolve("")
+    choosing?.resolve("")
+    choosing = promise
+    try {
+      activity.startActivityForResult(chooseFolderIntent(), CHOOSE)
+    } catch (error: ActivityNotFoundException) {
+      choosing = null
+      promise.reject("no_picker", "This device has no folder picker.", error)
+    }
+  }
+
+  override fun saveTexts(folder: String, files: String, replace: Boolean, promise: Promise) = background.execute {
+    try {
+      promise.resolve(JSONArray(saveTexts(context.contentResolver, folder.toUri(), JSONArray(files), replace)).toString())
+    } catch (error: Exception) {
+      promise.reject("not_saved", "The files couldn't be saved.", error)
     }
   }
 
@@ -382,5 +410,6 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     private const val SAMPLES = 64
     const val NAME = NativeDeviceSpec.NAME
     private const val LISTEN = 7302
+    private const val CHOOSE = 7303
   }
 }

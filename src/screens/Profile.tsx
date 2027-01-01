@@ -6,12 +6,14 @@ import { APP_VERSION } from '../config';
 import { Device } from '../native';
 import type { Nav } from '../nav/types';
 import { accountsEnabled, logOut, useAccount, useSignedIn } from '../state/account';
+import { useHighlightExport } from '../state/exporting';
 import { showMessage } from '../state/messages';
 import { setPrefs, usePrefs, type ThemeChoice } from '../state/prefs';
 import { radius, space, useColors } from '../theme';
 import { Button, Icon, Segmented, Toggle, Txt } from '../ui/base';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
+import { Dialog } from '../ui/overlay';
 import { Screen, TopBar } from '../ui/screen';
 
 const THEMES: { value: ThemeChoice; title: string; testID: string }[] = [
@@ -27,6 +29,7 @@ export function ProfileScreen() {
   const { appearance, hideAdult } = usePrefs();
   const signedIn = useSignedIn();
   const session = useAccount(s => s.session);
+  const { about, save, asking, question, answer } = useHighlightExport();
   const [notifications, setNotifications] = useState(() => Device.notificationsEnabled());
 
   useFocusEffect(
@@ -83,6 +86,7 @@ export function ProfileScreen() {
           checked={hideAdult}
           testID="hide_adult"
         />
+        <Row icon="pen" title="Export highlights" text={about} onPress={save} testID="export_highlights" />
         {signedIn ? (
           <Row
             icon="logout"
@@ -100,6 +104,16 @@ export function ProfileScreen() {
           Samsara {APP_VERSION}. Books and recordings come from the Internet Archive.
         </Txt>
       </ScrollView>
+      <Dialog
+        visible={asking}
+        title={question?.title ?? ''}
+        text={question?.text}
+        confirm="Replace"
+        onConfirm={() => answer(true)}
+        cancel={question?.keep}
+        onCancel={() => answer(false)}
+        danger
+      />
     </Screen>
   );
 }
