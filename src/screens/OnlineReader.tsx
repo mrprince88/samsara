@@ -5,6 +5,7 @@ import { getFile, pageOf, keepPage, useDetail } from '../data/library';
 import { onlinePageOf, onlineReaderUrl } from '../data/onlineReader';
 import type { Nav, Route } from '../nav/types';
 import { useDownload } from '../state/downloads';
+import { finishBook } from '../state/finished';
 import { useColors } from '../theme';
 import { IconButton } from '../ui/base';
 import { DownloadButton } from '../ui/DownloadButton';
@@ -73,7 +74,10 @@ export function OnlineReaderScreen() {
         url={url}
         onUrl={current => {
           const page = onlinePageOf(current);
-          if (page && fileId) keepPage(fileId, page);
+          if (!page || !fileId) return;
+          keepPage(fileId, page);
+          // How many pages there are is known of a book, but not of each issue of a series.
+          if (detail?.pages && !detail.inside && page >= detail.pages) finishBook(itemId, detail.title);
         }}
       />
       <Dialog

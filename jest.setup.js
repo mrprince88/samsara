@@ -13,6 +13,7 @@ jest.mock('./src/native', () => ({
     onSnapshot: () => {},
     progressOf: jest.fn(() => ''),
     heardIn: jest.fn(() => ''),
+    takeFinished: jest.fn(() => ''),
     setQueue: jest.fn(),
     artOf: jest.fn(() => ''),
     setArt: jest.fn(),

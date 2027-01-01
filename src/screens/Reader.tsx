@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getValue, setValue } from '../data/db';
 import type { Contents } from '../data/epub';
 import { wordsToFind, type Find } from '../data/find';
-import { getDetail, getFile, getOnlineCopy, keptPage, keepPage } from '../data/library';
+import { getDetail, getFile, getOnlineCopy, isLeftAtEnd, keptPage, keepPage } from '../data/library';
 import type { Highlight } from '../data/highlights';
 import {
   boxesOn,
@@ -38,6 +38,7 @@ import type { LookAt, Route } from '../nav/types';
 import { Device, Downloads, PdfView } from '../native';
 import { readAloud, readOn, useIsAloud, type AloudBook } from '../state/aloud';
 import { isFlowing, startDownload, useDownload } from '../state/downloads';
+import { finishBook } from '../state/finished';
 import { clearMessage, showMessage } from '../state/messages';
 import { usePlayer } from '../state/player';
 import type { HeardAt } from '../state/together';
@@ -394,7 +395,14 @@ function useWords({
       setWhole(text);
       const detail = getDetail(itemId, fileId);
       const bookOf = (scan: ScanText): AloudBook => ({
-        source: { key: fileId, kind: 'book', itemId, blocks: scan.paragraphs.length, pages: scan.pages },
+        source: {
+          key: fileId,
+          kind: 'book',
+          itemId,
+          blocks: scan.paragraphs.length,
+          pages: scan.pages,
+          partial: scan.only !== undefined,
+        },
         title,
         author: detail?.creator ?? '',
         cover: detail?.coverArt ?? '',
@@ -538,7 +546,15 @@ function PagesScreen({
     if (glance && !isFar(glance.page)) return;
     setGlance(null);
     keepPage(fileId, page, pages);
+    if (page >= pages) finishBook(itemId, title);
   };
+  // Few turn the empty pages at the end of a scan as well.
+  useEffect(
+    () => () => {
+      if (isLeftAtEnd(fileId)) finishBook(itemId, title);
+    },
+    [fileId, itemId, title],
+  );
   const turnTo = (page: number) => {
     setPlace({ page, pages: place?.pages ?? whole?.pages ?? page });
     setLook({ id: Date.now(), page, boxes: [] });

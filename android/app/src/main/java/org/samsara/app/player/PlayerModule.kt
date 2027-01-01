@@ -93,6 +93,7 @@ class PlayerModule(private val context: ReactApplicationContext) : NativePlayerS
   override fun snapshot(): WritableMap = last.toMap()
   override fun progressOf(itemId: String): String = store.progressOf(itemId)
   override fun heardIn(itemId: String): String = store.heardIn(itemId)
+  override fun takeFinished(): String = store.takeFinished()
 
   /** Counts what's been asked for, as texts take a moment to be put away and something else may be wanted by then. */
   @Volatile private var asked = 0

@@ -54,7 +54,7 @@ export function readOn(book: AloudBook) {
   if (at < 0) return;
   const tracks = all.map((track, i) => (i === at ? now : { ...track, art: now.art }));
   const { language } = queue.aloud;
-  const extended = { ...queue, tracks };
+  const extended = { ...queue, tracks, aloud: { ...book.source, language } };
   usePlayer.setState({ queue: extended, index: at });
   Player.readOn(JSON.stringify(extended), JSON.stringify({ language, paragraphs: book.text.words }), at);
 }

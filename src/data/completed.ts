@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { all, first, useLive, write } from './db';
+import { all, first, getValue, setValue, useLive, write } from './db';
 import { surnameOf } from './library';
 import type { Placed } from './lists';
 import { plainTitle } from './text';
@@ -10,14 +10,29 @@ import type { Item } from './types';
  * found, and every list it's on still has it.
  */
 
-export const setCompleted = (id: string, on: boolean, item: Item | null = null, now = Date.now()): void =>
-  on
-    ? write('completed', 'INSERT OR REPLACE INTO completed VALUES (?,?,?)', [
-        id,
-        item && JSON.stringify(bare(item)),
-        now,
-      ])
-    : write('completed', 'DELETE FROM completed WHERE id = ?', [id]);
+export function setCompleted(id: string, on: boolean, item: Item | null = null, now = Date.now()): void {
+  const kept = item && JSON.stringify(bare(item));
+  if (on) write('completed', 'INSERT OR REPLACE INTO completed VALUES (?,?,?)', [id, kept, now]);
+  else for (const one of sameAs(id)) write('completed', 'DELETE FROM completed WHERE id = ?', [one]);
+  const taken = takenBack().filter(one => one !== id);
+  if (!on || taken.length < takenBack().length) setValue(TAKEN_BACK, (on ? taken : [id, ...taken]).slice(0, 300));
+}
+
+/** What someone has said they aren't done with. It isn't completed by itself again. */
+const TAKEN_BACK = 'notCompleted';
+const takenBack = () => getValue<string[]>(TAKEN_BACK, []);
+export const isTakenBack = (id: string): boolean => {
+  const taken = takenBack();
+  return taken.length > 0 && sameAs(id).some(one => taken.includes(one));
+};
+
+/** A book on the lists and the archive's copies of it are one: whoever has read the copy has read the book. */
+const sameAs = (id: string): string[] => [
+  id,
+  ...all<Copy>('SELECT id, read, listen FROM entry_copies WHERE ? IN (id, read, listen)', [id]).flatMap(idsOf),
+];
+type Copy = Record<'id' | 'read' | 'listen', string | null>;
+const idsOf = ({ id, read, listen }: Copy) => [id, read, listen].filter(one => one !== null);
 
 /** Without all that its own page knows of it. */
 const bare = ({ itemId, title, creator, mediaType, coverArt, seconds, issues, part }: Item): Item => ({
@@ -31,8 +46,10 @@ const bare = ({ itemId, title, creator, mediaType, coverArt, seconds, issues, pa
   part,
 });
 
-export const isCompleted = (id: string): boolean => first('SELECT 1 FROM completed WHERE id = ?', [id]) !== null;
-export const useIsCompleted = (id: string): boolean => useLive(['completed'], () => isCompleted(id), [id]);
+export const isCompleted = (id: string): boolean =>
+  sameAs(id).some(one => first('SELECT 1 FROM completed WHERE id = ?', [one]) !== null);
+export const useIsCompleted = (id: string): boolean =>
+  useLive(['completed', 'entry_copies'], () => isCompleted(id), [id]);
 
 interface Row {
   id: string;
@@ -58,7 +75,6 @@ export interface Done {
 
 export const NOTHING_DONE: Done = { ids: new Map(), titles: new Map() };
 
-/** A book on the lists and the archive's copies of it count as one. */
 const COPIES = `SELECT id, read, listen FROM entry_copies WHERE id IN (SELECT id FROM completed)
   OR read IN (SELECT id FROM completed) OR listen IN (SELECT id FROM completed)`;
 const ENTRIES = `SELECT title, creator FROM entries WHERE id IN (SELECT id FROM completed)
@@ -68,8 +84,7 @@ export function whatsDone(): Done {
   const rows = completedRows();
   if (rows.length === 0) return NOTHING_DONE;
   const ids = new Map<string, true>(rows.map(({ id }) => [id, true]));
-  for (const copy of all<Record<'id' | 'read' | 'listen', string | null>>(COPIES))
-    for (const id of [copy.id, copy.read, copy.listen]) if (id) ids.set(id, true);
+  for (const id of all<Copy>(COPIES).flatMap(idsOf)) ids.set(id, true);
   const titles = new Map<string, string[]>();
   const books = [...rows.flatMap(({ item }) => item ?? []), ...all<Pick<Item, 'title' | 'creator'>>(ENTRIES)];
   for (const { title, creator } of books) {

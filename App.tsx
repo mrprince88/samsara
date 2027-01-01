@@ -9,7 +9,9 @@ import type { RootParams } from './src/nav/types';
 import { sync } from './src/state/account';
 import { useArticlesUpkeep } from './src/state/articles';
 import { useAppBook } from './src/state/book';
+import { watchPlayer } from './src/state/finished';
 import { useListsUpkeep } from './src/state/lists';
+import { useLowMessages } from './src/state/messages';
 import { useNuvioUpkeep } from './src/state/nuvio';
 import { checkNotices } from './src/state/notices';
 import { ThemeProvider, useColors, useIsDark } from './src/theme';
@@ -35,6 +37,16 @@ export default function App() {
         .catch(() => {});
     });
     return () => cancelIdleCallback(later);
+  }, []);
+  useEffect(() => {
+    let stop = () => {};
+    const later = requestIdleCallback(() => {
+      stop = watchPlayer();
+    });
+    return () => {
+      cancelIdleCallback(later);
+      stop();
+    };
   }, []);
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
@@ -92,5 +104,6 @@ function Screens() {
 function Messages() {
   const insets = useSafeAreaInsets();
   const dock = useDockHeight();
-  return <MessageHost bottom={(dock || insets.bottom) + 12} />;
+  const low = useLowMessages(s => s.low);
+  return <MessageHost bottom={((!low && dock) || insets.bottom) + 12} />;
 }

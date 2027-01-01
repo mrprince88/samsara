@@ -579,6 +579,15 @@ const partRead = (fileId: string) => {
   return place && place.pages > 0 ? Math.min(1, place.page / place.pages) : 0;
 };
 
+/** What comes after the last line of a book that was photographed: an empty page or two, and the cover. */
+const spareOf = (pages: number) => (pages >= 100 ? 3 : pages >= 10 ? 1 : 0);
+
+/** Whether a file was left at its end, or so near it that there's nothing left to read. */
+export function isLeftAtEnd(fileId: string): boolean {
+  const place = first<{ page: number; pages: number }>('SELECT page, pages FROM places WHERE fileId = ?', [fileId]);
+  return place !== null && place.pages > 0 && place.page >= place.pages - spareOf(place.pages);
+}
+
 export const useIssueToRead = (detail: ItemDetail | null) =>
   useLive(['places', 'kv'], () => (detail?.inside ? issueToRead(detail) : null), [detail]);
 

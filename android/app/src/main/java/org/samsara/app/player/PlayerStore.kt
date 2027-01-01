@@ -81,6 +81,20 @@ class PlayerStore(context: Context) {
   fun heardIn(itemId: String): String =
     heard.all.entries.filter { it.key.startsWith("$itemId/") }.joinToString("\n") { "${it.key}\t${it.value}" }
 
+  /** What was played to its end is kept until the app asks for it. It may not be there when that happens. */
+  fun saveFinished(item: MediaItem) {
+    val itemId = item.mediaMetadata.extras?.getString(ITEM_ID) ?: return
+    prefs.edit { putStringSet("finished", finished + itemId) }
+  }
+
+  private val finished get() = prefs.getStringSet("finished", null).orEmpty()
+
+  fun takeFinished(): String {
+    val ids = finished.joinToString("\n")
+    if (ids.isNotEmpty()) prefs.edit { remove("finished") }
+    return ids
+  }
+
   fun clearQueue() {
     prefs.edit {
       remove("queue")
@@ -116,7 +130,7 @@ class PlayerStore(context: Context) {
     private const val FASTEST = 2f
     private const val TO_THE_END = -1L
     private const val OPENING_MS = 10_000L
-    private const val CLOSING_MS = 30_000L
+    const val CLOSING_MS = 30_000L
 
     private fun JSONObject.toMediaItem(): MediaItem {
       // Asked for out here, as a Bundle has a getString of its own.

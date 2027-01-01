@@ -159,7 +159,10 @@ A book's page shows how it begins. For about a hundred well-known books the word
 
 - **Everything can be marked as completed** with the tick beside its bookmark (`CompletedRound` in `src/ui/PageActions.tsx`), and nothing picks it again: not the day's picks, the front and the shelves of each home, the day's articles, nor any button that picks one (`src/data/completed.ts`). Lists, search and bookmarks go on showing it.
 - **A book is done in all its editions.** A book on the curated lists and the archive's copies of it count as one, and so do books with the same title by the same author.
-- **Only someone's own press completes something.** An article that was read here to its end isn't picked again either, but it isn't on the page of what's completed.
+- **Reaching the end completes it too** (`src/state/finished.ts`), with a message that can undo it: the last lines of a book (before the terms that come with it) or an article, the last page of a scan or a comic, and the end of whatever plays, recorded or read aloud. Landing there from the contents or a search doesn't count. A scan may be left on the empty pages that come last, and a recording during its last 30 seconds.
+- **A series of comics is completed when all of its issues have been read**, and a show when all of its episodes have been heard.
+- **What someone took back isn't completed by itself again.** `notCompleted` in `kv` remembers that.
+- **The player writes down what ended** (`saveFinished` in `PlayerStore.kt`), as the app may be closed by then. It asks for that when it opens and whenever something stops.
 
 ### Looks
 

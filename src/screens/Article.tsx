@@ -48,6 +48,7 @@ import { Player } from '../native';
 import { readAloud, useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { useToday } from '../state/articles';
 import { useBookInView } from '../state/book';
+import { finish } from '../state/finished';
 import { usePlayer } from '../state/player';
 import { usePrefs } from '../state/prefs';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
@@ -325,6 +326,8 @@ function Page({ article }: { article: Article }) {
     const end = shown.endIndex >= blocks.length - 1;
     const part = end ? 1 : line <= 0 ? 0 : first / blocks.length;
     if (part > 0) keepPart(id, part);
+    // While it's read aloud, the voice says when it has come to the end.
+    if (end && spoken < 0) finish(id, article.title);
     glideTo(read, end ? 1 : (shown.endIndex + 1) / blocks.length, 400);
     setLeft(end ? 0 : minutesLeft(sums, [], first));
   };

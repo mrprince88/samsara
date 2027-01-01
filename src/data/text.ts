@@ -178,3 +178,7 @@ export const plainWords = (text: string) =>
 
 /** For a line of a few facts, which should end between two of them and not in the middle of "30 min". */
 export const unbroken = (fact: string) => fact.replace(/ /g, '\u00a0');
+
+/** Cut between two words, if it's longer than this many letters. */
+export const shorten = (text: string, most: number): string =>
+  text.length <= most ? text : `${text.slice(0, most).replace(/[\s,.:;–—-]+\S*$/, '')}…`;

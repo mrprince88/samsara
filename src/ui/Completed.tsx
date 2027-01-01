@@ -1,16 +1,10 @@
 import React from 'react';
-import { setCompleted, useIsCompleted } from '../data/completed';
+import { useIsCompleted } from '../data/completed';
 import type { Item } from '../data/types';
-import { showMessage } from '../state/messages';
+import { complete } from '../state/finished';
 import { useColors } from '../theme';
 import { IconButton } from './base';
 import { Burst } from './motion';
-
-/** `item` is what's known of it, if it's one of the archive's. */
-export function complete(id: string, on: boolean, item?: Item) {
-  setCompleted(id, on, item);
-  showMessage(on ? 'Completed. It won’t be picked for you again.' : 'Not completed any more');
-}
 
 /** The same words wherever it can be pressed. Without a name, it's that of the page it's on. */
 export const completedLabel = (on: boolean, name?: string) =>

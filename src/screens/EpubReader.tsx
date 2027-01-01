@@ -18,9 +18,11 @@ import { loadBeginning, loadBook } from '../data/openBook';
 import { recordingOf } from '../data/twins';
 import { chapterAt, chapterName, minutesInto, minutesLeft, sayMinutes } from '../data/place';
 import { formatSize } from '../data/text';
+import { endOfBook } from '../data/textBook';
 import type { LookAt } from '../nav/types';
 import { Device, Downloads, SelectView } from '../native';
 import { readAloud, useFollow, useIsAloud, useSpoken } from '../state/aloud';
+import { finishBook } from '../state/finished';
 import { showMessage } from '../state/messages';
 import { usePlayer } from '../state/player';
 import { usePrefs } from '../state/prefs';
@@ -171,6 +173,7 @@ export function EpubReader({
   const book = ready?.book;
   const sums = useMemo(() => (book ? minutesInto(book.blocks) : [0]), [book]);
   const contents = book?.contents ?? NO_CONTENTS;
+  const end = useMemo(() => (book ? endOfBook(book.blocks) : 0), [book]);
   const chapter = chapterAt(contents, place);
   // Some contents list no more than a preface. Hours are left in the book then, not in the chapter.
   const ofBook = contents.length < 2 || minutesLeft(sums, contents, contents[chapter]?.index ?? 0) > LONGEST_CHAPTER;
@@ -178,9 +181,12 @@ export function EpubReader({
   // While it's read aloud the page goes along with the voice, until someone turns to another one.
   const led = useRef(true);
   const byHand = useRef(false);
+  /** Whoever goes to the last chapter from the contents hasn't read it yet. */
+  const jumped = useRef(false);
   /** `part` is how far into the paragraph, from 0 to 1. A long one doesn't fit on the screen. */
   const goTo = (index: number, part = 0) => {
     setGlance(null);
+    jumped.current = true;
     if (reader) setLanded({ block: index, time: Date.now(), wait: listing ? SHEET_CLOSED : undefined });
     led.current = false;
     setPlace(index);
@@ -311,6 +317,8 @@ export function EpubReader({
   const arrive = (first: number, last: number) => {
     setPlace(first);
     byHand.current = false;
+    const skipped = jumped.current;
+    jumped.current = false;
     if (lit && (lit.block < first - 1 || lit.block > last)) setLit(null);
     if (!ready?.whole) return;
     glideTo(read, (last + 1) / ready.book.blocks.length, 500);
@@ -320,6 +328,8 @@ export function EpubReader({
     setGlance(null);
     // The voice is further on than the top of the page.
     keepPage(fileId, (spoken >= first && spoken <= last ? spoken : first) + 1, ready.book.blocks.length);
+    // While it's read aloud, the voice says when it has come to the end.
+    if (!skipped && spoken < 0 && last >= end - 1) finishBook(itemId, title);
   };
 
   const controls = ready ? (

@@ -44,6 +44,8 @@ export interface AloudSource {
   blocks: number;
   /** For a scan: how many pages it has. */
   pages?: number;
+  /** There's more of it, which is still on its way. */
+  partial?: boolean;
   /** The language it's read in: two letters. */
   language: string;
 }

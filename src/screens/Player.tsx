@@ -1,5 +1,5 @@
-import { useNavigation } from '@react-navigation/native';
-import React, { useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -17,6 +17,7 @@ import { formatClock, sayClock } from '../data/text';
 import { Player } from '../native';
 import { openItem, openSearch } from '../nav/actions';
 import type { Nav } from '../nav/types';
+import { useLowMessages } from '../state/messages';
 import { useCurrentTrack, usePlayer, usePosition, type Track } from '../state/player';
 import { setPrefs, usePrefs } from '../state/prefs';
 import { openAloud, readFromHere } from '../state/together';
@@ -32,7 +33,18 @@ import { PlaySettings } from '../ui/PlaySettings';
 import { Screen } from '../ui/screen';
 import { useReadFirst } from '../ui/voice';
 
+/** A message would be over the play button otherwise. */
+function useMessagesBelow() {
+  useFocusEffect(
+    useCallback(() => {
+      useLowMessages.setState({ low: true });
+      return () => useLowMessages.setState({ low: false });
+    }, []),
+  );
+}
+
 export function PlayerScreen() {
+  useMessagesBelow();
   const navigation = useNavigation<Nav>();
   const track = useCurrentTrack();
   const { height } = useWindowDimensions();

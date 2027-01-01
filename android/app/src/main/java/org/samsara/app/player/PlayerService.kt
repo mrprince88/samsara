@@ -148,8 +148,23 @@ class PlayerService : MediaSessionService() {
     store.savePlace(player.currentMediaItemIndex, item, position, duration)
     episode = if (isEpisode) PlayerStore.Heard(item.mediaId, position, duration) else null
     if (before != null && before.id != episode?.id) store.saveHeard(before)
-    if (!going) episode?.let(store::saveHeard)
+    if (going) return
+    episode?.let(store::saveHeard)
+    if (isEpisode) tellEnded() else if (isClosing(item, position, duration)) finish(item)
   }
+
+  private fun finish(item: MediaItem) {
+    store.saveFinished(item)
+    tellEnded()
+  }
+
+  /** The app hears of a pause before this has written down what has ended by it, so it's told to look again. */
+  private fun tellEnded() = tell { putLong(ENDED_AT, System.currentTimeMillis()) }
+
+  /** Whoever stops during the last words of a recording, which say who made it, has heard it all. */
+  private fun isClosing(item: MediaItem, position: Long, duration: Long) =
+    player.repeatMode == Player.REPEAT_MODE_OFF && !player.hasNextMediaItem() && !PlayerStore.isAloud(listOf(item)) &&
+      duration > 4 * PlayerStore.CLOSING_MS && position >= duration - PlayerStore.CLOSING_MS
 
   private fun setSleepTimer(minutes: Double) {
     handler.removeCallbacks(sleep)
@@ -215,6 +230,7 @@ class PlayerService : MediaSessionService() {
       if (playbackState != Player.STATE_ENDED || its !== player || player.currentMediaItem == null) return
       // The book is finished: rest at its beginning, ready to start over.
       savePlace()
+      player.currentMediaItem?.takeIf { episode == null }?.let(::finish)
       val itemId = player.currentMediaItem?.mediaMetadata?.extras?.getString(PlayerStore.ITEM_ID)
       player.pause()
       player.seekTo(0, 0)
@@ -294,6 +310,7 @@ class PlayerService : MediaSessionService() {
     /** Which paragraph is being read aloud, or -1. */
     const val PARAGRAPH = "paragraph"
 
+    private const val ENDED_AT = "endedAt"
     private const val SAVE_EVERY_MS = 5_000L
     const val RESTART_AFTER_MS = 5_000L
     const val SKIP_MS = 10_000L

@@ -31,6 +31,8 @@ export interface Spec extends TurboModule {
    * heard to its end.
    */
   heardIn(itemId: string): string;
+  /** The items that were played to their end since this was last asked, each on a line of its own. */
+  takeFinished(): string;
 
   setQueue(queueJson: string, index: CodegenTypes.Int32, positionMs: number, play: boolean): void;
   /**
