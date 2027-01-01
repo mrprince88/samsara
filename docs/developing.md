@@ -183,9 +183,11 @@ A book's page shows how it begins. For about a hundred well-known books the word
 ### How things move
 
 - **There's one way of moving,** in `src/ui/motion.tsx`: one curve that never overshoots, and one time each for what opens, shuts and moves. Android's own part of it is in `res/anim` and `res/interpolator`. The files there have the names of react-native-screens' own and take their place, so look at them again after updating that.
-- **What's pressed turns into what it opens, and back again.** A cover flies to its page (`src/ui/flight.tsx`), and so does an article's card. A book opens out of its cover (`src/ui/Pages.tsx`, `src/ui/Opening.tsx`), and the bar grows into the player (`src/ui/Rising.tsx`), also under a finger. Plain pages, such as the settings, only fade in.
+- **What's pressed turns into what it opens, and back again.** A cover flies to its page (`src/ui/flight.tsx`), and so does an article's card. A book opens out of its cover (`src/ui/Pages.tsx`, `src/ui/Opening.tsx`), and the bar grows into the player (`src/ui/Rising.tsx`), also under a finger. Headings, tiles, rows, chips and buttons open the same way: wrap them in `Opener` (`src/ui/Opener.tsx`). Only the profile, the settings and what the bookmark in the header opens have nothing to come out of, and fade in.
+- **Another tab, or what a search finds, isn't a page of its own.** `flyAway` and `flyHome` in `src/state/flight.ts` remember where it was opened from. Going back while it's still on its way waits until it has arrived.
+- **The line under the parts of a home glides** from one to the next (`src/ui/PartNames.tsx`), and the search bar grows out of its button (`src/nav/Tabs.tsx`).
 - **The cover on a book's page does what its main button does** (`useStart` in `src/ui/starting.ts`), and both show that it's on its way (`src/state/start.ts`).
-- **All of it runs on the native side,** and holds still when the device is set to remove animations. Don't read a place on the screen from a view that's being animated: measure a plain one around it.
+- **All of it runs on the native side,** and holds still when the device is set to remove animations. Don't read a place on the screen from a view that's being animated: measure a plain one around it. Never let a view change between an animated value and a plain one either: Android keeps the last animated one.
 
 ### Rules worth keeping
 
