@@ -2,7 +2,7 @@ import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 import { articlesApi } from '../config';
 import { isSubject, subjectFor, SUBJECTS, type Subject } from '../theme/subjects';
 import { all, first, getValue, setValue, useLive, write, writeBatch } from './db';
-import { readArticle, type Block } from './epub';
+import { placeLinks, readArticle, type Block } from './epub';
 import { getJson } from './http';
 import type { PageCopy } from './pageCopy';
 import { decodeEntities, MONTHS, plainWords } from './text';
@@ -281,11 +281,15 @@ const AD_LABEL = /^(?:advertisements?|ad|sponsored)$/i;
 
 /** What the reader shows of a website's text. Titles are repeated at its beginning, and lines are left over at its end. */
 export function textOf(html: string, author: string, title: string): ArticleText {
-  const blocks = readArticle(html).filter(block => !('text' in block && AD_LABEL.test(block.text.trim())));
+  const all = readArticle(html);
+  const blocks = all.filter(block => !('text' in block && AD_LABEL.test(block.text.trim())));
   const [top] = blocks;
   if (top?.type === 'heading' && plainWords(top.text) === plainWords(title)) blocks.shift();
   while (blocks[blocks.length - 1]?.type === 'rule') blocks.pop();
-  return { author: author.replace(/^by\s+/i, ''), blocks };
+  // What has gone from above a place has moved it up.
+  const stays = new Set(blocks);
+  const moved = placeLinks(blocks, place => all.slice(0, Number(place)).filter(block => stays.has(block)).length);
+  return { author: author.replace(/^by\s+/i, ''), blocks: moved };
 }
 
 /**

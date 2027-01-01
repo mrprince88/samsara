@@ -75,8 +75,8 @@ const LAYOUTS = [
     `CREATE TABLE entry_copies (id TEXT PRIMARY KEY, read TEXT, listen TEXT, at INTEGER NOT NULL) WITHOUT ROWID`,
   ],
   [
-    // Code used to be kept as if it were a paragraph, and only code has lines. Such an article is fetched again.
-    "DELETE FROM article_texts WHERE json LIKE '%\\n%'",
+    // Texts used to be kept without their links, and code as if it were a paragraph. They're fetched again when opened.
+    "DELETE FROM article_texts WHERE json <> 'null'",
   ],
 ];
 

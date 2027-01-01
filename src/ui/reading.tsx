@@ -31,6 +31,13 @@ export function usePaper() {
   return PAPERS[usePrefs(s => s.readerPaper) ?? (dark ? 'night' : 'white')];
 }
 
+/** What stands out from the text: the colour of the page, or on paper that it wasn't made for, the ink. */
+export function useLight(): string {
+  const { ink, dark } = usePaper();
+  const colors = useColors();
+  return colors.dark === dark ? colors.accent : ink;
+}
+
 /** The type chosen to read in. */
 export function useReadingType() {
   const [fontSize, lineHeight] = SIZES[usePrefs(s => s.readerStep)] ?? SIZES[2];

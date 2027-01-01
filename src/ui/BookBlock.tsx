@@ -5,6 +5,7 @@ import { Device } from '../native';
 import { space, useColors } from '../theme';
 import { Txt } from './base';
 import { Code } from './Code';
+import { Linked } from './Linked';
 import { glideTo } from './motion';
 import { usePaper, useReadingType } from './reading';
 import { useReadFirst } from './voice';
@@ -61,6 +62,7 @@ export function BlockView({
   washes,
   readFirst,
   onPaint,
+  onFollow,
 }: {
   block: Block;
   dir: string;
@@ -72,11 +74,19 @@ export function BlockView({
   readFirst?: Landed;
   /** Given with a screen reader on, which can't hold a word: highlights the whole of it. */
   onPaint?: () => void;
+  /** Somewhere a link leads. Without it they're only words. */
+  onFollow?: (href: string) => void;
 }) {
   const colors = useColors();
   const { ink } = usePaper();
   const { fontFamily, fontSize, lineHeight } = useReadingType();
   const first = useReadFirst(readFirst?.time, readFirst?.wait);
+  const words =
+    'links' in block && block.links && onFollow ? (
+      <Linked text={block.text} links={block.links} onFollow={onFollow} />
+    ) : 'text' in block ? (
+      <Washed text={block.text} washes={washes} />
+    ) : null;
   const painting = onPaint && { accessibilityActions: PAINTING, onAccessibilityAction: onPaint };
   switch (block.type) {
     case 'heading':
@@ -90,7 +100,7 @@ export function BlockView({
             { fontFamily, color: ink, fontSize: fontSize * 1.35, lineHeight: Math.round(lineHeight * 1.25) },
           ]}
         >
-          <Washed text={block.text} washes={washes} />
+          {words}
         </Txt>
       );
     case 'text':
@@ -100,7 +110,7 @@ export function BlockView({
           {...painting}
           style={[styles.paragraph, washes && styles.washed, { fontFamily, fontSize, lineHeight, color: ink }]}
         >
-          <Washed text={block.text} washes={washes} />
+          {words}
         </Txt>
       );
     case 'code':

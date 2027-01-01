@@ -23,7 +23,7 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 - **Bookmark anything.** Books, comics, articles, audiobooks, podcasts, films and talks wait behind the same bookmark at the top of every page, and on a shelf of their own where they belong.
 - **Tune in to old radio.** 45 shows from the 1930s to the 1960s, from Gunsmoke to X Minus One, with nearly 10,000 episodes sorted by year.
 - **Read and listen in Hindi.** Premchand, Manto, Tagore and many more, and you can search in Hindi or English letters.
-- **Read an article a day, or eight.** Every morning there are eight to choose from, on subjects from philosophy to politics, by Aeon, The New Yorker, Nautilus and others. They open as clean pages with their own pictures, and those that only their website shows open in your browser. Browse the rest by subject, search them, and bookmark the ones you like. Code keeps its lines. What you've opened stays for a week, without a connection too.
+- **Read an article a day, or eight.** Every morning there are eight to choose from, on subjects from philosophy to politics, by Aeon, The New Yorker, Nautilus and others. They open as clean pages with their own pictures, and those that only their website shows open in your browser. Browse the rest by subject, search them, and bookmark the ones you like. Links lead on, footnotes are a tap away, and code keeps its lines. What you've opened stays for a week, without a connection too.
 - **Go offline.** Download a book or a whole audiobook and take it with you.
 
 The app takes its colours from the cover in front of you, so it looks a little different with every book.

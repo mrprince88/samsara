@@ -355,6 +355,11 @@ function Page({ article }: { article: Article }) {
   };
 
   const website = () => openWebsite(text?.copy?.link ?? article.link, paper.dark ? DARK_BAR : LIGHT_BAR);
+  const follow = (href: string) => {
+    if (!href.startsWith('#')) return openWebsite(href, paper.dark ? DARK_BAR : LIGHT_BAR);
+    led.current = false;
+    list.current?.scrollToIndex({ index: Number(href.slice(1)), animated: true, viewOffset: -(insets.top + BAR) });
+  };
   useInstead(id, unsure && status === 'waiting' ? 'website' : status, website, again);
   // They may have stepped aside for a text that isn't there any more.
   useEffect(() => {
@@ -409,7 +414,7 @@ function Page({ article }: { article: Article }) {
           renderItem={({ item, index }) => (
             <View style={{ paddingHorizontal: margin }}>
               <Heard index={index} spoken={spoken}>
-                <BlockView block={item} dir="" width={width - margin * 2} />
+                <BlockView block={item} dir="" width={width - margin * 2} onFollow={follow} />
               </Heard>
             </View>
           )}

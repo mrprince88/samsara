@@ -2,8 +2,15 @@ import type { AnyNode, Element } from 'domhandler';
 import { DomUtils, parseDocument, Parser } from 'htmlparser2';
 import { tidyCode } from './code';
 
+/** Words of an article that lead somewhere: to a website, or as "#12" to a block further up or down. */
+export interface Link {
+  from: number;
+  to: number;
+  href: string;
+}
+
 export type Block =
-  | { type: 'heading' | 'text'; text: string }
+  | { type: 'heading' | 'text'; text: string; links?: Link[] }
   /** Part of a program, on a website. Its lines are as long as they are, and set in as they were. */
   | { type: 'code'; text: string }
   /**
@@ -107,6 +114,8 @@ interface Open {
   keepsLines: boolean;
   /** What its lines begin with, in verse. */
   margin: string;
+  /** Where its words lead. */
+  href: string;
 }
 
 const PAGE: Open = {
@@ -117,6 +126,7 @@ const PAGE: Open = {
   whole: false,
   keepsLines: false,
   margin: '',
+  href: '',
 };
 
 /** Goes through a page once, adding what there is to read to `blocks`. */
@@ -129,6 +139,8 @@ class PageReader {
   private line = '';
   private margin = '';
   private afterBreak = false;
+  /** Those in the block so far, each by its line and where it is in that. */
+  private links: (Link & { line: number })[] = [];
   /** What there is so far of a program, and how many elements it's in. */
   private code: { text: string; within: number } | null = null;
 
@@ -176,7 +188,7 @@ class PageReader {
       if (this.online && name === 'pre') this.code = { text: '', within: this.open.length };
     }
     // Asked for again, because a heading may just have ended.
-    const { heading, whole, keepsLines, margin } = this.inside;
+    const { heading, whole, keepsLines, margin, href } = this.inside;
     this.open.push({
       name,
       skipped,
@@ -185,6 +197,7 @@ class PageReader {
       whole: whole || stanza || HEADING.test(name),
       keepsLines: keepsLines || name === 'pre',
       margin: setIn ? '\u2002'.repeat(Math.min(Number(setIn[1]), MOST_SET_IN) / 2) : margin,
+      href: this.online && name === 'a' ? leadsTo(attribs.href) : href,
     });
   }
 
@@ -259,9 +272,20 @@ class PageReader {
     let added = text.replace(/[ \t\n\r\f]+/g, ' ');
     if (added.startsWith(' ') && (!this.line || this.line.endsWith(' '))) added = added.slice(1);
     if (!added) return;
-    if (!this.line) this.margin = this.inside.margin;
+    const { margin, href } = this.inside;
+    if (!this.line) this.margin = margin;
+    if (href) this.addLink(href, added.length);
     this.line += added;
     this.afterBreak = false;
+  }
+
+  /** The next letters lead somewhere. Part of them may be in an element of its own. */
+  private addLink(href: string, letters: number) {
+    const line = this.lines.length;
+    const from = this.line.length;
+    const last = this.links[this.links.length - 1];
+    if (last?.line === line && last.to === from && last.href === href) last.to += letters;
+    else this.links.push({ line, from, to: from + letters, href });
   }
 
   private endLine() {
@@ -269,6 +293,27 @@ class PageReader {
     const line = whole ? this.line.trim() : this.line.trimEnd();
     if (line || !whole) this.lines.push(whole ? this.margin + line : line);
     this.line = '';
+  }
+
+  /** Where the links are in the whole text, of which the first `cut` letters are gone. */
+  private endLinks(text: string, cut: number): { links: Link[] } | null {
+    const { links, lines } = this;
+    if (links.length === 0) return null;
+    this.links = [];
+    const starts: number[] = [];
+    let start = -cut;
+    for (const line of lines) {
+      starts.push(start);
+      start += line.length + 1;
+    }
+    const placed = links.flatMap(({ line, from, to, href }) => {
+      if (line >= lines.length) return [];
+      const first = Math.max(0, starts[line] + from);
+      const words = text.slice(first, Math.max(first, starts[line] + to));
+      const begins = first + words.length - words.trimStart().length;
+      return words.trim() ? [{ from: begins, to: begins + words.trim().length, href }] : [];
+    });
+    return placed.length > 0 ? { links: placed } : null;
   }
 
   /** What's in an element of its own is on a line of its own, and there's no empty one before it. */
@@ -290,7 +335,8 @@ class PageReader {
     const text = this.lines.join('\n');
     // A stanza has no empty lines, and its first may be set in.
     const tidy = whole ? text : text.trim();
-    if (tidy) this.blocks.push({ type: heading ? 'heading' : 'text', text: tidy });
+    const links = this.endLinks(tidy, whole ? 0 : text.length - text.trimStart().length);
+    if (tidy) this.blocks.push({ type: heading ? 'heading' : 'text', text: tidy, ...links });
     this.lines = [];
   }
 
@@ -326,11 +372,19 @@ class PageReader {
     const count = blocks.length - start;
     if (count < 2 || count > cells.length) return;
     if (cells.some((from, i) => (cells[i + 1] ?? blocks.length) - from > 1)) return;
-    const texts = blocks
-      .slice(start)
-      .flatMap(block => (block.type === 'text' ? [block.text.replace(/\s*\n\s*/g, ' ')] : []));
-    if (texts.length < count) return;
-    blocks.splice(start, count, { type: 'text', text: texts.join('  ') });
+    const row = blocks.slice(start).flatMap(block => (block.type === 'text' ? [block] : []));
+    if (row.length < count) return;
+    const onOneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ');
+    let text = '';
+    const links: Link[] = [];
+    for (const cell of row) {
+      if (text) text += '  ';
+      const before = text.length;
+      const place = (letter: number) => before + onOneLine(cell.text.slice(0, letter)).length;
+      for (const { from, to, href } of cell.links ?? []) links.push({ from: place(from), to: place(to), href });
+      text += onOneLine(cell.text);
+    }
+    blocks.splice(start, count, { type: 'text', text, ...(links.length > 0 ? { links } : null) });
     for (let i = anchors.length - 1; i >= 0 && anchors[i][1] > start; i--) anchors[i][1] = start;
   }
 }
@@ -339,11 +393,33 @@ class PageReader {
 const isUnseenList = (name: string, attribs: Record<string, string>) =>
   name === 'nav' && ('hidden' in attribs || /\b(?:page-list|landmarks)\b/.test(attribs['epub:type'] ?? ''));
 
-/** The text of an article, with the pictures its website has for it. */
+/** Websites, and places on the same page. Anything else would do something nobody expects. */
+function leadsTo(href = ''): string {
+  const link = href.trim();
+  return /^(?:https?:\/\/|#)./i.test(link) ? link : '';
+}
+
+/** Gives the links within an article another place to lead to. One without any is only words. */
+export const placeLinks = (blocks: readonly Block[], placeOf: (place: string) => number | undefined): Block[] =>
+  blocks.map(block => {
+    if (!('links' in block) || !block.links) return block;
+    const { links: old, ...rest } = block;
+    const links = old.flatMap(link => {
+      if (!link.href.startsWith('#')) return [link];
+      const place = placeOf(link.href.slice(1));
+      return place === undefined ? [] : [{ ...link, href: `#${place}` }];
+    });
+    return links.length > 0 ? { ...rest, links } : rest;
+  });
+
+/** The text of an article, with its links and the pictures its website has for it. */
 export function readArticle(source: string): Block[] {
   const blocks: Block[] = [];
-  new PageReader('', blocks, true).read(source);
-  return blocks;
+  const anchors = new PageReader('', blocks, true).read(source);
+  return placeLinks(blocks, id => {
+    const index = anchors.get(id) ?? anchors.get(decode(id));
+    return index === undefined || index >= blocks.length ? undefined : index;
+  });
 }
 
 /** A book that is one web page. */

@@ -1,4 +1,4 @@
-import type { Block, Contents } from './epub';
+import type { Block, Contents, Link } from './epub';
 import { chapterName } from './place';
 import { endOfBook } from './textBook';
 
@@ -19,10 +19,24 @@ export function romanNumber(text: string): number {
   }, 0);
 }
 
+/** The number or sign of a footnote. */
+const NOTE_MARK = /^[[(]?(?:\d{1,3}|[*†‡§]+|[↩↑^][\uFE0E\uFE0F]?)[\])]?$/u;
+/** Spelled out letter by letter, an address takes half a minute. */
+const ADDRESS = /\b(?:https?:\/\/)(?:www\.)?([^\s/?#]+)[^\s]*/gi;
+
+/** Without the marks that lead to footnotes, and back from them. */
+function withoutMarks({ text, links = [] }: { text: string; links?: readonly Link[] }): string {
+  let said = text;
+  for (const { from, to, href } of [...links].reverse())
+    if (href.startsWith('#') && NOTE_MARK.test(text.slice(from, to))) said = said.slice(0, from) + said.slice(to);
+  return said;
+}
+
 /** What a voice says of a block, which may be nothing. */
 export function spokenText(block: Block): string {
   if (block.type !== 'heading' && block.type !== 'text') return '';
-  let text = block.text
+  let text = withoutMarks(block)
+    .replace(ADDRESS, '$1')
     // Marks of footnotes, pages and pictures that only mean something to the eye.
     .replace(/\[(?:illustration|image|blank page|pg|page|\d+|[*†‡])[^\]]*\]/gi, ' ')
     .replace(/(?<![\p{L}\p{N}])[_*=~]+|[_*=~]+(?![\p{L}\p{N}])/gu, '')

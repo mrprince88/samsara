@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { isProse, partsOfCode } from '../data/code';
-import { radius, useColors } from '../theme';
+import { radius } from '../theme';
 import { Txt } from './base';
-import { usePaper, useReadingType } from './reading';
+import { useLight, usePaper, useReadingType } from './reading';
 
 /** Beside the letters of the text, those of a program look larger than they are. */
 const SMALLER = 0.76;
@@ -11,13 +11,11 @@ const SMALLER = 0.76;
 /** Part of a program, as it was written. A line that's too long isn't broken: the whole of it moves aside under a finger. */
 export function Code({ text, style }: { text: string; style?: StyleProp<ViewStyle> }) {
   const { ink, dark } = usePaper();
-  const colors = useColors();
   const { fontSize } = useReadingType();
   const parts = useMemo(() => partsOfCode(text), [text]);
   const prose = useMemo(() => isProse(text), [text]);
   const size = Math.round(fontSize * SMALLER * 2) / 2;
-  // The colour of the page is made for the app's own ground. On other paper the ink has to do.
-  const light = colors.dark === dark ? colors.accent : ink;
+  const light = useLight();
   const look = {
     plain: null,
     word: { color: light, fontWeight: '700' },

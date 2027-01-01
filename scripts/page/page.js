@@ -176,6 +176,11 @@
       const small = Number(img.getAttribute('width')) || Infinity;
       if (!/^https:/.test(img.src) || small < 120) img.remove();
     });
+    // A place on this same page, however the website writes it.
+    all('a[href]', body).forEach(link => {
+      const { href, hash } = link;
+      if (hash && href.slice(0, -hash.length) === location.href.split('#')[0]) link.setAttribute('href', hash);
+    });
     return {
       html: body.innerHTML,
       words: body.textContent.split(/\s+/).filter(Boolean).length,
