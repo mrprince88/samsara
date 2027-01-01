@@ -171,7 +171,12 @@ function useText(article: Article) {
         // What has arrived is here to stay.
         if (got.current) return;
         if (copy || isCopy(article.link)) return setStatus('failed');
+        // What a website sells isn't taken from elsewhere.
+        if (unsure) return setStatus('website');
         return lookForPage();
+      case 'failed':
+        setAsking(0);
+        if (!got.current) setStatus('failed');
     }
   };
   const again = () => {
@@ -475,7 +480,7 @@ function Hero({
   const { ground, ink } = subjectLook(article.subject);
   const first = useReadFirst(article.id);
   const larger = Math.min(fontScale, 1.3);
-  const across = Math.min(width, 700) - 44;
+  const across = Math.min(width, 700) - space.l * 2;
   // The page is for reading: its title doesn't need to shout as it does on a card.
   const { size } = cardTitleSize(article.title, across * 0.92, larger);
   const large = Math.min(size, 46);
@@ -849,7 +854,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   strong: { fontWeight: '600' },
   hero: { overflow: 'hidden', borderBottomLeftRadius: 26, borderBottomRightRadius: 26 },
-  heroWords: { width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: 22, paddingBottom: 22 },
+  heroWords: { width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: space.l, paddingBottom: 22 },
   subject: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 28 },
   title: { marginTop: 10, fontWeight: '800' },
   source: { marginTop: space.m, fontWeight: '500' },

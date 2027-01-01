@@ -33,5 +33,15 @@ export const safeLink = (link: string) => link.replace(/^http:\/\//i, 'https://'
 /** What the browser shows and a page for reading can't. */
 export const isPdf = (link: string) => /\.pdf(?:[?#]|$)|^https?:\/\/arxiv\.org\/pdf\//i.test(link);
 
-/** What a website answers when it doesn't have the page, or is broken. Any other refusal is its own business. */
-export const isGone = (status: number) => status === 404 || status === 410 || status >= 500;
+/**
+ * What a website answers when it doesn't have the page, or is broken. Any other refusal is its own business, and so is
+ * 503, which some say to whoever they turn away.
+ */
+export const isGone = (status: number) => status === 404 || status === 410 || (status >= 500 && status !== 503);
+
+/**
+ * What the browser says when there's no such website any more, or none that can be trusted. One that only stays silent or
+ * hangs up isn't meant: it may be turning its visitor away.
+ */
+export const isNowhere = (error: string) =>
+  /ERR_(?:NAME_NOT_RESOLVED|CONNECTION_REFUSED|SSL_|CERT_)|^SSL error/.test(error);

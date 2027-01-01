@@ -1,4 +1,4 @@
-import { copyOfPage, isCopy, isGone, isPdf, safeLink } from '../src/data/pageCopy';
+import { copyOfPage, isCopy, isGone, isNowhere, isPdf, safeLink } from '../src/data/pageCopy';
 
 const LINK = 'http://gone.example/one/';
 const fetchMock = jest.fn();
@@ -38,8 +38,14 @@ test('without a connection nobody knows', async () => {
 });
 
 test('only a page that is not there is looked for elsewhere, and not one that asks for something', () => {
-  expect([404, 410, 500, 503].every(isGone)).toBe(true);
-  expect([200, 401, 402, 403, 429].some(isGone)).toBe(false);
+  expect([404, 410, 500, 522].every(isGone)).toBe(true);
+  expect([200, 401, 402, 403, 429, 503].some(isGone)).toBe(false);
+  expect(
+    ['net::ERR_NAME_NOT_RESOLVED', 'net::ERR_SSL_PROTOCOL_ERROR', 'SSL error: Hostname mismatch'].every(isNowhere),
+  ).toBe(true);
+  expect(['net::ERR_TIMED_OUT', 'net::ERR_CONNECTION_RESET', 'net::ERR_INTERNET_DISCONNECTED'].some(isNowhere)).toBe(
+    false,
+  );
 });
 
 test('an address is opened safely, and a PDF by the browser', () => {
