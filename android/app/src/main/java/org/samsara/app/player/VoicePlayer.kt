@@ -180,6 +180,7 @@ class VoicePlayer(
     prepared = true
     error = null
     retried = false
+    if (listening) presence.begin()
     if (items.isNotEmpty()) goOn()
     return done()
   }
@@ -227,12 +228,13 @@ class VoicePlayer(
     engine?.shutdown()
     engine = null
     engineReady = false
+    presence.rest()
     return done()
   }
 
   override fun handleRelease(): ListenableFuture<*> {
     want(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-    return handleStop()
+    return handleStop().also { presence.end() }
   }
 
   /* ---- Reading ---- */
@@ -490,6 +492,7 @@ class VoicePlayer(
     }
   }
   private var listening = false
+  private val presence = Presence(ATTRIBUTES.platformAudioAttributes)
 
   /** False if something else, such as a call, may not be talked over. */
   @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -500,7 +503,9 @@ class VoicePlayer(
     if (on) {
       val gone = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
       ContextCompat.registerReceiver(context, unplugged, gone, ContextCompat.RECEIVER_NOT_EXPORTED)
+      presence.begin()
     } else {
+      presence.rest()
       AudioManagerCompat.abandonAudioFocusRequest(audio, focus)
       context.unregisterReceiver(unplugged)
     }
