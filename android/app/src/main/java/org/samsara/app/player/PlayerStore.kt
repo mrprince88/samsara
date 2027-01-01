@@ -160,6 +160,7 @@ class PlayerStore(context: Context) {
       return MediaItem.Builder()
         .setMediaId(getString("id"))
         .setUri(uri)
+        .setCustomCacheKey(getString("id"))
         // A session strips the playback URI from items sent to it; this copy survives the trip.
         .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
         .setMediaMetadata(metadata)

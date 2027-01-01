@@ -155,6 +155,9 @@ class DownloadCenter private constructor(private val context: Context) {
     return target.toUri()
   }
 
+  /** Where a finished download is, if it's still there. */
+  fun copyOf(id: String): Uri? = this[id]?.uri?.takeIf(::exists)?.toUri()
+
   fun exists(uri: String): Boolean = uri.isNotEmpty() && runCatching {
     context.contentResolver.openFileDescriptor(uri.toUri(), "r")!!.close()
   }.isSuccess

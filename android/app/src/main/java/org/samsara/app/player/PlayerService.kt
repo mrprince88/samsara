@@ -1,6 +1,7 @@
 package org.samsara.app.player
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -16,7 +17,22 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.flac.FlacExtractor
+import androidx.media3.extractor.mp3.Mp3Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.ogg.OggExtractor
+import androidx.media3.extractor.text.SubtitleParser
+import androidx.media3.extractor.ts.AdtsExtractor
+import androidx.media3.extractor.wav.WavExtractor
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -26,6 +42,26 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.samsara.app.MainActivity
 import org.samsara.app.R
+import org.samsara.app.downloads.DownloadCenter
+
+/** Left to itself the player brings along what it needs for films as well, which nobody would ever see here. */
+@OptIn(UnstableApi::class)
+private fun hearing(context: Context) = RenderersFactory { handler, _, audio, _, _ ->
+  arrayOf<Renderer>(MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, audio))
+}
+
+/** What the archive's recordings come as: mp3, m4a and m4b, ogg and opus, flac, wav, and aac. */
+@OptIn(UnstableApi::class)
+private val FORMATS = ExtractorsFactory {
+  arrayOf(
+    Mp3Extractor(),
+    Mp4Extractor(SubtitleParser.Factory.UNSUPPORTED),
+    OggExtractor(),
+    FlacExtractor(),
+    WavExtractor(),
+    AdtsExtractor(),
+  )
+}
 
 /** Owns playback. Everything else, including React Native, is a remote control for it. */
 @OptIn(UnstableApi::class)
@@ -67,7 +103,11 @@ class PlayerService : MediaSessionService() {
       .setUsage(C.USAGE_MEDIA)
       .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
       .build()
-    recordings = ExoPlayer.Builder(this)
+    // What has been downloaded since it was lined up is played from the phone, which may have no connection by now.
+    val files = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { asked ->
+      asked.key?.let(DownloadCenter.get(this)::copyOf)?.let(asked::withUri) ?: asked
+    }
+    recordings = ExoPlayer.Builder(this, hearing(this), ProgressiveMediaSource.Factory(files, FORMATS))
       .setAudioAttributes(attributes, true)
       .setHandleAudioBecomingNoisy(true)
       .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -287,7 +327,7 @@ class PlayerService : MediaSessionService() {
       controller: MediaSession.ControllerInfo,
       mediaItems: MutableList<MediaItem>,
     ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
-      mediaItems.map { it.buildUpon().setUri(it.requestMetadata.mediaUri).build() }.toMutableList(),
+      mediaItems.map { it.buildUpon().setUri(it.requestMetadata.mediaUri).setCustomCacheKey(it.mediaId).build() }.toMutableList(),
     )
 
     override fun onSetMediaItems(
