@@ -29,6 +29,38 @@ export const between = (way: Animated.Value, a: number, b: number) =>
 export const during = (way: Animated.Value, start: number, end: number, a: number, b: number) =>
   way.interpolate({ inputRange: [start, end], outputRange: [a, b], extrapolate: 'clamp' });
 
+/** Something made for `large`, at `small` while `way` is 0. */
+export function fromTo(way: Animated.Value, small: Place, large: Place) {
+  const middle = ({ x, y, width, height }: Place) => ({ x: x + width / 2, y: y + height / 2 });
+  const from = middle(small);
+  const to = middle(large);
+  return [
+    { translateX: between(way, from.x - to.x, 0) },
+    { translateY: between(way, from.y - to.y, 0) },
+    { scaleX: between(way, small.width / large.width, 1) },
+    { scaleY: between(way, small.height / large.height, 1) },
+  ];
+}
+
+/** Something made for `small`, at `large` once `way` is 1. */
+export function onTo(way: Animated.Value, small: Place, large: Place) {
+  return [
+    { translateX: between(way, 0, large.x + large.width / 2 - small.x - small.width / 2) },
+    { translateY: between(way, 0, large.y + large.height / 2 - small.y - small.height / 2) },
+    { scaleX: between(way, 1, large.width / small.width) },
+    { scaleY: between(way, 1, large.height / small.height) },
+  ];
+}
+
+export const placed = ({ x, y, width, height }: Place) => ({ left: x, top: y, width, height });
+
+/** As large as it has to be to fill `place` with something of another shape, and in the middle of it. */
+export function filling({ x, y, width, height }: Place, shape: number): Place {
+  const across = Math.max(width, height / shape);
+  const high = across * shape;
+  return { x: x + (width - across) / 2, y: y + (height - high) / 2, width: across, height: high };
+}
+
 /** How a page comes that has nothing to come out of. Android moves its own pages in the same way, in res/anim. */
 export const comesBy = (way: Animated.Value) => ({
   opacity: during(way, 0, 0.7, 0, 1),

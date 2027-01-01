@@ -23,15 +23,14 @@ import { BookmarkedShelf } from '../ui/Bookmarked';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
 import { openBook } from '../ui/flight';
+import { HomeHead, useListenParts } from '../ui/HomeHead';
 import { LENGTHS, LengthRuler } from '../ui/LengthRuler';
 import { Lights } from '../ui/Lights';
 import { Press } from '../ui/motion';
-import { PartNames } from '../ui/PartNames';
 import { PlayButton } from '../ui/PlayButton';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
 import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
-import { HomeTop } from '../ui/Side';
 import { SubjectBar, SubjectEnd } from '../ui/Subjects';
 import { Wheel, WHEEL_ROOM, wheelStep } from '../ui/Wheel';
 import { Shows } from './All';
@@ -42,23 +41,15 @@ const ON_WHEEL = 12;
 /** Books that arrive late mustn't push the page along. */
 const STAY_PUT = { disabled: true };
 
-const PARTS: readonly ListenPart[] = ['Audiobooks', 'Radio'];
-const WITH_PODCASTS: readonly ListenPart[] = [...PARTS, 'Podcasts'];
-
 /** Everything to hear, in two parts, or three for whoever has podcasts on their lists. */
 export function ListenScreen() {
   useHomeUpkeep();
   const params = useRoute<Route<'Listen'>>().params;
   const podcasts = useEntriesOf(PODCASTS);
-  const names = podcasts.length > 0 ? WITH_PODCASTS : PARTS;
+  const names = useListenParts();
   const [asked, setPart] = useParts<ListenPart>('Audiobooks', params);
   const part = names.includes(asked) ? asked : 'Audiobooks';
-  const top = (
-    <>
-      <HomeTop part={part} />
-      <PartNames label="Listen" names={names} part={part} onChoose={setPart} />
-    </>
-  );
+  const top = <HomeHead names={names} part={part} onChoose={setPart} />;
   return (
     <Screen>
       <Parted part="Audiobooks" open={part}>

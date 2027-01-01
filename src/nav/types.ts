@@ -40,9 +40,16 @@ export type TabStackParams = {
   Mine: { part: OwnPart };
   /** Everything on one of the shelves the app put together itself. `sides`: all that's in Hindi, to read or to hear. */
   All: { shelf: Collection; sides?: true };
-  /** Words to look for, and where: anywhere, unless `by` says. `away`: asked from another tab, where back leads. */
-  Search: { for?: string; by?: LookupField; side?: SearchSide; at?: number; away?: boolean } | undefined;
+  /**
+   * Words to look for, and where: anywhere, unless `by` says. `away`: asked from another tab, where back leads. `runs`:
+   * it's being looked for already.
+   */
+  Search:
+    | { for?: string; by?: LookupField; side?: SearchSide; at?: number; away?: boolean; runs?: boolean }
+    | undefined;
   ItemDetail: { itemId: string; known?: Item };
+  /** All that's known of a book. */
+  Description: { itemId: string; known?: Item };
   Files: { itemId: string };
   Summary: { itemId: string };
 };
@@ -71,7 +78,6 @@ export type RootParams = {
   Reader: { fileId: string; itemId?: string; heard?: HeardAt; follow?: number; look?: LookAt };
   OnlineReader: { itemId: string; fileId: string };
   Web: { url: string; title?: string };
-  Description: { itemId: string };
   Profile: undefined;
   Login: undefined;
 };

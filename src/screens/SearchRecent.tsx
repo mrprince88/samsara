@@ -2,11 +2,12 @@ import React, { useRef, useState, type ReactElement } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { clearPastSearches, forgetSearch, usePastSearches } from '../data/library';
 import type { LookupField, PastSearch } from '../data/types';
-import { runSearch } from '../state/search';
 import { radius, space, useColors } from '../theme';
 import { Icon, IconButton, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { EASE, isStill, MOVES, Press } from '../ui/motion';
+import { growSearch } from '../ui/FoundHead';
+import { Opener } from '../ui/Opener';
 import { useClockShade } from '../ui/screen';
 import { SearchTop } from '../ui/SearchTop';
 
@@ -84,12 +85,11 @@ function Row({ past: { term, filters } }: { past: PastSearch }) {
       }}
       style={[styles.line, leaving > 0 && { opacity: left, height: Animated.multiply(left, leaving) }]}
     >
-      <Press
+      <Opener
         accessibilityLabel={[term, line, 'searched before'].filter(Boolean).join(', ')}
-        accessibilityRole="button"
-        onPress={() => runSearch(term, only ?? 'any')}
-        shrink={0.98}
-        style={styles.row}
+        inside={styles.row}
+        onOpen={card => growSearch(term, only ?? 'any', card)}
+        style={styles.flex}
         testID="past_search"
       >
         <View style={[styles.disc, { backgroundColor: colors.dark ? '#FFFFFF1A' : '#00000012' }]}>
@@ -105,7 +105,7 @@ function Row({ past: { term, filters } }: { past: PastSearch }) {
             </Txt>
           ) : null}
         </View>
-      </Press>
+      </Opener>
       <IconButton
         name="close"
         label={`Forget ${term}`}
@@ -126,7 +126,8 @@ const styles = StyleSheet.create({
   clear: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space.m },
   clearWords: { fontWeight: '600' },
   line: { flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
-  row: { flex: 1, minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  flex: { flex: 1 },
+  row: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 14 },
   words: { flex: 1, gap: 2 },
   disc: { width: DISC, height: DISC, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

@@ -6,7 +6,6 @@ import { KIND, librariesFor, lightOf, lineFor, opensAt, pictureFor, scoredBy } f
 import { itemsById } from '../data/library';
 import { useBeside, useCopies, useEntry, type EntryLink, type Placed } from '../data/lists';
 import { plainWords } from '../data/text';
-import { openItem, openList } from '../nav/actions';
 import type { Route } from '../nav/types';
 import { useBookInView } from '../state/book';
 import { useFlown } from '../state/flight';
@@ -20,6 +19,7 @@ import { Choice } from '../ui/Choice';
 import { useDockSpace, usePane } from '../ui/dock';
 import { CuratedBadge } from '../ui/Curated';
 import { EntryCover, EntryShelf, openLink, Score } from '../ui/entry';
+import { showList } from '../ui/ListWall';
 import { EntryActions, itemOf } from '../ui/EntryActions';
 import { ENTRY_ROUND, entryFlown, entryKey, entryPlace, openBook } from '../ui/flight';
 import { Glow } from '../ui/Glow';
@@ -73,7 +73,7 @@ function Page({ entry }: { entry: Placed }) {
   const look = KIND[kind];
   const place = entryPlace(entry, pane, insets);
   const { width } = place;
-  const isComing = useFlown(entryKey(entry.id), cover, entryFlown(entry));
+  const { isComing } = useFlown(entryKey(entry.id), cover, entryFlown(entry));
   const open = read
     ? () => readOn(itemOf(read, entry, 'texts'))
     : listen
@@ -169,7 +169,7 @@ function Page({ entry }: { entry: Placed }) {
           name={`More in ${entry.section}`}
           count={String(section.length + 1)}
           entries={section}
-          onAll={() => openList(list, entry.section)}
+          onAll={card => showList(list, entry.section, card)}
           style={styles.shelf}
           testID="same_section"
         />
@@ -241,12 +241,13 @@ function Copy({ entry, cover }: { entry: Placed; cover: Box }) {
     ? ['Couldn’t look for a free copy', 'Check your connection, and open this page again.']
     : ['Find a copy', 'Not free here. Try a library.'];
   const canFind = !id && !unknown && !failed;
+  /** What its page begins with until more is known of it. */
+  const known = { title: entry.title, creator: entry.creator, coverArt: pictureFor(entry) };
   const [finding, setFinding] = useState(false);
   const close = () => setFinding(false);
   const press = () => {
     if (canFind) setFinding(true);
-    else if (item) openBook(item, cover);
-    else if (id) openItem(id);
+    else if (id) openBook(item ?? { ...known, itemId: id, mediaType: read ? 'texts' : 'audio' }, cover);
   };
   const leads = canFind || id !== null;
   return (

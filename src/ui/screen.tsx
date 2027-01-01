@@ -1,7 +1,15 @@
 import { useIsFocused, useNavigation } from '@react-navigation/native';
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Animated,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HeadBox, PageBox } from '../state/flight';
 import { space, useColors } from '../theme';
 import { IconButton, Txt } from './base';
 import { Glow } from './Glow';
@@ -26,7 +34,7 @@ export function PageTop({
   const insets = useSafeAreaInsets();
   const first = useReadFirst(title);
   return (
-    <View style={{ paddingTop: insets.top }}>
+    <View ref={useContext(HeadBox)} collapsable={false} style={{ paddingTop: insets.top }}>
       <View style={styles.bar}>
         <IconButton
           name={close ? 'close' : 'back'}
@@ -199,11 +207,12 @@ export function Screen({
 }) {
   const colors = useColors();
   const focused = useIsFocused();
+  const box = useRef<ViewInstance>(null);
   return (
-    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+    <View ref={box} collapsable={false} style={[styles.flex, { backgroundColor: colors.background }]}>
       {focused ? <SystemBars light={colors.dark} /> : null}
       {glow ? <Glow height={glow} /> : null}
-      {children}
+      <PageBox value={box}>{children}</PageBox>
     </View>
   );
 }

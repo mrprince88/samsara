@@ -12,6 +12,8 @@ export interface OpenBook {
   from: Place;
   /** To find it again once the book is shut. */
   box: Box;
+  /** It was opened at a line of something, which its page grows out of. There's no cover to swing open. */
+  plain?: boolean;
 }
 
 /** `moving`: there's something of the cover to see. */
@@ -32,6 +34,19 @@ export function standCover(itemId: string, box: Box, uri: string | null) {
   return () => {
     if (standing.get(itemId)?.box === box) standing.delete(itemId);
   };
+}
+
+/** Opens a book at a row that says something of it, and calls `go` to have its pages there in time. */
+export function openPagesAt(row: Box, go: () => void) {
+  const from = isStill() ? null : placeOf(row.current);
+  if (!from) {
+    useOpening.setState({ book: null, moving: false });
+    return go();
+  }
+  opened.setValue(0);
+  blank.setValue(1);
+  begin = go;
+  useOpening.setState({ moving: true, book: { uri: null, title: '', from, box: row, plain: true } });
 }
 
 let startedAt = 0;

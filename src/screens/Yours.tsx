@@ -3,10 +3,10 @@ import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useCounts, type EntryKind } from '../data/lists';
 import { useHighlightCount } from '../data/highlights';
-import { openPart } from '../nav/actions';
 import type { HomePart, Nav, OwnPart } from '../nav/types';
 import { useBookmarked } from '../state/bookmarked';
 import { useCompleted } from '../state/completed';
+import type { Pressed } from '../state/flight';
 import { useKept } from '../state/kept';
 import { COMIC_KINDS, DOCUMENTARIES, ESSAYS, FILMS, ONLY_BOOKS, PODCASTS, SHOWS, TALKS } from '../state/lists';
 import { radius, space, useColors } from '../theme';
@@ -14,9 +14,12 @@ import { Icon, IconButton, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
 import type { IconName } from '../ui/icons';
-import { Press } from '../ui/motion';
+import { growPart } from '../ui/HomeHead';
+import { growBooks, growComics } from '../ui/ListWall';
+import { growNamed } from '../ui/NamedPage';
+import { Opener } from '../ui/Opener';
 import { PageTop, Screen, useClockShade } from '../ui/screen';
-import { MINE } from '../ui/Shelf';
+import { MINE, mineKey } from '../ui/Shelf';
 
 interface Group {
   /** Its part of the app, which it opens. */
@@ -45,7 +48,12 @@ export function YoursScreen() {
   const mine = (part: OwnPart, count: number) => ({
     name: MINE[part],
     count,
-    open: () => navigation.navigate('Mine', { part }),
+    open: (card: Pressed) => growNamed(mineKey(part), MINE[part], card, () => navigation.navigate('Mine', { part })),
+  });
+  const marked = (name: 'Bookmarked' | 'Completed' | 'Highlights', count: number) => ({
+    name,
+    count,
+    open: (card: Pressed) => growNamed(name, name, card, () => navigation.navigate(name)),
   });
   const bookmarked = useBookmarked().length;
   const books = useKept('Books').length;
@@ -55,19 +63,19 @@ export function YoursScreen() {
   const completed = useCompleted().length;
   const highlights = useHighlightCount();
   const tiles = [
-    { name: 'Bookmarked', count: bookmarked, open: () => navigation.navigate('Bookmarked') },
+    marked('Bookmarked', bookmarked),
     mine('Books', books),
     ...(comics > 0 ? [mine('Comics', comics)] : []),
     mine('Audiobooks', audiobooks),
     ...(radio > 0 ? [mine('Radio', radio)] : []),
-    { name: 'Completed', count: completed, open: () => navigation.navigate('Completed') },
-    { name: 'Highlights', count: highlights, open: () => navigation.navigate('Highlights') },
+    marked('Completed', completed),
+    marked('Highlights', highlights),
   ];
   /** Books and comics stand beside the archive's, so the curated ones have a page of their own. */
-  const openCurated = (name: HomePart) => {
-    if (name === 'Books') navigation.navigate('CuratedBooks');
-    else if (name === 'Comics') navigation.navigate('CuratedComics');
-    else openPart(name, true);
+  const openCurated = (name: HomePart, card: Pressed) => {
+    if (name === 'Books') growBooks(card, () => navigation.navigate('CuratedBooks'));
+    else if (name === 'Comics') growComics(undefined, card, () => navigation.navigate('CuratedComics'));
+    else growPart(name, card, true);
   };
   return (
     <Screen>
@@ -94,7 +102,7 @@ export function YoursScreen() {
         <View style={styles.numbers}>
           {tiles.map(({ name, count, open }, i) => (
             // With an odd one, the first is as wide as two.
-            <Number key={name} count={count} name={name} onPress={open} wide={i === 0 && tiles.length % 2 === 1} />
+            <Number key={name} count={count} name={name} onOpen={open} wide={i === 0 && tiles.length % 2 === 1} />
           ))}
         </View>
         <Txt accessibilityRole="header" kind="title" style={styles.name}>
@@ -104,13 +112,11 @@ export function YoursScreen() {
           const count = kinds.reduce((sum, kind) => sum + (counts.get(kind) ?? 0), 0);
           if (count === 0) return null;
           return (
-            <Press
+            <Opener
               key={name}
               accessibilityLabel={`${name}, ${count}`}
-              accessibilityRole="button"
-              onPress={() => openCurated(name)}
-              shrink={0.98}
-              style={styles.group}
+              inside={styles.group}
+              onOpen={card => openCurated(name, card)}
               testID="yours_group"
             >
               <Icon name={icon} size={23} />
@@ -120,7 +126,7 @@ export function YoursScreen() {
               <Txt kind="label" tone="muted">
                 {count.toLocaleString('en')}
               </Txt>
-            </Press>
+            </Opener>
           );
         })}
       </ScrollView>
@@ -129,14 +135,27 @@ export function YoursScreen() {
   );
 }
 
-function Number({ count, name, onPress, wide }: { count: number; name: string; onPress: () => void; wide: boolean }) {
+function Number({
+  count,
+  name,
+  onOpen,
+  wide,
+}: {
+  count: number;
+  name: string;
+  onOpen: (card: Pressed) => void;
+  wide: boolean;
+}) {
   const colors = useColors();
   return (
-    <Press
+    <Opener
       accessibilityLabel={`${name}: ${count}`}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[styles.number, wide && styles.wide, { backgroundColor: colors.dark ? '#FFFFFF17' : '#0000000F' }]}
+      ground={colors.dark ? '#FFFFFF17' : '#0000000F'}
+      inside={styles.inNumber}
+      onOpen={onOpen}
+      round={radius.l}
+      shrink={0.96}
+      style={[styles.number, wide && styles.wide]}
       testID={`number_${name}`}
     >
       <Txt kind="display" maxFontSizeMultiplier={1.4}>
@@ -145,14 +164,15 @@ function Number({ count, name, onPress, wide }: { count: number; name: string; o
       <Txt kind="label" maxFontSizeMultiplier={1.4} numberOfLines={2}>
         {name}
       </Txt>
-    </Press>
+    </Opener>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: space.l, paddingTop: space.xs },
-  number: { flexGrow: 1, flexBasis: '40%', borderRadius: radius.l, padding: 16, gap: 2 },
+  number: { flexGrow: 1, flexBasis: '40%' },
+  inNumber: { padding: 16, gap: 2 },
   wide: { flexBasis: '100%' },
   name: { paddingHorizontal: space.l, paddingTop: 28, paddingBottom: 6 },
   group: { flexDirection: 'row', alignItems: 'center', gap: 18, minHeight: 56, paddingHorizontal: space.l },

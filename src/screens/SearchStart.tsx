@@ -6,26 +6,29 @@ import { coversOf, subjects } from '../data/chosen';
 import { KIND, pictureFor } from '../data/entryLook';
 import { useFaces, type EntryKind, type Face } from '../data/lists';
 import type { Item } from '../data/types';
-import { openPart } from '../nav/actions';
 import type { HomePart, Nav } from '../nav/types';
+import type { Pressed } from '../state/flight';
 import { useHasLists } from '../state/lists';
-import { runSearch } from '../state/search';
 import { useOwnShelf } from '../state/week';
 import { radius, space, useColors, useLayout } from '../theme';
 import { subjectLook } from '../theme/subjects';
 import { Txt } from '../ui/base';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
-import { Press } from '../ui/motion';
+import { growSearch } from '../ui/FoundHead';
+import { growPart } from '../ui/HomeHead';
+import { growNamed } from '../ui/NamedPage';
+import { Opener } from '../ui/Opener';
 import { useClockShade } from '../ui/screen';
 import { SearchTop } from '../ui/SearchTop';
+import { IN_HINDI } from './All';
 
 type Picture = Pick<Item, 'itemId' | 'coverArt' | 'title' | 'creator' | 'mediaType'> & { wide?: boolean };
 
 interface Tile {
   name: string;
   pictures: readonly Picture[];
-  open: () => void;
+  open: (card: Pressed) => void;
 }
 
 /** Two of the articles' subjects stand for all of them. */
@@ -72,9 +75,15 @@ export function Start({ close }: { close: ReactElement }) {
   const kinds = useMemo(() => {
     const names = subjects();
     const covers = coversOf(names, 'read', 2);
-    return names.map((name, i): Tile => ({ name, pictures: covers[i], open: () => runSearch(name, 'subject') }));
+    return names.map(
+      (name, i): Tile => ({ name, pictures: covers[i], open: card => growSearch(name, 'subject', card) }),
+    );
   }, []);
-  const part = (name: HomePart, pictures: readonly Picture[]): Tile => ({ name, pictures, open: () => openPart(name) });
+  const part = (name: HomePart, pictures: readonly Picture[]): Tile => ({
+    name,
+    pictures,
+    open: card => growPart(name, card),
+  });
   const curated = (kind: EntryKind) => (faces[kind] ?? []).map(pictureOf);
   const rows: Row[] = [
     part('Comics', comics),
@@ -91,9 +100,10 @@ export function Start({ close }: { close: ReactElement }) {
         ]
       : []),
     {
-      name: 'In Hindi',
+      name: IN_HINDI,
       pictures: inHindi,
-      open: () => navigation.navigate('All', { shelf: 'hindiBooks', sides: true }),
+      open: card =>
+        growNamed(IN_HINDI, IN_HINDI, card, () => navigation.navigate('All', { shelf: 'hindiBooks', sides: true })),
     },
     'Books by kind',
     ...kinds,
@@ -160,21 +170,15 @@ const TileView = memo(function TileView({ tile, width }: { tile: Tile; width: nu
   // On a small phone the covers make room for the longest names.
   const small = Math.min(1, width / ROOMY);
   return (
-    <Press
+    <Opener
       accessibilityLabel={tile.name}
-      accessibilityRole="button"
-      onPress={tile.open}
+      ground={colors.dark ? '#FFFFFF14' : '#0000000D'}
+      inside={[styles.tile, { width, height: Math.round(HEIGHT * larger) }]}
+      onOpen={tile.open}
       // Tilted, rounded covers in a rounded box take long to draw. Drawn once, a tile only has to be moved.
       renderToHardwareTextureAndroid
+      round={radius.l}
       shrink={0.97}
-      style={[
-        styles.tile,
-        {
-          width,
-          height: Math.round(HEIGHT * larger),
-          backgroundColor: colors.dark ? '#FFFFFF14' : '#0000000D',
-        },
-      ]}
       testID={`tile_${tile.name}`}
     >
       {tile.pictures.slice(0, TILTS.length).map((item, i) => {
@@ -207,7 +211,7 @@ const TileView = memo(function TileView({ tile, width }: { tile: Tile; width: nu
       >
         {tile.name}
       </Txt>
-    </Press>
+    </Opener>
   );
 });
 
@@ -217,7 +221,7 @@ const styles = StyleSheet.create({
   header: { marginHorizontal: GAP / 2 - space.l, paddingBottom: space.gutter },
   cell: { paddingHorizontal: GAP / 2, paddingBottom: GAP },
   group: { paddingHorizontal: GAP / 2, paddingTop: 14, paddingBottom: space.m },
-  tile: { borderRadius: radius.l, overflow: 'hidden' },
+  tile: { overflow: 'hidden' },
   picture: { position: 'absolute' },
   // Between a word and the covers there's always a little of the tile.
   name: { position: 'absolute', left: space.gutter, top: 14, fontSize: 18, lineHeight: 22 },

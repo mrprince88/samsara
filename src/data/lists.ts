@@ -197,7 +197,8 @@ export const useFaces = (): Partial<Record<EntryKind, Face[]>> =>
   );
 export type Face = Pick<Entry, 'id' | 'kind' | 'title' | 'creator' | 'cover'>;
 
-export const useList = (list: string): Placed[] => useLive(LIST_TABLES, () => entriesWhere('list = ?', [list]), [list]);
+export const getList = (list: string): Placed[] => entriesWhere('list = ?', [list]);
+export const useList = (list: string): Placed[] => useLive(LIST_TABLES, () => getList(list), [list]);
 
 export interface Section {
   name: string;
@@ -229,17 +230,14 @@ export const useListsOf = (kinds: readonly EntryKind[]): ListSummary[] =>
   useLive(LIST_TABLES, () => listsOf(entriesWhere(among(kinds), [], IN_EACH_LIST)), [kinds]);
 
 /** Everything of these kinds, list by list. What stands on two lists is in both. */
+export function eachList(kinds: readonly EntryKind[]): Section[] {
+  const lists = new Map<string, Placed[]>();
+  for (const entry of entriesWhere(among(kinds), [], IN_EACH_LIST))
+    lists.set(entry.list, [...(lists.get(entry.list) ?? []), entry]);
+  return [...lists].map(([name, entries]) => ({ name, entries }));
+}
 export const useEachList = (kinds: readonly EntryKind[]): Section[] =>
-  useLive(
-    LIST_TABLES,
-    () => {
-      const lists = new Map<string, Placed[]>();
-      for (const entry of entriesWhere(among(kinds), [], IN_EACH_LIST))
-        lists.set(entry.list, [...(lists.get(entry.list) ?? []), entry]);
-      return [...lists].map(([name, entries]) => ({ name, entries }));
-    },
-    [kinds],
-  );
+  useLive(LIST_TABLES, () => eachList(kinds), [kinds]);
 
 /** Sums them up by their list, or by something else. */
 export function listsOf(entries: readonly Placed[], nameOf = ({ list }: Placed) => list): ListSummary[] {

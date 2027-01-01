@@ -39,7 +39,9 @@ export function Hero({
   const first = useReadFirst(book.itemId);
   const cover = useRef<ViewInstance>(null);
   const { open, title } = useStart(book);
-  const arriving = useFlown(itemKey(book.itemId), cover, itemFlown(book, book.coverArt), at => standsAt(at, place));
+  const { isComing: arriving } = useFlown(itemKey(book.itemId), cover, itemFlown(book, book.coverArt), at =>
+    standsAt(at, place),
+  );
   useEffect(() => standCover(book.itemId, cover, book.coverArt), [book.coverArt, book.itemId]);
   const leaving = { inputRange: [0, place.height], extrapolate: 'clamp' } as const;
   const long = book.title.length;

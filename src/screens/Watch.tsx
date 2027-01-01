@@ -3,7 +3,6 @@ import { FlashList } from '@shopify/flash-list';
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { bySection, useEntriesOf, type EntryKind, type Placed } from '../data/lists';
-import { openList } from '../nav/actions';
 import type { Route, WatchPart } from '../nav/types';
 import { DOCUMENTARIES, FILMS, refreshLists, SHOWS, TALKS, useLists } from '../state/lists';
 import { radius, space } from '../theme';
@@ -13,12 +12,11 @@ import { useDockSpace } from '../ui/dock';
 import { EntryShelf } from '../ui/entry';
 import { EntryFeature } from '../ui/EntryFeature';
 import { Glow } from '../ui/Glow';
+import { HomeHead, WATCH } from '../ui/HomeHead';
 import { TOP_LIGHT } from '../ui/Lights';
-import { PartNames } from '../ui/PartNames';
+import { showList } from '../ui/ListWall';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
-import { HomeTop } from '../ui/Side';
 
-const PARTS: readonly WatchPart[] = ['Films', 'Shows', 'Documentaries', 'Talks'];
 const KINDS: Record<WatchPart, readonly EntryKind[]> = {
   Films: FILMS,
   Shows: SHOWS,
@@ -30,12 +28,7 @@ const KINDS: Record<WatchPart, readonly EntryKind[]> = {
 export function WatchScreen() {
   const params = useRoute<Route<'Watch'>>().params;
   const [part, setPart] = useParts<WatchPart>('Films', params);
-  const top = (
-    <>
-      <HomeTop part={part} />
-      <PartNames label="Watch" names={PARTS} part={part} onChoose={setPart} />
-    </>
-  );
+  const top = <HomeHead names={WATCH} part={part} onChoose={setPart} />;
   const { where, trouble } = useLists();
   if (where !== 'here')
     return (
@@ -57,7 +50,7 @@ export function WatchScreen() {
     );
   return (
     <Screen>
-      {PARTS.map(name => (
+      {WATCH.map(name => (
         <Parted key={name} part={name} open={part}>
           <ToWatch kinds={KINDS[name]} part={name} shown={part === name} top={top} wide={name === 'Talks'} />
         </Parted>
@@ -149,7 +142,7 @@ function ToWatch({
               name={name}
               count={String(some.length)}
               entries={some}
-              onAll={() => openList(list, name)}
+              onAll={card => showList(list, name, card)}
               testID="watch_shelf"
             />
           </View>

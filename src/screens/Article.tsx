@@ -48,7 +48,7 @@ import { readAloud, useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { useToday } from '../state/articles';
 import { useBookInView } from '../state/book';
 import { finish } from '../state/finished';
-import { useFlown, useIsFlying, useIsUnder } from '../state/flight';
+import { PageBox, useFlown, useIsFlying, useIsUnder, useStanding } from '../state/flight';
 import { usePlayer } from '../state/player';
 import { usePrefs } from '../state/prefs';
 import { CoverTheme, radius, space, useColors, useIsDark, useLayout } from '../theme';
@@ -365,8 +365,9 @@ function Page({ article }: { article: Article }) {
       onWebsite={website}
     />
   );
+  const box = useRef<ViewInstance>(null);
   return (
-    <View style={[styles.flex, { backgroundColor: paper.color }]}>
+    <View ref={box} collapsable={false} style={[styles.flex, { backgroundColor: paper.color }]}>
       <StatusIcons light={isComing ? dark : overHero ? isLight(hero.ink) : paper.dark} />
       {page}
       <View style={[styles.flex, { backgroundColor: paper.color }]}>
@@ -380,7 +381,9 @@ function Page({ article }: { article: Article }) {
           keyExtractor={(_, i) => String(i)}
           ListHeaderComponent={
             <>
-              <Hero article={article} width={width} top={reader ? 0 : insets.top + BAR} onHeight={setHeroHeight} />
+              <PageBox value={box}>
+                <Hero article={article} width={width} top={reader ? 0 : insets.top + BAR} onHeight={setHeroHeight} />
+              </PageBox>
               <View style={{ paddingHorizontal: margin }}>
                 <Byline article={article} text={text} minutes={sums[sums.length - 1]} />
                 {wide ? <ArticleActions id={id} style={styles.inPage} /> : null}
@@ -475,7 +478,7 @@ function Hero({
   const { ground } = subjectLook(article.subject);
   const first = useReadFirst(article.id);
   const box = useRef<ViewInstance>(null);
-  const isComing = useFlown(articleKey(article.id), box, { kind: 'article', article });
+  const { isComing, origin } = useFlown(articleKey(article.id), box, { kind: 'article', article });
   return (
     <View
       ref={box}
@@ -484,7 +487,15 @@ function Hero({
       style={[styles.hero, { backgroundColor: ground, paddingTop: top + space.m }, isComing && styles.coming]}
     >
       <HeadWords article={article} title={first} width={width} />
-      <ArticlePicture article={article} width={width} height={headPicture(width)} />
+      <View>
+        {/* The small one came along, and is there until the large one is. */}
+        {origin?.thumb === 'photo' ? (
+          <View style={StyleSheet.absoluteFill}>
+            <ArticlePicture article={article} width={width} height={headPicture(width)} size="small" instant />
+          </View>
+        ) : null}
+        <ArticlePicture article={article} width={width} height={headPicture(width)} />
+      </View>
     </View>
   );
 }
@@ -804,19 +815,16 @@ function GoesWith({ article, text }: { article: Article; text: ArticleText }) {
 /** Large, and in the colours of its own subject: it's where most people go from here. */
 function Next({ id }: { id: string }) {
   const { ids } = useToday();
-  const { fontScale } = useLayout();
   const [next] = useState(() => articleAfter(id, ids));
-  if (!next) return null;
+  return next ? <NextCard next={next} /> : null;
+}
+
+function NextCard({ next }: { next: Article }) {
+  const { fontScale } = useLayout();
+  const box = useRef<ViewInstance>(null);
   const { ground, ink, tint } = subjectLook(next.subject);
-  return (
-    <Press
-      accessibilityLabel={`Next, ${next.subject}. ${next.title}`}
-      accessibilityRole="button"
-      onPress={() => openNext(next.id)}
-      shrink={0.98}
-      style={[styles.nextCard, { minHeight: 168 * Math.min(fontScale, 1.3), backgroundColor: ground }]}
-      testID="article_next"
-    >
+  const face = (
+    <>
       <View style={styles.nextSign}>
         <Sign subject={next.subject} size={150} color={tint} />
       </View>
@@ -826,7 +834,24 @@ function Next({ id }: { id: string }) {
       <Txt kind="title" maxFontSizeMultiplier={1.4} numberOfLines={5} style={[styles.nextTitle, { color: ink }]}>
         {next.title}
       </Txt>
-    </Press>
+    </>
+  );
+  const card = { box, round: radius.l, face: <View style={styles.nextFace}>{face}</View> };
+  // The button in the bar opens it out of here as well.
+  useStanding(articleKey(next.id), card);
+  return (
+    <View ref={box} collapsable={false}>
+      <Press
+        accessibilityLabel={`Next, ${next.subject}. ${next.title}`}
+        accessibilityRole="button"
+        onPress={() => openNext(next, card)}
+        shrink={0.98}
+        style={[styles.nextCard, { minHeight: 168 * Math.min(fontScale, 1.3), backgroundColor: ground }]}
+        testID="article_next"
+      >
+        {face}
+      </Press>
+    </View>
   );
 }
 
@@ -852,6 +877,7 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: space.m, borderRadius: radius.l },
   cardWords: { flex: 1, gap: space.xs },
   recording: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  nextFace: { flex: 1, paddingHorizontal: 20, paddingVertical: 18 },
   nextCard: { overflow: 'hidden', borderRadius: radius.l, paddingHorizontal: 20, paddingVertical: 18 },
   nextTitle: { marginTop: space.s, marginRight: 70, fontSize: 25, lineHeight: 28, fontWeight: '800' },
   nextSign: { position: 'absolute', right: -30, bottom: -44 },

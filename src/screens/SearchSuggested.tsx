@@ -7,25 +7,28 @@ import { entryLabel, KIND, lineFor } from '../data/entryLook';
 import { findEntries, type Placed } from '../data/lists';
 import { openedBy, type Place, type Suggestion } from '../data/suggest';
 import type { Item, Side } from '../data/types';
-import { openPart } from '../nav/actions';
 import type { HomePart, Nav } from '../nav/types';
+import type { Pressed } from '../state/flight';
 import { useHasLists } from '../state/lists';
-import { runSearch, sideFrom, useSearch, useSuggestions } from '../state/search';
+import { sideFrom, useSearch, useSuggestions } from '../state/search';
 import { radius, space, useColors } from '../theme';
-import { subjectFor } from '../theme/subjects';
 import { Icon, Skeleton, Txt } from '../ui/base';
 import { bookLabel, kindName, lineOf } from '../ui/book';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
 import { SignedLine } from '../ui/Curated';
 import { EntryCover } from '../ui/entry';
-import { openBook, showEntry } from '../ui/flight';
+import { openBook, showArticle, showEntry } from '../ui/flight';
+import { growSearch } from '../ui/FoundHead';
+import { growPart } from '../ui/HomeHead';
 import type { IconName } from '../ui/icons';
 import { Press } from '../ui/motion';
-import { SHELF_NAME } from '../ui/OwnShelf';
+import { growNamed } from '../ui/NamedPage';
+import { Opener } from '../ui/Opener';
+import { SHELF_NAME, shelfKey } from '../ui/OwnShelf';
 import { useClockShade } from '../ui/screen';
 import { SearchTop } from '../ui/SearchTop';
-import { ArticleThumb, SubjectThumb } from '../ui/SubjectArt';
+import { ArticleThumb } from '../ui/SubjectArt';
 import { say } from '../ui/voice';
 
 /** These parts have nothing but what's on the curated lists. */
@@ -54,10 +57,13 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
     const timer = setTimeout(() => say(`${count} suggestion${count === 1 ? '' : 's'}`), 900);
     return () => clearTimeout(timer);
   }, [count, term]);
-  const openPlace = (place: Place) => {
-    if (place.type === 'part') openPart(place.part);
-    else if (place.type === 'shelf') navigation.navigate('All', { shelf: place.shelf });
-    else runSearch(place.name, 'subject');
+  const openPlace = (place: Place, card: Pressed) => {
+    if (place.type === 'part') growPart(place.part, card);
+    else if (place.type === 'subject') growSearch(place.name, 'subject', card);
+    else {
+      const { shelf } = place;
+      growNamed(shelfKey(shelf), SHELF_NAME[shelf], card, () => navigation.navigate('All', { shelf }));
+    }
   };
   return (
     <>
@@ -80,7 +86,7 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
               icon="user"
               label={`${writer}, author`}
               line="Author"
-              onPress={() => runSearch(writer, 'author')}
+              onOpen={card => growSearch(writer, 'author', card)}
               testID="suggested_author"
             >
               <Marked text={writer} typed={term} />
@@ -98,7 +104,7 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
                 icon="list"
                 label={name}
                 line={place.type === 'subject' ? 'Kind of book' : 'Section'}
-                onPress={() => openPlace(place)}
+                onOpen={card => openPlace(place, card)}
                 testID="suggested_place"
               >
                 <Marked text={name} typed={term} />
@@ -109,19 +115,14 @@ export function Suggested({ typed, close }: { typed: string; close: ReactElement
             <BookRow key={book.key} book={book} side={side} typed={term} />
           ))}
           {articles.map(article => (
-            <ArticleLine
-              key={article.id}
-              article={article}
-              onOpen={() => navigation.navigate('Article', { id: article.id })}
-              typed={term}
-            />
+            <ArticleLine key={article.id} article={article} typed={term} />
           ))}
           {isEmpty && asking ? <Waiting /> : null}
           {isEmpty && asking ? null : (
             <Round
               icon="search"
               label={`Search everything for ${typed}`}
-              onPress={() => runSearch(typed)}
+              onOpen={card => growSearch(typed, 'any', card)}
               testID="search_everything"
             >
               <Txt kind="heading" numberOfLines={1}>
@@ -162,27 +163,20 @@ function Round({
   icon,
   label,
   line,
-  onPress,
+  onOpen,
   testID,
   children,
 }: {
   icon: IconName;
   label: string;
   line?: string;
-  onPress: () => void;
+  onOpen: (card: Pressed) => void;
   testID: string;
   children: ReactNode;
 }) {
   const colors = useColors();
   return (
-    <Press
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      onPress={onPress}
-      shrink={0.98}
-      style={styles.row}
-      testID={testID}
-    >
+    <Opener accessibilityLabel={label} inside={styles.row} onOpen={onOpen} testID={testID}>
       <View style={[styles.disc, colors.dark ? styles.discDark : styles.discLight]}>
         <Icon name={icon} size={21} color={colors.text} />
       </View>
@@ -197,7 +191,7 @@ function Round({
       <View style={styles.arrow}>
         <Icon name="chevron_right" size={18} color={colors.muted} />
       </View>
-    </Press>
+    </Opener>
   );
 }
 
@@ -207,6 +201,10 @@ function BookRow({ book, side, typed }: { book: Suggestion; side: Side; typed: s
   const item = openedBy(book, side);
   const square = item.mediaType === 'audio';
   const both = book.read && book.listen ? { read: book.read, listen: book.listen } : null;
+  const round = square ? 12 : 5;
+  /** The other one has a cover of its own, which the one that's here turns into. */
+  const open = (one: Item) =>
+    openBook(one, cover, one.coverArt, one === item ? undefined : { cover: { uri: item.coverArt, round } });
   // What it is comes first, as the end of a line may not fit.
   const line = [both ? 'Read or listen' : kindName(item), lineOf(item)].filter(Boolean).join(' · ');
   return (
@@ -228,7 +226,7 @@ function BookRow({ book, side, typed }: { book: Suggestion; side: Side; typed: s
             width={COVER}
             height={square ? COVER : TALL}
             mediaType={item.mediaType}
-            round={square ? 12 : 5}
+            round={round}
           />
         </View>
         <View style={styles.words}>
@@ -241,8 +239,8 @@ function BookRow({ book, side, typed }: { book: Suggestion; side: Side; typed: s
       </Press>
       {both ? (
         <View style={styles.signs}>
-          <SignButton icon="book" label={`${book.title}, to read`} item={both.read} />
-          <SignButton icon="audio" label={`${book.title}, to listen to`} item={both.listen} />
+          <SignButton icon="book" label={`${book.title}, to read`} onPress={() => open(both.read)} />
+          <SignButton icon="audio" label={`${book.title}, to listen to`} onPress={() => open(both.listen)} />
         </View>
       ) : null}
     </View>
@@ -258,12 +256,12 @@ function Sign({ icon }: { icon: IconName }) {
   );
 }
 
-const SignButton = ({ icon, label, item }: { icon: IconName; label: string; item: Item }) => (
+const SignButton = ({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) => (
   <Press
     accessibilityLabel={label}
     accessibilityRole="button"
     hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-    onPress={() => openBook(item)}
+    onPress={onPress}
     shrink={0.86}
     testID={`suggested_${icon}`}
   >
@@ -275,29 +273,19 @@ const SignButton = ({ icon, label, item }: { icon: IconName; label: string; item
 function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
   const cover = useRef<ViewInstance>(null);
   const { name, sign, shape } = KIND[entry.kind];
-  const isEssay = entry.kind === 'essay';
+  const round = shape > 1 ? 5 : ROUND;
   const line = [name, lineFor(entry) === name ? null : lineFor(entry)].filter(Boolean).join(' · ');
   return (
     <Press
       accessibilityLabel={entryLabel(entry, true)}
       accessibilityRole="button"
-      onPress={() => showEntry(entry, cover)}
+      onPress={() => showEntry(entry, cover, { round })}
       shrink={0.98}
       style={styles.row}
       testID="suggested_entry"
     >
       <View style={styles.cover}>
-        {isEssay ? (
-          <SubjectThumb id={entry.id} subject={subjectFor(entry.section)} size={COVER} round={10} />
-        ) : (
-          <EntryCover
-            box={cover}
-            entry={entry}
-            width={COVER}
-            height={shape > 1 ? TALL : COVER}
-            round={shape > 1 ? 5 : 10}
-          />
-        )}
+        <EntryCover box={cover} entry={entry} width={COVER} height={shape > 1 ? TALL : COVER} round={round} />
       </View>
       <View style={styles.words}>
         <Marked text={entry.title} typed={typed} />
@@ -312,18 +300,22 @@ function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
   );
 }
 
-function ArticleLine({ article, onOpen, typed }: { article: Article; onOpen: () => void; typed: string }) {
+/** How round the small squares are. */
+const ROUND = 10;
+
+function ArticleLine({ article, typed }: { article: Article; typed: string }) {
+  const picture = useRef<ViewInstance>(null);
   return (
     <Press
       accessibilityLabel={`${article.title}, article, ${sourceOf(article)}`}
       accessibilityRole="button"
-      onPress={onOpen}
+      onPress={() => showArticle(article, picture, ROUND)}
       shrink={0.98}
       style={styles.row}
       testID="suggested_article"
     >
       <View style={styles.cover}>
-        <ArticleThumb article={article} size={COVER} round={10} />
+        <ArticleThumb article={article} box={picture} size={COVER} round={ROUND} />
       </View>
       <View style={styles.words}>
         <Marked text={article.title} typed={typed} />

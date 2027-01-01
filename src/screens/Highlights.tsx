@@ -6,13 +6,16 @@ import { features } from '../config';
 import { plainQuote, type Highlight } from '../data/highlights';
 import { useHighlightedBooks } from '../data/markdown';
 import type { Nav } from '../nav/types';
+import { openPagesAt } from '../state/opening';
 import { space, useColors } from '../theme';
 import { penOf } from '../theme/pens';
 import { FullMessage, Txt } from '../ui/base';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
-import { Press } from '../ui/motion';
-import { PageTop, Screen, useClockShade } from '../ui/screen';
+import { Opener } from '../ui/Opener';
+import { NamedPage } from '../ui/NamedPage';
+import type { Box } from '../ui/place';
+import { PageTop, useClockShade } from '../ui/screen';
 
 type Row =
   | { type: 'book'; key: string; title: string; author: string | null }
@@ -35,14 +38,16 @@ export function HighlightsScreen() {
         ]),
     [books],
   );
-  const open = ({ fileId, itemId, block, from }: Highlight) =>
-    navigation.navigate('Reader', {
-      fileId,
-      itemId: features.onlineReader ? itemId : undefined,
-      look: { block, from, at: Date.now() },
-    });
+  const open = ({ fileId, itemId, block, from }: Highlight, row: Box) =>
+    openPagesAt(row, () =>
+      navigation.navigate('Reader', {
+        fileId,
+        itemId: features.onlineReader ? itemId : undefined,
+        look: { block, from, at: Date.now() },
+      }),
+    );
   return (
-    <Screen>
+    <NamedPage id="Highlights" title="Highlights">
       <FlashList
         contentContainerStyle={{ paddingBottom: bottom }}
         data={rows}
@@ -76,29 +81,27 @@ export function HighlightsScreen() {
               ) : null}
             </View>
           ) : (
-            <Quote one={row.one} onPress={() => open(row.one)} />
+            <Quote one={row.one} onOpen={box => open(row.one, box)} />
           )
         }
         showsVerticalScrollIndicator={false}
         testID="highlights"
       />
       {shade}
-    </Screen>
+    </NamedPage>
   );
 }
 
 const latest = (highlights: readonly Highlight[]) => Math.max(...highlights.map(({ id }) => id));
 
-function Quote({ one, onPress }: { one: Highlight; onPress: () => void }) {
+function Quote({ one, onOpen }: { one: Highlight; onOpen: (row: Box) => void }) {
   const { dark } = useColors();
   const pen = penOf(one.color);
   return (
-    <Press
+    <Opener
       accessibilityHint="Opens the book there"
-      accessibilityRole="button"
-      onPress={onPress}
-      shrink={0.98}
-      style={styles.quote}
+      inside={styles.quote}
+      onOpen={({ box }) => onOpen(box)}
       testID="highlight"
     >
       <View style={[styles.pen, { backgroundColor: dark ? pen.color : pen.deep }]} />
@@ -113,7 +116,7 @@ function Quote({ one, onPress }: { one: Highlight; onPress: () => void }) {
           {one.chapter}
         </Txt>
       </View>
-    </Press>
+    </Opener>
   );
 }
 

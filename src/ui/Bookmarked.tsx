@@ -1,5 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
-import React, { memo, useCallback, useRef } from 'react';
+import React, { memo, useRef } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
 import { sourceOf, type Article } from '../data/articles';
 import { KIND } from '../data/entryLook';
@@ -18,8 +18,9 @@ import { BookmarkButton } from './BookmarkButton';
 import { CompletedTick } from './Completed';
 import { Cover } from './Cover';
 import { CoverShelf, EntryCard, EntryRow, EVEN_ROW, IN_ROW } from './entry';
-import { openBook } from './flight';
+import { openBook, showArticle } from './flight';
 import { Press } from './motion';
+import { growNamed } from './NamedPage';
 import { ArticleThumb } from './SubjectArt';
 
 const BOOK = 1.46;
@@ -32,6 +33,8 @@ const shapeOf = (one: Bookmarked) =>
 const idOf = ({ id }: Bookmarked) => id;
 const render = (one: Bookmarked, width: number) => <Card one={one} width={width} />;
 
+export const BOOKMARKED = 'Bookmarked';
+
 /** How many stand on the shelf. The rest are on their own page. */
 const ON_SHELF = 14;
 
@@ -41,13 +44,13 @@ export function BookmarkedShelf({ part, style }: { part?: HomePart; style?: Styl
   const all = useBookmarked(part);
   return (
     <CoverShelf
-      name="Bookmarked"
+      name={BOOKMARKED}
       count={String(all.length)}
       data={all.slice(0, ON_SHELF)}
       idOf={idOf}
       shapeOf={shapeOf}
       render={render}
-      onAll={() => navigation.navigate('Bookmarked', { part })}
+      onAll={card => growNamed(BOOKMARKED, BOOKMARKED, card, () => navigation.navigate('Bookmarked', { part }))}
       style={style}
       testID="bookmarked_shelf"
     />
@@ -115,22 +118,17 @@ const ItemCover = ({
   />
 );
 
-function useOpenArticle() {
-  const navigation = useNavigation<Nav>();
-  return useCallback(({ id }: Article) => navigation.navigate('Article', { id }), [navigation]);
-}
-
 function ArticleCard({ article, width }: { article: Article; width: number }) {
-  const open = useOpenArticle();
+  const picture = useRef<ViewInstance>(null);
   return (
     <Press
       accessibilityLabel={`${article.title}. ${article.subject}. Article`}
       accessibilityRole="button"
-      onPress={() => open(article)}
+      onPress={() => showArticle(article, picture)}
       style={{ width }}
       testID="bookmarked_article"
     >
-      <ArticleThumb article={article} size={width} />
+      <ArticleThumb article={article} box={picture} size={width} />
       <Words title={article.title} line={sourceOf(article)} />
     </Press>
   );
@@ -156,7 +154,6 @@ export const BookmarkedRow = memo(function BookmarkedRow({
   /** As high as the others, where they're mixed. */
   even?: boolean;
 }) {
-  const open = useOpenArticle();
   const item = one.type === 'item' ? one.item : undefined;
   const end = completed ? <CompletedTick id={one.id} name={titleOf(one)} item={item} /> : undefined;
   switch (one.type) {
@@ -165,7 +162,7 @@ export const BookmarkedRow = memo(function BookmarkedRow({
     case 'item':
       return <ItemRow item={one.item} end={end} even={even} />;
     case 'article':
-      return <ArticleRow article={one.article} onOpen={open} end={end} minHeight={even ? EVEN_ROW : undefined} />;
+      return <ArticleRow article={one.article} end={end} minHeight={even ? EVEN_ROW : undefined} />;
   }
 });
 

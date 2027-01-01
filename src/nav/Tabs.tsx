@@ -1,10 +1,11 @@
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
+import { getFocusedRouteNameFromRoute, StackActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Keyboard, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AllScreen } from '../screens/All';
+import { DescriptionScreen } from '../screens/Description';
 import { EntryScreen } from '../screens/Entry';
 import { FilesScreen } from '../screens/Files';
 import { HighlightsScreen } from '../screens/Highlights';
@@ -22,6 +23,7 @@ import { WatchScreen } from '../screens/Watch';
 import { YoursScreen } from '../screens/Yours';
 import { useArrivals } from '../state/arrivals';
 import { useOpenBook } from '../state/book';
+import { useFlight } from '../state/flight';
 import { useLists } from '../state/lists';
 import { setFrom } from '../state/search';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
@@ -36,6 +38,7 @@ import { ArticleActions, useBarsAway } from '../ui/ArticleActions';
 import { EntryActions } from '../ui/EntryActions';
 import { Appear, Burst, glideTo, isStill, LIGHTS, MOVES, Touch, useStill } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
+import { between, during } from '../ui/place';
 import { usePaper } from '../ui/reading';
 import { SearchField } from '../ui/SearchField';
 import { useScreenReader } from '../ui/voice';
@@ -49,13 +52,20 @@ const byItem = ({ params }: { params: { itemId: string } }) => params.itemId;
 const byList = ({ params }: { params: { list: string; section?: string } }) => `${params.list}/${params.section ?? ''}`;
 const byId = ({ params }: { params: { id: string } }) => params.id;
 
+const CLEAR = { backgroundColor: 'transparent' };
+
 /** Every tab can open a book on top of its own first screen. */
 function tabStack(first: 'Today' | 'Read' | 'Listen' | 'Watch' | 'Search') {
   return function TabStack() {
     return (
       <Stack.Navigator
         initialRouteName={first}
-        screenOptions={{ headerShown: false, animation: useStill() ? 'none' : 'fade_from_bottom' }}
+        screenOptions={{
+          headerShown: false,
+          animation: useStill() ? 'none' : 'fade_from_bottom',
+          // Every page has a ground of its own. One that goes back into what was pressed takes that along.
+          contentStyle: CLEAR,
+        }}
       >
         {first === 'Today' ? <Stack.Screen name="Today" component={TodayScreen} /> : null}
         {first === 'Read' ? <Stack.Screen name="Read" component={ReadScreen} /> : null}
@@ -76,6 +86,7 @@ function tabStack(first: 'Today' | 'Read' | 'Listen' | 'Watch' | 'Search') {
         {/* It brings a browser along, so it's only loaded for whoever opens an article. */}
         <Stack.Screen name="Article" getComponent={() => require('../screens/Article').ArticleScreen} getId={byId} />
         <Stack.Screen name="ItemDetail" component={ItemDetailScreen} getId={byItem} />
+        <Stack.Screen name="Description" component={DescriptionScreen} getId={byItem} />
         <Stack.Screen name="Files" component={FilesScreen} getId={byItem} />
         <Stack.Screen name="Summary" component={SummaryScreen} getId={byItem} />
       </Stack.Navigator>
@@ -117,6 +128,7 @@ const renderBar = (props: BottomTabBarProps) => (
 
 /** One tab turns into another as the parts of a page do. */
 const CHANGES = { animation: 'timing', config: { duration: LIGHTS, easing: Easing.linear } } as const;
+const AT_ONCE = { animation: 'timing', config: { duration: 0 } } as const;
 
 export function TabsScreen() {
   const { wide } = useLayout();
@@ -125,6 +137,7 @@ export function TabsScreen() {
   const colors = useColors();
   // Its place is kept while they're on their way, so the bar doesn't change under anyone's thumb.
   const hasWatch = useLists(s => s.where !== 'none');
+  const isHidden = useFlight(s => s.flight?.what.kind === 'page' && s.flight.what.isTab === true);
   return (
     <Seen style={[styles.flex, { backgroundColor: colors.background }]}>
       <View style={styles.flex}>
@@ -133,8 +146,10 @@ export function TabsScreen() {
           screenOptions={{
             headerShown: false,
             tabBarPosition: wide ? 'left' : 'bottom',
-            animation: still ? 'none' : 'fade',
-            transitionSpec: CHANGES,
+            // What grows over a tab hides the change to another one. It's the same animation for all of them, as a page that
+            // loses its own stays as it was in the middle of it.
+            animation: 'fade',
+            transitionSpec: still || isHidden ? AT_ONCE : CHANGES,
           }}
           tabBar={renderBar}
         >
@@ -169,6 +184,17 @@ const HOME: Partial<Record<string, SearchSide>> = {
   WatchTab: 'watch',
 };
 
+/** Pages that belong to the person, and not to the tab they were opened from. */
+const OWN: ReadonlySet<string> = new Set(['Yours', 'Bookmarked', 'Completed', 'Highlights', 'Mine']);
+
+/** Closes them in a tab, with whatever was opened from there, so that the tab is itself again. */
+function closeOwn(navigation: BottomTabBarProps['navigation'], tab: string) {
+  const stack = navigation.getState().routes.find(({ key }) => key === tab)?.state;
+  const first = stack?.routes.findIndex(({ name }) => OWN.has(name)) ?? -1;
+  if (!stack?.key || first < 1) return;
+  navigation.dispatch({ ...StackActions.pop(stack.routes.length - first), target: stack.key });
+}
+
 function TabBar({ state, navigation }: BottomTabBarProps) {
   const { width, wide, lying, expanded } = useLayout();
   const insets = useSafeAreaInsets();
@@ -197,7 +223,15 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
     // Pressing the tab you're on takes its stack back to the start.
     const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
     const search = route.name === 'SearchTab';
-    if (!selected && !event.defaultPrevented) navigation.navigate(route.name, search ? undefined : route.params);
+    if (!selected && !event.defaultPrevented) {
+      closeOwn(navigation, route.key);
+      navigation.navigate(route.name, search ? undefined : route.params);
+      // Once it's out of sight, unless they're back already.
+      setTimeout(() => {
+        const { routes, index } = navigation.getState();
+        if (routes[index].key !== here.key) closeOwn(navigation, here.key);
+      }, LIGHTS * 2);
+    }
     const home = HOME[here.name];
     if (search && home) setFrom(home);
   };
@@ -214,9 +248,10 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
   });
 
   // What stands there instead of the tabs. They come back as softly as it came.
-  const isOther = Boolean(typing || book || article || entry);
+  const isOther = Boolean(book || article || entry);
   const [wasOther, setWasOther] = useState(false);
   if (isOther && !wasOther) setWasOther(true);
+  const { open, isThere } = useField(typing, isOther);
 
   if (wide) {
     return (
@@ -314,7 +349,13 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
         ) : null}
         {isOther ? null : (
           <Appear atOnce={!wasOther} style={styles.bar}>
-            <View accessibilityRole="tablist" style={styles.row}>
+            <Animated.View
+              accessibilityRole="tablist"
+              importantForAccessibility={typing ? 'no-hide-descendants' : 'auto'}
+              pointerEvents={typing ? 'none' : 'auto'}
+              // The field lies over them, and its round ends would let them show.
+              style={[styles.row, { opacity: during(open, 0.9, 1, 1, 0) }]}
+            >
               <Places tabs={tabs.slice(0, -1)} width={whole - TAB_BAR - DOCK_GAP} />
               <Touch
                 {...spoken(search)}
@@ -334,10 +375,10 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
                   hops={0}
                 />
               </Touch>
-            </View>
+            </Animated.View>
+            {isThere ? <SearchBar open={open} leaving={!typing} whole={whole} /> : null}
           </Appear>
         )}
-        {typing ? <SearchBar whole={whole} /> : null}
       </View>
     </Animated.View>
   );
@@ -484,36 +525,53 @@ function topOf(tab: { state?: unknown }): TopPage | undefined {
   return stack?.routes[stack.index ?? stack.routes.length - 1];
 }
 
-/** The book whose page it is. */
+/** The book whose page it is. What's told of it belongs to that. */
 function bookOn(top: TopPage | undefined): Item | null {
-  if (top?.name !== 'ItemDetail') return null;
+  if (top?.name !== 'ItemDetail' && top?.name !== 'Description') return null;
   const { itemId, known } = top.params as TabStackParams['ItemDetail'];
   return known ?? { itemId, title: '', creator: null, mediaType: null, coverArt: '' };
 }
 
-/** What the bar turns into for a search: the round button opens into a field as wide as all of it. */
-function SearchBar({ whole }: { whole: number }) {
+/** From 0, the round button beside the tabs, to 1, a field as wide as the bar. It's there until it's a button again. */
+function useField(typing: boolean, isOther: boolean) {
+  const open = useRef(new Animated.Value(typing ? 1 : 0)).current;
+  const [isThere, setIsThere] = useState(typing);
+  if (typing && !isThere) setIsThere(true);
+  const wasOther = useRef(isOther);
+  useEffect(() => {
+    // After a page with a bar of its own, there's no button that it could come out of.
+    const atOnce = isOther || wasOther.current;
+    wasOther.current = isOther;
+    glideTo(open, typing ? 1 : 0, atOnce ? 0 : MOVES, () => typing || setIsThere(false));
+  }, [isOther, open, typing]);
+  return { open, isThere };
+}
+
+/**
+ * The field of a search. It grows to the left out of the round button, over the tabs, and goes back into that. Its right end
+ * stays where the button's was.
+ */
+function SearchBar({ open, leaving, whole }: { open: Animated.Value; leaving: boolean; whole: number }) {
   const colors = useColors();
-  const open = useRef(new Animated.Value(isStill() ? 1 : 0)).current;
-  useEffect(() => glideTo(open, 1), [open]);
+  useEffect(() => {
+    if (leaving) Keyboard.dismiss();
+  }, [leaving]);
   return (
-    <View style={[styles.bar, { width: whole }]}>
+    <View pointerEvents={leaving ? 'none' : 'auto'} style={[styles.searchBar, { width: whole }]}>
       <Animated.View
         style={[
           styles.fieldBack,
           {
             backgroundColor: colors.raised,
             borderColor: colors.border,
-            // It grows to the left out of where the button was, and its ends stay round.
-            left: 0,
-            transform: [{ translateX: open.interpolate({ inputRange: [0, 1], outputRange: [whole - TAB_BAR, 0] }) }],
+            transform: [{ translateX: between(open, whole - TAB_BAR, 0) }],
           },
         ]}
-      />
-      <Animated.View
-        style={[styles.flex, { opacity: open.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] }) }]}
       >
-        <SearchField style={styles.field} />
+        <Icon name="search" size={22} color={colors.text} />
+      </Animated.View>
+      <Animated.View style={[styles.flex, { opacity: during(open, 0.85, 1, 0, 1) }]}>
+        <SearchField bare style={styles.field} />
       </Animated.View>
     </View>
   );
@@ -592,7 +650,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   mark: { position: 'absolute', left: EDGE, top: EDGE, bottom: EDGE, borderRadius: radius.pill },
-  fieldBack: { ...StyleSheet.absoluteFill, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  // What's over its right end isn't seen, so that it doesn't run out of the screen.
+  searchBar: { ...StyleSheet.absoluteFill, borderRadius: radius.pill, overflow: 'hidden' },
+  fieldBack: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: 'center',
+    // In the middle of the button.
+    paddingLeft: (TAB_BAR - 22) / 2 - StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   field: { backgroundColor: 'transparent', borderColor: 'transparent' },
   place: { position: 'absolute', top: 0, bottom: 0 },
   // Wide enough for any name to be measured in one piece.

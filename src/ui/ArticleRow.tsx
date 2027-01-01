@@ -1,11 +1,13 @@
-import React, { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { memo, useRef } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { BEGUN, FINISHED, originOf, sourceOf, useIsSaved, usePartRead, type Article } from '../data/articles';
 import { setSaved } from '../state/articles';
-import { radius, space } from '../theme';
+import { useStanding } from '../state/flight';
+import { space } from '../theme';
 import { Txt } from './base';
 import { BookmarkButton } from './BookmarkButton';
 import { IN_ROW } from './entry';
+import { articleKey, showArticle, thumbOf } from './flight';
 import { Press } from './motion';
 import { ArticleThumb } from './SubjectArt';
 
@@ -20,28 +22,28 @@ function aboutArticle(article: Article, part: number): string {
 /** An article in a list. */
 export const ArticleRow = memo(function ArticleRow({
   article,
-  onOpen,
   end,
   minHeight,
 }: {
   article: Article;
-  onOpen: (article: Article) => void;
   /** Stands where its bookmark would. */
   end?: React.ReactNode;
   minHeight?: number;
 }) {
   const about = aboutArticle(article, usePartRead(article.id));
+  const picture = useRef<ViewInstance>(null);
+  useStanding(articleKey(article.id), thumbOf(article, picture));
   return (
     <View style={styles.row}>
       <Press
         accessibilityLabel={`${article.title}. ${article.subject}. ${about}`}
         accessibilityRole="button"
-        onPress={() => onOpen(article)}
+        onPress={() => showArticle(article, picture)}
         shrink={0.98}
         style={[styles.press, { minHeight }]}
         testID="article_row"
       >
-        <ArticleThumb article={article} size={IN_ROW} round={radius.m} />
+        <ArticleThumb article={article} box={picture} size={IN_ROW} />
         <View style={styles.words}>
           <Txt kind="heading" numberOfLines={3}>
             {article.title}

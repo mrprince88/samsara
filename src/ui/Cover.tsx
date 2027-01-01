@@ -10,24 +10,7 @@ import { DrawnCover } from './Jacket';
 const AGAIN = 4000;
 const askedAgain = new Set<string>();
 
-/** A book's cover, or the jacket drawn for it when its own is missing or has nothing on it. */
-export function Cover({
-  uri,
-  width,
-  height,
-  mediaType,
-  title,
-  creator,
-  round = radius.s,
-  shadow,
-  box,
-  instant,
-  stands,
-  onShape,
-  onFail,
-  plainToo,
-  signed,
-}: {
+export interface CoverProps {
   uri: string | null;
   width: number;
   height: number;
@@ -52,7 +35,26 @@ export function Cover({
   instant?: boolean;
   /** How large it is there. The phone has it ready at that size, and it's shown until there's a sharper one. */
   stands?: { width: number; height: number };
-}) {
+}
+
+/** A book's cover, or the jacket drawn for it when its own is missing or has nothing on it. */
+export function Cover({
+  uri,
+  width,
+  height,
+  mediaType,
+  title,
+  creator,
+  round = radius.s,
+  shadow,
+  box,
+  instant,
+  stands,
+  onShape,
+  onFail,
+  plainToo,
+  signed,
+}: CoverProps) {
   const colors = useColors();
   const look = useLook(uri);
   // Remembering which address failed, not just that one did, keeps recycled rows honest.

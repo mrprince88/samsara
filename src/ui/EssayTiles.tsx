@@ -1,8 +1,8 @@
 import React from 'react';
 import { manyOf } from '../data/entryLook';
 import type { Section } from '../data/lists';
-import { openList } from '../nav/actions';
 import { subjectFor } from '../theme/subjects';
+import { showList } from './ListWall';
 import { SignTile, SignTiles } from './SignTile';
 
 /** The parts of the essays. They have no pictures, so each has the sign of its subject. */
@@ -15,7 +15,7 @@ export const EssayTiles = ({ sections }: { sections: readonly Section[] }) => (
         count={manyOf('essay', entries.length)}
         subject={subjectFor(name)}
         lines={3}
-        onPress={() => openList(entries[0].list, name)}
+        onPress={card => showList(entries[0].list, name, card)}
         testID="essay_section"
       />
     ))}

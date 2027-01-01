@@ -7,13 +7,13 @@ import { isAudioFile } from '../data/mappers';
 import { formatLength, formatSize } from '../data/text';
 import type { Item, Side } from '../data/types';
 import { Downloads } from '../native';
-import { openItem } from '../nav/actions';
 import type { Nav, OwnPart, Route } from '../nav/types';
 import { forgetAllOpened, forgetOpened } from '../state/account';
 import { partOfItem } from '../state/bookmarked';
 import { chooseFolder, useDownload, useDownloadIds, useDownloads } from '../state/downloads';
 import { itemOf, sideOf } from '../state/kept';
 import { showMessage } from '../state/messages';
+import { openPages } from '../state/opening';
 import { heardOf, playFile, usePlayer } from '../state/player';
 import { readOn } from '../state/start';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
@@ -27,8 +27,9 @@ import { Glow } from '../ui/Glow';
 import { Press } from '../ui/motion';
 import { Dialog, SwipeAway } from '../ui/overlay';
 import { PlayButton } from '../ui/PlayButton';
-import { PageTop, Screen, useClockShade } from '../ui/screen';
-import { MINE } from '../ui/Shelf';
+import { NamedPage } from '../ui/NamedPage';
+import { PageTop, useClockShade } from '../ui/screen';
+import { MINE, mineKey } from '../ui/Shelf';
 import { useRowRemoval } from '../ui/voice';
 
 const CLEAR: Record<OwnPart, string> = {
@@ -72,7 +73,7 @@ export function MineScreen() {
   const { shade, onScroll } = useClockShade();
 
   return (
-    <Screen>
+    <NamedPage id={mineKey(part)} title={MINE[part]}>
       <CoverTheme itemId={now?.itemId} cover={now?.coverArt}>
         <FlashList
           contentContainerStyle={{ paddingBottom: bottom }}
@@ -141,7 +142,7 @@ export function MineScreen() {
         onCancel={() => setClearing(false)}
       />
       {shade}
-    </Screen>
+    </NamedPage>
   );
 }
 
@@ -327,6 +328,7 @@ function Folder() {
 
 function DownloadRow({ id, side }: { id: string; side: Side }) {
   const navigation = useNavigation<Nav>();
+  const cover = useRef<ViewInstance>(null);
   const download = useDownload(id);
   const removal = useRowRemoval();
   if (!download) return null;
@@ -342,9 +344,10 @@ function DownloadRow({ id, side }: { id: string; side: Side }) {
   }[status];
   const open = () => {
     const file = getFile(id);
-    if (!file || status !== 'COMPLETED') return openItem(request.itemId);
+    const item = itemOf(request, side);
+    if (!file || status !== 'COMPLETED') return openBook(item, cover);
     if (isAudioFile(file)) playFile(file, getFiles(request.itemId));
-    else navigation.navigate('Reader', { fileId: id });
+    else openPages(item, () => navigation.navigate('Reader', { fileId: id }), cover);
   };
   return (
     <Press
@@ -356,6 +359,7 @@ function DownloadRow({ id, side }: { id: string; side: Side }) {
       testID="download_row"
     >
       <Cover
+        box={cover}
         uri={request.cover}
         width={side === 'read' ? 58 : 66}
         height={side === 'read' ? 84 : 66}

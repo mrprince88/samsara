@@ -19,13 +19,13 @@ import { STAGGER, WallBook } from '../ui/book';
 import { Deck, deckStep } from '../ui/Deck';
 import { BookmarkedShelf } from '../ui/Bookmarked';
 import { useDockSpace } from '../ui/dock';
-import { CuratedLists } from '../ui/entry';
+import { CuratedLists } from '../ui/CuratedLists';
+import { HomeHead, READ } from '../ui/HomeHead';
 import { Lights } from '../ui/Lights';
-import { PartNames } from '../ui/PartNames';
+import { growBooks } from '../ui/ListWall';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
 import { OwnShelf } from '../ui/OwnShelf';
 import { Shelf } from '../ui/Shelf';
-import { HomeTop } from '../ui/Side';
 import { SubjectBar, SubjectEnd } from '../ui/Subjects';
 import { Articles } from './Articles';
 import { Comics } from './Comics';
@@ -35,19 +35,12 @@ const MARGIN = space.l - GAP / 2;
 /** Books that arrive late mustn't push the page along. */
 const STAY_PUT = { disabled: true };
 
-const PARTS: readonly ReadPart[] = ['Books', 'Comics', 'Articles'];
-
 /** Everything to read, in three parts. Each stays where it was left while someone looks at another. */
 export function ReadScreen() {
   useHomeUpkeep();
   const params = useRoute<Route<'Read'>>().params;
   const [part, setPart] = useParts<ReadPart>('Books', params);
-  const top = (
-    <>
-      <HomeTop part={part} />
-      <PartNames label="Read" names={PARTS} part={part} onChoose={setPart} />
-    </>
-  );
+  const top = <HomeHead names={READ} part={part} onChoose={setPart} />;
   return (
     <Screen>
       <Parted part="Books" open={part}>
@@ -113,7 +106,11 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
               <Front items={front} shown={shown} top={top} />
               <Shelf part="Books" style={styles.shelf} />
               <BookmarkedShelf part="Books" style={styles.ownShelf} />
-              <CuratedLists lists={curated} onAll={() => navigation.navigate('CuratedBooks')} style={styles.lists} />
+              <CuratedLists
+                lists={curated}
+                onAll={card => growBooks(card, () => navigation.navigate('CuratedBooks'))}
+                style={styles.lists}
+              />
               <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>
                 Find your next one

@@ -1,11 +1,11 @@
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
-import React, { memo, useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
+  Animated,
   ScrollView,
   StyleSheet,
   View,
-  type ScrollViewInstance,
   type StyleProp,
   type ViewInstance,
   type ViewStyle,
@@ -19,10 +19,10 @@ import { findEntries, type Placed } from '../data/lists';
 import { showOf } from '../data/ours';
 import { formatLength, headline } from '../data/text';
 import type { Item, Side } from '../data/types';
-import type { Nav } from '../nav/types';
 import { Player } from '../native';
 import { setLoved } from '../state/account';
 import { setFrontBook } from '../state/book';
+import { isGrowing, useFlight } from '../state/flight';
 import { useHasLists } from '../state/lists';
 import { useCurrentTrack, usePlayer } from '../state/player';
 import { chooseKind, findOthers, runSearch, sideFrom, useSearch, type Fetched, type Kind } from '../state/search';
@@ -30,28 +30,21 @@ import { playNow, readOn, useIsStarting } from '../state/start';
 import { radius, space, useColors, useLayout } from '../theme';
 import { subjectLook } from '../theme/subjects';
 import { ArticleRow } from '../ui/ArticleRow';
-import { Button, Chip, FullMessage, Icon, IconButton, Skeleton, Txt } from '../ui/base';
+import { Button, Chip, FullMessage, Icon, Skeleton, Txt } from '../ui/base';
 import { bookLabel, countOf, kindName, SHARP, SOFT } from '../ui/book';
 import type { IconName } from '../ui/icons';
 import { BookmarkButton } from '../ui/BookmarkButton';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
 import { EntryRow, IN_ROW } from '../ui/entry';
-import { openBook } from '../ui/flight';
-import { Appear, Press } from '../ui/motion';
-import { CardShelf, ShelfName } from '../ui/OwnShelf';
+import { Comes, openBook } from '../ui/flight';
+import { Appear, glideTo, LIGHTS, Press } from '../ui/motion';
+import { FOUND_KIND, FoundHead, growKind } from '../ui/FoundHead';
+import { CardShelf } from '../ui/OwnShelf';
 import { PlayButton } from '../ui/PlayButton';
 import { Layer, useClockShade } from '../ui/screen';
-import { besideButtons, SearchTop } from '../ui/SearchTop';
+import { ALL, ShelfName } from '../ui/ShelfName';
 
-const KINDS: readonly { kind: Kind | 'all'; title: string }[] = [
-  { kind: 'all', title: 'All' },
-  { kind: 'curated', title: 'Curated' },
-  { kind: 'read', title: 'Books' },
-  { kind: 'listen', title: 'Audiobooks' },
-  { kind: 'comics', title: 'Comics' },
-  { kind: 'articles', title: 'Articles' },
-];
 const NAME: Record<Kind, string> = {
   curated: 'Curated',
   read: 'Books',
@@ -106,29 +99,48 @@ const firstOf = ({ read, listen }: Best) => (read ?? listen)!;
 /** What a search found: a little of everything, and over it all of one kind. */
 export function Found(props: { close: ReactElement; back: () => void }) {
   const kind = useSearch(s => s.kind);
-  const search = useSearch(s => s.search);
+  // All of one kind may be coming out of the name over some of them.
+  const isComing = useFlight(s => isGrowing(s, FOUND_KIND));
+  const isAll = kind === 'all' || isComing;
   return (
     <>
-      {/* It stays where it was left. A new search starts at the top. */}
-      <Layer key={search} shown={kind === 'all'}>
-        <Results kind="all" {...props} />
+      {/* It stays where it was left. */}
+      <Layer shown={isAll}>
+        <Results kind="all" shown={isAll} {...props} />
       </Layer>
       {kind === 'all' ? null : (
-        <Layer key={`${search}/${kind}`} shown>
-          <Results kind={kind} {...props} />
-        </Layer>
+        <Comes key={kind} id={FOUND_KIND} atOnce>
+          <Results kind={kind} shown {...props} />
+        </Comes>
       )}
     </>
   );
 }
 
-function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElement; back: () => void }) {
-  const navigation = useNavigation<Nav>();
+function Results({
+  kind,
+  shown,
+  close,
+  back,
+}: {
+  kind: Kind | 'all';
+  shown: boolean;
+  close: ReactElement;
+  back: () => void;
+}) {
   const colors = useColors();
-  const { fontScale } = useLayout();
+  // What's under the buttons comes to light when another one is pressed. What's over it is the same for all of them.
+  const [lit] = useState(() => new Animated.Value(shown ? 1 : 0));
+  const wasShown = useRef(kind === 'all' && shown);
+  useEffect(() => {
+    if (shown && !wasShown.current) {
+      lit.setValue(0);
+      glideTo(lit, 1, LIGHTS);
+    }
+    wasShown.current = shown;
+  }, [lit, shown]);
   const bottom = useDockSpace();
   const { term, by, from, status, found, near, failed, waiting, others, best, search } = useSearch();
-  const kinds = useRef<ScrollViewInstance>(null);
   const [lasting, setLasting] = useState(0);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const { shade, onScroll } = useClockShade(`${kind}${search}`);
@@ -160,10 +172,6 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
         return next;
       }),
     [],
-  );
-  const openArticle = useCallback(
-    (article: Article) => navigation.navigate('Article', { id: article.id }),
-    [navigation],
   );
 
   const shelf = (which: Fetched): Row[] => {
@@ -272,7 +280,7 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
               items={row.items}
               name={NAME[row.kind]}
               icon={SIGN[row.kind]}
-              onAll={() => chooseKind(row.kind)}
+              onAll={card => growKind(row.kind, name, card)}
               piles={row.kind === 'comics'}
               square={row.kind === 'listen'}
               style={styles.shelf}
@@ -284,17 +292,18 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
         return (
           <ShelfName
             name={row.of === 'curated' ? 'On the curated lists' : NAME.articles}
+            count={row.more ? ALL : undefined}
             icon={row.of === 'curated' ? undefined : SIGN.articles}
-            onAll={row.more ? () => chooseKind(row.of) : undefined}
-            testID={`found_${row.of}`}
+            onAll={row.more ? card => growKind(row.of, name, card) : undefined}
+            testID={`all_found_${row.of}`}
           />
         );
       case 'free':
-        return <ShelfName name="Free to read and hear" testID="found_free" />;
+        return <ShelfName name="Free to read and hear" testID="all_found_free" />;
       case 'entry':
         return <EntryRow entry={row.entry} signed even={row.even} />;
       case 'article':
-        return <ArticleRow article={row.article} onOpen={openArticle} />;
+        return <ArticleRow article={row.article} />;
       case 'book':
       case 'recording': {
         const props = { book: row.book, open: opened.has(row.key), onOpen: open, author: name };
@@ -413,50 +422,11 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         keyExtractor={row => row.key}
-        ListHeaderComponent={
-          <>
-            <SearchTop close={close} flush>
-              <View style={styles.found}>
-                <IconButton name="back" label="Back" filled onPress={back} testID="search_back" />
-                <Txt
-                  accessibilityRole="header"
-                  kind="page"
-                  numberOfLines={2}
-                  style={[styles.term, { paddingTop: besideButtons(fontScale) }]}
-                >
-                  {name}
-                </Txt>
-              </View>
-            </SearchTop>
-            <ScrollView
-              ref={kinds}
-              // The last ones reach over the edge of a phone.
-              onContentSizeChange={() => {
-                if (kind === 'comics' || kind === 'articles') kinds.current?.scrollToEnd({ animated: false });
-              }}
-              accessibilityLabel="What to show"
-              accessibilityRole="tablist"
-              contentContainerStyle={styles.kinds}
-              horizontal
-              keyboardShouldPersistTaps="handled"
-              showsHorizontalScrollIndicator={false}
-            >
-              {KINDS.filter(option => hasLists || option.kind !== 'curated').map(option => (
-                <Chip
-                  key={option.kind}
-                  title={option.title}
-                  selected={kind === option.kind}
-                  onPress={() => chooseKind(option.kind)}
-                  testID={`kind_${option.kind}`}
-                />
-              ))}
-            </ScrollView>
-          </>
-        }
+        ListHeaderComponent={<FoundHead name={name} kind={kind} close={close} back={back} onKind={chooseKind} />}
         // There are only a few shelves. Built before anyone scrolls, they don't hold it up.
         drawDistance={kind === 'all' ? ALL_OF_IT : undefined}
         onScroll={onScroll}
-        renderItem={({ item }) => renderRow(item)}
+        renderItem={({ item }) => <Animated.View style={{ opacity: lit }}>{renderRow(item)}</Animated.View>}
         showsVerticalScrollIndicator={false}
         testID="search_results"
       />
@@ -796,9 +766,6 @@ const BEST_GAP = 18;
 const styles = StyleSheet.create({
   strong: { fontWeight: '600' },
   /** The arrow is level with the cross. */
-  found: { flexDirection: 'row', gap: space.s, marginLeft: space.m - space.l },
-  term: { flex: 1, marginRight: 52 },
-  kinds: { gap: space.s, paddingHorizontal: space.l, paddingVertical: space.gutter },
   lengths: { gap: space.s, paddingHorizontal: space.l, paddingBottom: space.m },
   shelf: { paddingBottom: space.s },
   best: {

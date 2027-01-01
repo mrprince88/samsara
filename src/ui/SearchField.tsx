@@ -29,7 +29,14 @@ const IDEAS = [
 ];
 
 /** The field, to type in or to speak to. */
-export function SearchField({ style }: { style?: StyleProp<ViewStyle> }) {
+export function SearchField({
+  bare,
+  style,
+}: {
+  /** Its ground and its sign are drawn by what it's in, and move there. */
+  bare?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   const colors = useColors();
   const keyword = useSearch(s => s.keyword);
   const search = useSearch(s => s.search);
@@ -48,7 +55,7 @@ export function SearchField({ style }: { style?: StyleProp<ViewStyle> }) {
 
   return (
     <View style={[styles.field, { backgroundColor: colors.raised, borderColor: colors.border }, style]}>
-      <Icon name="search" size={22} color={colors.text} />
+      {bare ? <View style={styles.sign} /> : <Icon name="search" size={22} color={colors.text} />}
       <View style={styles.flex}>
         {keyword ? null : <Ideas ideas={IDEAS} />}
         <TextInput
@@ -158,13 +165,14 @@ function Ideas({ ideas }: { ideas: readonly string[] }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  sign: { width: 22 },
   field: {
     height: TAB_BAR,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 18,
+    paddingLeft: 20,
     paddingRight: 6,
     gap: space.s,
   },

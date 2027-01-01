@@ -14,6 +14,9 @@ export interface Frame {
 const NO_FRAME: Frame = { left: 0, top: 0, right: 0, bottom: 0, scene: 0 };
 const known = new Map<string, Frame>();
 
+/** What's known of it already. */
+export const frameOf = (uri: string): Frame | undefined => known.get(uri);
+
 /** Undefined until the picture has been looked at. For one picture: another needs a component of its own. */
 export function useFrame(uri: string): Frame | undefined {
   const [frame, setFrame] = useState(() => known.get(uri));

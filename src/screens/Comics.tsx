@@ -17,9 +17,12 @@ import { Txt } from '../ui/base';
 import { WallBook } from '../ui/book';
 import { BookmarkedShelf } from '../ui/Bookmarked';
 import { ChipBar, type Choice } from '../ui/ChipBar';
-import { CuratedLists } from '../ui/entry';
+import { CuratedLists } from '../ui/CuratedLists';
 import { Glow } from '../ui/Glow';
-import { PageTop, Screen } from '../ui/screen';
+import { growComics } from '../ui/ListWall';
+import { NamedPage } from '../ui/NamedPage';
+import { SHELF_NAME, shelfKey } from '../ui/OwnShelf';
+import { PageTop } from '../ui/screen';
 import { Shelf } from '../ui/Shelf';
 import { SubjectEnd } from '../ui/Subjects';
 import { Wall } from '../ui/Wall';
@@ -59,8 +62,10 @@ export function Comics({ shown, top }: { shown: boolean; top: React.ReactNode })
           <BookmarkedShelf part="Comics" style={styles.shelf} />
           <CuratedLists
             lists={categories}
-            onAll={() => navigation.navigate('CuratedComics')}
-            onOpen={section => navigation.navigate('CuratedComics', { section })}
+            onAll={card => growComics(undefined, card, () => navigation.navigate('CuratedComics'))}
+            onOpen={(section, card) =>
+              growComics(section, card, () => navigation.navigate('CuratedComics', { section }))
+            }
             style={styles.shelf}
           />
           <Txt accessibilityRole="header" kind="title" style={styles.browse}>
@@ -81,9 +86,9 @@ export function Comics({ shown, top }: { shown: boolean; top: React.ReactNode })
 
 /** The same on a page of its own. */
 export const ComicsScreen = () => (
-  <Screen>
-    <Comics shown top={<PageTop title="Comics" />} />
-  </Screen>
+  <NamedPage id={shelfKey('comics')} title={SHELF_NAME.comics}>
+    <Comics shown top={<PageTop title={SHELF_NAME.comics} />} />
+  </NamedPage>
 );
 
 const styles = StyleSheet.create({

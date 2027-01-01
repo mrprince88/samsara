@@ -3,9 +3,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Nav, Route } from '../nav/types';
+import { flyHome, isGrowing, useFlight } from '../state/flight';
 import { chooseKind, clearSearch, recall, runSearch, setKeyword, useSearch } from '../state/search';
 import { space, useLayout } from '../theme';
-import { IconButton } from '../ui/base';
+import { Comes } from '../ui/flight';
+import { CloseSearch, FOUND, SEARCH_LIGHT } from '../ui/FoundHead';
 import { Layer, Screen, SoftLayer } from '../ui/screen';
 import { SearchField } from '../ui/SearchField';
 import { usePastSearches } from '../data/library';
@@ -31,6 +33,9 @@ export function SearchScreen() {
   const term = useSearch(s => s.term);
   const isTyping = typed !== '' && typed !== term;
   const isBare = !hasResults && !isTyping;
+  // What's found may be coming out of something on the page, which has to stay under it until that has covered it.
+  const isComing = useFlight(s => isGrowing(s, FOUND));
+  const isLeaving = useFlight(s => s.flight?.back === true);
   // Once shown, the start stays under everything else, and is where it was left on the way back.
   const [begun, setBegun] = useState(isBare);
   if (isBare && !begun) setBegun(true);
@@ -39,6 +44,10 @@ export function SearchScreen() {
   const isRecalling = useSearch(s => s.recalling) && isBare && hasRecents;
   const [recalled, setRecalled] = useState(false);
   if (isRecalling && !recalled) setRecalled(true);
+  const now = isTyping ? 'typing' : hasResults ? 'found' : isRecalling ? 'recent' : 'start';
+  const [before, setBefore] = useState({ shown: now, words: typed });
+  if (!isComing && (before.shown !== now || before.words !== typed)) setBefore({ shown: now, words: typed });
+  const under = isComing ? before : { shown: now, words: typed };
 
   // A book's page asked for an author or a subject. From another tab, the way back leads there.
   const asked = params?.at;
@@ -47,7 +56,7 @@ export function SearchScreen() {
   const visiting = visit === search;
   useEffect(() => {
     if (!asked || !params?.for) return;
-    runSearch(params.for, params.by ?? 'any', params.side);
+    if (!params.runs) runSearch(params.for, params.by ?? 'any', params.side);
     setVisit(params.away ? useSearch.getState().search : -1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
@@ -63,13 +72,13 @@ export function SearchScreen() {
   const kind = useSearch(s => s.kind);
   const back = useCallback(() => {
     // From one kind it's back to a little of everything.
-    if (kind !== 'all') chooseKind('all');
-    else if (visiting && navigation.canGoBack()) navigation.goBack();
-    else clearSearch();
+    if (kind !== 'all') flyHome(() => chooseKind('all'));
+    else if (visiting && navigation.canGoBack()) flyHome(() => navigation.goBack());
+    else flyHome(clearSearch);
   }, [kind, navigation, visiting]);
   useFocusEffect(
     useCallback(() => {
-      if ((isBare && !isRecalling) || (visiting && !isTyping && kind === 'all')) return;
+      if (isBare && !isRecalling) return;
       const pressed = BackHandler.addEventListener('hardwareBackPress', () => {
         Keyboard.dismiss();
         if (isRecalling) {
@@ -83,7 +92,7 @@ export function SearchScreen() {
         return true;
       });
       return () => pressed.remove();
-    }, [back, hasResults, isBare, isRecalling, isTyping, kind, term, visiting]),
+    }, [back, hasResults, isBare, isRecalling, isTyping, term]),
   );
 
   // Whoever closes a search is done with it. It's cleared once it's out of sight.
@@ -91,36 +100,38 @@ export function SearchScreen() {
     navigation.navigate('Tabs', { screen: HOMES[from] });
     setTimeout(() => useSearch.getState().search === search && clearSearch(), OUT_OF_SIGHT);
   };
-  const top = (
+  // Beside the tabs of a wide screen there's nothing to close, and the field isn't among them.
+  const top = wide ? (
     <View style={{ paddingTop: insets.top + space.s }}>
-      {/* Beside the tabs of a wide screen there's nothing to close, and the field isn't among them. */}
-      {wide ? (
-        <SearchField style={styles.wideField} />
-      ) : (
-        <IconButton name="close" label="Close search" filled onPress={close} testID="search_close" />
-      )}
+      <SearchField style={styles.wideField} />
     </View>
+  ) : (
+    <CloseSearch onPress={close} />
   );
+  // They come and go softly, but not where something else covers them.
+  const atOnce = isLeaving || (under.shown !== 'start' && under.shown !== 'recent');
   return (
-    <Screen glow={440}>
+    <Screen glow={SEARCH_LIGHT}>
       {begun ? (
-        <SoftLayer shown={isBare && !isRecalling} atOnce={!isBare || !recalled}>
+        <SoftLayer shown={under.shown === 'start'} atOnce={atOnce}>
           <Start close={top} />
         </SoftLayer>
       ) : null}
       {recalled ? (
-        <SoftLayer shown={isRecalling} atOnce={!isBare}>
+        <SoftLayer shown={under.shown === 'recent'} atOnce={atOnce}>
           <Recent close={top} />
         </SoftLayer>
       ) : null}
+      {under.shown === 'typing' ? (
+        <Comes>
+          <Suggested typed={under.words} close={top} />
+        </Comes>
+      ) : null}
       {hasResults ? (
         <Layer shown={!isTyping}>
-          <Found close={top} back={back} />
-        </Layer>
-      ) : null}
-      {isTyping ? (
-        <Layer shown>
-          <Suggested typed={typed} close={top} />
+          <Comes key={search} id={FOUND}>
+            <Found close={top} back={back} />
+          </Comes>
         </Layer>
       ) : null}
     </Screen>

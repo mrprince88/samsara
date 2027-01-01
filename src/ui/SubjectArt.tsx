@@ -4,6 +4,7 @@ import { pictureOf, type Article } from '../data/articles';
 import { radius, useColors } from '../theme';
 import { signColor, subjectLook, type Subject } from '../theme/subjects';
 import { arts, signs } from './drawings';
+import type { Place } from './place';
 
 /** The shape that stands for a subject. Its name is always beside it. */
 export function Sign({ subject, size, color }: { subject: Subject; size: number; color?: string }) {
@@ -20,6 +21,8 @@ export function Sign({ subject, size, color }: { subject: Subject; size: number;
 
 /** How the drawings were made. */
 const DRAWN = { width: 342, height: 260 };
+/** How high a drawing is for its width. */
+export const DRAWING = DRAWN.height / DRAWN.width;
 
 /** The drawing of a subject, over the whole width of what it's on. */
 const Art = ({ subject, width }: { subject: Subject; width: number }) => (
@@ -44,6 +47,18 @@ function cropOf(id: string) {
   let hash = 7;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
   return CROPS[hash % CROPS.length];
+}
+
+/** Where the whole drawing would be, if `square` shows the part of it that this article gets. */
+export function drawingBehind(id: string, square: Place): Place {
+  const { x, y, side } = cropOf(id);
+  const scale = square.width / side;
+  return {
+    x: square.x - x * scale,
+    y: square.y - y * scale,
+    width: DRAWN.width * scale,
+    height: DRAWN.height * scale,
+  };
 }
 
 /** Asked for like this, a website that has a lighter kind of the same picture sends that one. */
@@ -71,6 +86,7 @@ export function ArticlePicture({
   width,
   height,
   box,
+  size = 'large',
   instant,
   onReady,
 }: {
@@ -78,12 +94,14 @@ export function ArticlePicture({
   width: number;
   height?: number;
   box?: Ref<ViewInstance>;
+  /** The small one is made for lists. It looks blurred here, but the phone has it at once. */
+  size?: 'large' | 'small';
   /** For a picture that's already on the screen somewhere else. */
   instant?: boolean;
   /** Called once there's a picture to see. */
   onReady?: () => void;
 }) {
-  const picture = usePicture(article, 'large');
+  const picture = usePicture(article, size);
   return (
     <View ref={box} collapsable={false} style={[styles.picture, height ? { height } : styles.rest]}>
       {picture ? (
@@ -105,17 +123,22 @@ export function SubjectThumb({
   subject,
   size,
   round = radius.m,
+  box,
 }: {
   /** Of what it stands for. */
   id: string;
   subject: Subject;
   size: number;
   round?: number;
+  /** To find out where on the screen it is. */
+  box?: Ref<ViewInstance>;
 }) {
   const { x, y, side } = cropOf(id);
   const scale = size / side;
   return (
     <View
+      ref={box}
+      collapsable={false}
       style={[
         styles.thumb,
         { width: size, height: size, borderRadius: round, backgroundColor: subjectLook(subject).ground },
@@ -129,12 +152,24 @@ export function SubjectThumb({
 }
 
 /** The article's picture for a list, as a small square, or else a part of its subject's drawing. */
-export function ArticleThumb({ article, size, round = radius.m }: { article: Article; size: number; round?: number }) {
+export function ArticleThumb({
+  article,
+  size,
+  round = radius.m,
+  box,
+}: {
+  article: Article;
+  size: number;
+  round?: number;
+  box?: Ref<ViewInstance>;
+}) {
   const { id, subject } = article;
   const picture = usePicture(article, 'small');
-  if (!picture) return <SubjectThumb id={id} subject={subject} size={size} round={round} />;
+  if (!picture) return <SubjectThumb box={box} id={id} subject={subject} size={size} round={round} />;
   return (
     <View
+      ref={box}
+      collapsable={false}
       style={[
         styles.thumb,
         { width: size, height: size, borderRadius: round, backgroundColor: subjectLook(subject).ground },

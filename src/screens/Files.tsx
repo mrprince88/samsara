@@ -12,13 +12,17 @@ import type { Nav, Route } from '../nav/types';
 import { markOpened } from '../state/account';
 import { useBookInView } from '../state/book';
 import { useDownload } from '../state/downloads';
+import { openPagesAt } from '../state/opening';
 import { playFile } from '../state/player';
 import { CoverTheme, space } from '../theme';
 import { Chip, FullMessage, Txt } from '../ui/base';
+import { filesKey } from '../ui/bookPages';
 import { DownloadButton } from '../ui/DownloadButton';
 import { useDockSpace } from '../ui/dock';
-import { Press } from '../ui/motion';
-import { Screen, PageTop } from '../ui/screen';
+import { NamedPage } from '../ui/NamedPage';
+import { Opener } from '../ui/Opener';
+import type { Box } from '../ui/place';
+import { PageTop } from '../ui/screen';
 
 export function FilesScreen() {
   const bottom = useDockSpace();
@@ -37,19 +41,20 @@ export function FilesScreen() {
       groups.push([name, files.filter(f => f.format === name)]);
   const shown = groups.find(([name]) => name === format)?.[1] ?? files;
 
-  const open = (file: BookFile) => {
+  const open = (file: BookFile, row: Box) => {
     const detail = getDetail(itemId);
     if (detail) markOpened(detail);
     if (isAudioFile(file)) playFile(file, files);
-    else navigation.navigate('Reader', { fileId: file.fileId });
+    else openPagesAt(row, () => navigation.navigate('Reader', { fileId: file.fileId }));
   };
 
   const cover = getDetail(itemId)?.coverArt;
   useBookInView(itemId, cover);
+  const title = files[0]?.itemTitle ?? 'Files';
   return (
     <CoverTheme itemId={itemId} cover={cover}>
-      <Screen glow={300}>
-        <PageTop title={files[0]?.itemTitle ?? 'Files'} />
+      <NamedPage id={filesKey(itemId)} title={title} light={{ key: itemId, picture: cover }} glow>
+        <PageTop title={title} />
         {files.length === 0 ? (
           <FullMessage icon="files" title="No files to open" text="This book has nothing this app can read or play." />
         ) : (
@@ -79,17 +84,18 @@ export function FilesScreen() {
             <FlashList
               contentContainerStyle={{ paddingBottom: bottom }}
               data={shown}
+              showsVerticalScrollIndicator={false}
               keyExtractor={file => file.fileId}
               renderItem={({ item }) => <FileRow file={item} onOpen={open} />}
             />
           </>
         )}
-      </Screen>
+      </NamedPage>
     </CoverTheme>
   );
 }
 
-function FileRow({ file, onOpen }: { file: BookFile; onOpen: (file: BookFile) => void }) {
+function FileRow({ file, onOpen }: { file: BookFile; onOpen: (file: BookFile, row: Box) => void }) {
   const download = useDownload(file.fileId);
   const busy = download?.status === 'DOWNLOADING' && download.total > 0;
   const name = nameOfFile(file);
@@ -104,12 +110,10 @@ function FileRow({ file, onOpen }: { file: BookFile; onOpen: (file: BookFile) =>
     download?.status === 'COMPLETED' ? 'Downloaded' : download?.status === 'PAUSED' ? 'Paused' : '',
   ].filter(Boolean);
   return (
-    <Press
+    <Opener
       accessibilityLabel={[name, ...facts.map(fact => (fact === length ? sayClock(file.seconds) : fact))].join(', ')}
-      accessibilityRole="button"
-      onPress={() => onOpen(file)}
-      shrink={0.98}
-      style={styles.row}
+      inside={styles.row}
+      onOpen={({ box }) => onOpen(file, box)}
       testID="file_row"
     >
       <View style={styles.flex}>
@@ -119,7 +123,7 @@ function FileRow({ file, onOpen }: { file: BookFile; onOpen: (file: BookFile) =>
         </Txt>
       </View>
       <DownloadButton fileId={file.fileId} file={file} />
-    </Press>
+    </Opener>
   );
 }
 

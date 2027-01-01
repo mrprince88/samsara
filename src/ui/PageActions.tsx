@@ -2,24 +2,25 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { useIsCompleted } from '../data/completed';
-import { getFile, getPlayable, useDetail, useIsLoved } from '../data/library';
+import { getDetail, getFile, getPlayable, useDetail, useIsLoved } from '../data/library';
 import { isAudioType } from '../data/mappers';
 import { showOf } from '../data/ours';
 import { formatSize } from '../data/text';
 import type { Item, ItemDetail } from '../data/types';
 import { Downloads } from '../native';
-import { openFiles } from '../nav/actions';
 import { setLoved } from '../state/account';
 import { useUnavailable } from '../state/book';
 import { startDownload, useDownloads } from '../state/downloads';
 import { complete } from '../state/finished';
 import { radius, useColors, useLayout } from '../theme';
 import { Button, ProgressRing } from './base';
+import { growFiles } from './bookPages';
 import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { completedIcon, completedLabel } from './Completed';
 import { DOCK_GAP, TAB_BAR } from './dock';
 import type { IconName } from './icons';
 import { Burst, Press, SwapIcon } from './motion';
+import { Out } from './Opener';
 import { Dialog } from './overlay';
 import { useStart } from './starting';
 
@@ -81,13 +82,17 @@ function NothingToKeep({ known }: { known: boolean }) {
 function EpisodesToKeep({ itemId }: { itemId: string }) {
   const colors = useColors();
   return (
-    <Round
-      icon="download"
-      label="Download episodes. Shows them all"
-      color={colors.text}
-      onPress={() => openFiles(itemId)}
-      testID="download"
-    />
+    <Out fixed onOpen={card => growFiles(getDetail(itemId) ?? { itemId, title: 'Files', coverArt: '' }, card)}>
+      {open => (
+        <Round
+          icon="download"
+          label="Download episodes. Shows them all"
+          color={colors.text}
+          onPress={open}
+          testID="download"
+        />
+      )}
+    </Out>
   );
 }
 
@@ -114,14 +119,13 @@ function Keep({ detail }: { detail: ItemDetail }) {
   const done = states.every(status => status === 'COMPLETED');
   const stopped = !running && states.some(status => status === 'PAUSED' || status === 'FAILED');
   const missing = files.filter((_, i) => states[i] === 'REMOVED');
-  const showFiles = () => openFiles(detail.itemId);
   const download = () => {
     files.forEach((file, i) => {
       if (states[i] === 'REMOVED') startDownload(file);
       else if (states[i] !== 'COMPLETED') Downloads.resume(file.fileId);
     });
   };
-  const press = () => {
+  const press = (showFiles: () => void) => {
     if (done || (running && files.length > 1)) return showFiles();
     if (running) return Downloads.pause(files[0].fileId);
     if (missing.length > 1) return setAsking(true);
@@ -138,17 +142,27 @@ function Keep({ detail }: { detail: ItemDetail }) {
   } else if (stopped) label = 'Continue downloading';
   return (
     <>
-      <Round icon={icon} label={label} color={done ? colors.accent : colors.text} onPress={press} testID="download">
-        {running ? (
-          <View style={styles.ring}>
-            {part > 0 ? (
-              <ProgressRing value={part} size={RING} color={colors.primary} />
-            ) : (
-              <ActivityIndicator color={colors.primary} size={RING} />
-            )}
-          </View>
-        ) : null}
-      </Round>
+      <Out fixed onOpen={card => growFiles(detail, card)}>
+        {open => (
+          <Round
+            icon={icon}
+            label={label}
+            color={done ? colors.accent : colors.text}
+            onPress={() => press(open)}
+            testID="download"
+          >
+            {running ? (
+              <View style={styles.ring}>
+                {part > 0 ? (
+                  <ProgressRing value={part} size={RING} color={colors.primary} />
+                ) : (
+                  <ActivityIndicator color={colors.primary} size={RING} />
+                )}
+              </View>
+            ) : null}
+          </Round>
+        )}
+      </Out>
       <Dialog
         visible={asking}
         title="Download this audiobook?"

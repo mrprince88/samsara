@@ -1,17 +1,16 @@
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import React, { useCallback, useMemo, useRef } from 'react';
-import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Image, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { getArticle, useArticles, type Article } from '../data/articles';
 import { isDoneItem, useDone } from '../data/completed';
-import { entryLabel, KIND, lightOf } from '../data/entryLook';
+import { entryLabel, KIND, lightOf, pictureFor } from '../data/entryLook';
 import { useCopies, type Placed } from '../data/lists';
 import { useOpened, useProgress } from '../data/library';
 import { coverUrl, isAudioType } from '../data/mappers';
 import { shelvesOf } from '../data/shelves';
 import { MONTHS } from '../data/text';
 import type { Item } from '../data/types';
-import { openEntry, openPart } from '../nav/actions';
-import type { Nav } from '../nav/types';
+import { openArticle } from '../nav/actions';
 import { openDay, useToday } from '../state/articles';
 import { setFrontBook } from '../state/book';
 import { useHomeSections, useHomeUpkeep } from '../state/home';
@@ -30,7 +29,9 @@ import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
 import { useDockSpace, usePane } from '../ui/dock';
 import { CuratedBadge, CuratedSign } from '../ui/Curated';
-import { CountedName, EntryCover, keepEntry, OnCard, Score } from '../ui/entry';
+import { EntryCover, keepEntry, OnCard, Score } from '../ui/entry';
+import { growPart } from '../ui/HomeHead';
+import { ShelfName } from '../ui/ShelfName';
 import { growArticle, openBook, showEntry } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
@@ -54,7 +55,6 @@ const WIDEST = 720;
 /** What to do with the day: go on with something, or begin one of a few things that change at midnight. */
 export function TodayScreen() {
   useHomeUpkeep();
-  const navigation = useNavigation<Nav>();
   const bottom = useDockSpace();
   const width = Math.min(usePane(), WIDEST) - space.l * 2;
   const { fontScale } = useLayout();
@@ -87,10 +87,6 @@ export function TodayScreen() {
     }, [key, picture]),
   );
 
-  const openArticle = useCallback(
-    (article: Article) => navigation.navigate('Article', { id: article.id }),
-    [navigation],
-  );
   const [first, ...others] = articles;
   const half = (width - GAP) / 2;
   return (
@@ -131,14 +127,14 @@ export function TodayScreen() {
         <BookmarkedShelf style={styles.shelf} />
         {articles.length > 0 ? (
           <View style={styles.shelf}>
-            <CountedName
+            <ShelfName
               name="Today’s articles"
               count={String(articles.length)}
-              onAll={() => openPart('Articles')}
+              onAll={card => growPart('Articles', card)}
               testID="today_articles"
             />
             {(essay ? articles : others).slice(0, LISTED).map(article => (
-              <ArticleRow key={article.id} article={article} onOpen={openArticle} />
+              <ArticleRow key={article.id} article={article} />
             ))}
           </View>
         ) : null}
@@ -287,6 +283,9 @@ const COVER = { book: 118, listen: 118 };
 /** Two lines of title and one of author. */
 const WORDS = 2 * type.heading.lineHeight + type.small.lineHeight + 4;
 
+/** A recording's own cover, which turns into that of the book on its page. */
+const SQUARE = (pictured: Placed) => ({ cover: { uri: pictureFor(pictured), round: radius.l } });
+
 /** The book of the day, or what to listen to. */
 function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'listen'; width: number }) {
   const { title, creator } = entry;
@@ -294,6 +293,11 @@ function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'list
   const cover = useRef<ViewInstance>(null);
   // The cover of a book is too tall for a recording, which has a square one of its own.
   const recording = useCopies(entry.id)?.listen;
+  const own = slot === 'listen' ? pictureFor(entry) : null;
+  // It's on the page that this opens, and has to be here by then.
+  useEffect(() => {
+    if (own) Image.prefetch(own).catch(() => {});
+  }, [own]);
   const pictured =
     slot === 'listen' && recording ? { ...entry, id: recording, colour: null, cover: coverUrl(recording) } : entry;
   return (
@@ -302,7 +306,7 @@ function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'list
         <Press
           accessibilityLabel={`${name} for today. ${entryLabel(entry)}`}
           accessibilityRole="button"
-          onPress={() => showEntry(entry, cover)}
+          onPress={() => showEntry(entry, cover, slot === 'listen' ? SQUARE(pictured) : undefined)}
           shrink={0.97}
           style={styles.small}
           testID={`today_${slot}`}
@@ -318,7 +322,7 @@ function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'list
                 round={radius.s}
               />
             ) : (
-              <EntryCover entry={pictured} width={COVER.listen} height={COVER.listen} round={radius.l} />
+              <EntryCover box={cover} entry={pictured} width={COVER.listen} height={COVER.listen} round={radius.l} />
             )}
           </View>
           <TileWords title={title} line={creator} />
@@ -410,7 +414,6 @@ function EssayTile({ entry, width }: { entry: Placed; width: number }) {
       line={entry.creator ?? entry.section}
       subject={subjectFor(entry.section)}
       width={width}
-      onPress={() => openEntry(entry)}
     >
       <Press
         accessibilityLabel="Another essay"
@@ -427,7 +430,6 @@ function EssayTile({ entry, width }: { entry: Placed; width: number }) {
 }
 
 function ArticleTile({ article, width }: { article: Article; width: number }) {
-  const navigation = useNavigation<Nav>();
   return (
     <PaperTile
       id={article.id}
@@ -436,7 +438,6 @@ function ArticleTile({ article, width }: { article: Article; width: number }) {
       line={article.source}
       subject={article.subject}
       width={width}
-      onPress={() => navigation.navigate('Article', { id: article.id })}
     />
   );
 }
@@ -449,7 +450,6 @@ function PaperTile({
   line,
   subject,
   width,
-  onPress,
   children,
 }: {
   /** Of the article. */
@@ -460,7 +460,6 @@ function PaperTile({
   line: string;
   subject: Article['subject'];
   width: number;
-  onPress: () => void;
   children?: React.ReactNode;
 }) {
   const { fontScale } = useLayout();
@@ -493,7 +492,8 @@ function PaperTile({
       </Txt>
     </>
   );
-  const open = () => growArticle(getArticle(id), { box, face: <View style={styles.paper}>{face}</View> }, onPress);
+  const card = { box, face: <View style={styles.paper}>{face}</View> };
+  const open = () => growArticle(getArticle(id), card, () => openArticle(id));
   return (
     <View ref={box} collapsable={false}>
       <Press

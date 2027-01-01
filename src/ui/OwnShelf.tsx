@@ -7,12 +7,14 @@ import type { Collection } from '../data/ours';
 import type { Item } from '../data/types';
 import type { IconName } from './icons';
 import type { Nav } from '../nav/types';
+import type { Pressed } from '../state/flight';
 import { useOwnShelf } from '../state/week';
-import { space, useColors, useLayout } from '../theme';
-import { Icon, Skeleton, Txt } from './base';
+import { space, useLayout } from '../theme';
+import { Skeleton } from './base';
 import { BookCard, cardHeight } from './book';
-import { Press } from './motion';
+import { growNamed } from './NamedPage';
 import { PILE } from './Pile';
+import { ALL, ShelfName } from './ShelfName';
 
 export const SHELF_NAME: Record<Collection, string> = {
   radio: 'Old radio shows',
@@ -20,6 +22,8 @@ export const SHELF_NAME: Record<Collection, string> = {
   hindiBooks: 'Read in Hindi',
   comics: 'Comics',
 };
+
+export const shelfKey = (shelf: Collection) => `shelf/${shelf}`;
 
 /** How many stand on the shelf. The rest are on its own page. */
 const ON_SHELF = 12;
@@ -49,7 +53,7 @@ export function OwnShelf({
     <CardShelf
       items={shown}
       name={name}
-      onAll={() => navigation.navigate('All', { shelf })}
+      onAll={card => growNamed(shelfKey(shelf), name, card, () => navigation.navigate('All', { shelf }))}
       piles={shelf === 'comics'}
       square={shelf === 'radio' || shelf === 'hindi'}
       style={style}
@@ -61,47 +65,6 @@ export function OwnShelf({
 /** How wide a card on a shelf is. */
 const SQUARE = 146;
 const TALL = 122;
-
-/** The name over a shelf or a list, which leads to all that's in it. */
-export function ShelfName({
-  name,
-  icon,
-  onAll,
-  testID,
-}: {
-  name: string;
-  /** What's on it: something to read, or something to hear. */
-  icon?: IconName;
-  onAll?: () => void;
-  testID: string;
-}) {
-  const colors = useColors();
-  return (
-    <Press
-      accessibilityHint={onAll ? 'Shows them all' : undefined}
-      accessibilityLabel={name}
-      accessibilityRole={onAll ? 'button' : 'header'}
-      disabled={!onAll}
-      onPress={onAll}
-      shrink={0.98}
-      style={styles.heading}
-      testID={`all_${testID}`}
-    >
-      {icon ? <Icon name={icon} size={22} color={colors.text} /> : null}
-      <Txt kind="title" style={styles.name}>
-        {name}
-      </Txt>
-      {onAll ? (
-        <>
-          <Txt kind="label" tone="muted" style={styles.all}>
-            All
-          </Txt>
-          <Icon name="chevron_right" size={16} color={colors.muted} />
-        </>
-      ) : null}
-    </Press>
-  );
-}
 
 /** A row of covers under its name, which leads to all of them. */
 export function CardShelf({
@@ -120,7 +83,7 @@ export function CardShelf({
   /** On a page with books and recordings: a sign for which these are, on their covers too. */
   icon?: IconName;
   /** Left out if these are all of them. */
-  onAll?: () => void;
+  onAll?: (card: Pressed) => void;
   /** Some of them are series, which rise above their covers. */
   piles?: boolean;
   /** They're recordings. */
@@ -135,7 +98,7 @@ export function CardShelf({
   const height = cardHeight(fontScale, tall) + above;
   return (
     <View style={style}>
-      <ShelfName name={name} icon={icon} onAll={onAll} testID={testID} />
+      <ShelfName name={name} count={onAll && ALL} icon={icon} onAll={onAll} testID={`all_${testID}`} />
       {items ? null : (
         <View style={[styles.waiting, { height, paddingTop: above }]}>
           {[0, 1, 2, 3].map(i => (
@@ -162,16 +125,6 @@ export function CardShelf({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    minHeight: 48,
-    paddingLeft: space.l,
-    paddingRight: 20,
-  },
-  name: { flex: 1 },
-  all: { marginRight: -6 },
   row: { paddingHorizontal: space.l },
   gap: { width: space.m },
   waiting: { flexDirection: 'row', gap: space.m, paddingLeft: space.l, overflow: 'hidden' },

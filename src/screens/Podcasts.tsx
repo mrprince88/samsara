@@ -3,7 +3,6 @@ import React, { useMemo, useRef } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { lightOf } from '../data/entryLook';
 import { bySection, type Placed } from '../data/lists';
-import { openList } from '../nav/actions';
 import { useFrontWhen } from '../state/book';
 import { pickAnother, useDate, usePicks } from '../state/picks';
 import { radius, space, useColors, useLayout } from '../theme';
@@ -12,6 +11,7 @@ import { BookmarkedShelf } from '../ui/Bookmarked';
 import { bookmarkIcon, bookmarkLabel } from '../ui/BookmarkButton';
 import { useDockSpace, usePane } from '../ui/dock';
 import { EntryCover, EntryShelf, keepEntry, OnCard, openLink } from '../ui/entry';
+import { showList } from '../ui/ListWall';
 import { showEntry } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { TOP_LIGHT } from '../ui/Lights';
@@ -55,7 +55,7 @@ export function Podcasts({
             name={name}
             count={String(some.length)}
             entries={some}
-            onAll={() => openList(some[0].list, name)}
+            onAll={card => showList(some[0].list, name, card)}
             style={styles.shelf}
             testID="podcast_shelf"
           />

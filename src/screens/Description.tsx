@@ -1,78 +1,76 @@
 import { useNavigation, useRoute } from '@react-navigation/native';
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDetail } from '../data/library';
 import type { Nav, Route } from '../nav/types';
+import { useBookInView } from '../state/book';
 import { CoverTheme, space } from '../theme';
 import { TextButton, Txt } from '../ui/base';
+import { aboutKey } from '../ui/bookPages';
 import { Details } from '../ui/Details';
-import { Screen, PageTop } from '../ui/screen';
-import { useReadFirst } from '../ui/voice';
+import { useDockSpace } from '../ui/dock';
+import { Glow } from '../ui/Glow';
+import { NamedPage } from '../ui/NamedPage';
+import { PageTop, useClockShade } from '../ui/screen';
 
+/** All that's known of a book. */
 export function DescriptionScreen() {
-  const { itemId } = useRoute<Route<'Description'>>().params;
+  const { itemId, known } = useRoute<Route<'Description'>>().params;
+  const navigation = useNavigation<Nav>();
   const detail = useDetail(itemId);
+  const bottom = useDockSpace();
+  const { shade, onScroll } = useClockShade();
+  const title = detail?.title ?? known?.title ?? '';
+  const cover = detail?.coverArt ?? known?.coverArt;
+  useBookInView(itemId, cover);
   return (
-    <CoverTheme itemId={itemId} cover={detail?.coverArt}>
-      <Screen glow={420}>
-        <PageTop close />
-        {detail ? <Content detail={detail} /> : null}
-      </Screen>
+    <CoverTheme itemId={itemId} cover={cover}>
+      <NamedPage id={aboutKey(itemId)} title={title} light={{ key: itemId, picture: cover }}>
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: bottom }}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          testID="about"
+        >
+          <Glow height={420} />
+          <PageTop title={title} note={detail?.creator ?? undefined} />
+          {detail ? (
+            <View style={styles.page}>
+              {detail.description ? (
+                <View style={styles.text}>
+                  {detail.description.split(/\n{2,}/).map((paragraph, i) => (
+                    <Txt key={i} selectable>
+                      {paragraph}
+                    </Txt>
+                  ))}
+                </View>
+              ) : null}
+              <Txt accessibilityRole="header" kind="title" style={styles.details}>
+                Details
+              </Txt>
+              <Details detail={detail} />
+              <View style={styles.link}>
+                <TextButton
+                  title="See it on archive.org"
+                  onPress={() =>
+                    navigation.navigate('Web', { url: `https://archive.org/details/${itemId}`, title: detail.title })
+                  }
+                  testID="on_archive"
+                />
+              </View>
+            </View>
+          ) : null}
+        </ScrollView>
+        {shade}
+      </NamedPage>
     </CoverTheme>
   );
 }
 
-function Content({ detail }: { detail: NonNullable<ReturnType<typeof useDetail>> }) {
-  const insets = useSafeAreaInsets();
-  const first = useReadFirst(detail.title);
-  const navigation = useNavigation<Nav>();
-  return (
-    <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + space.l }]}>
-      <Txt ref={first} accessibilityRole="header" kind="display">
-        {detail.title}
-      </Txt>
-      {detail.creator ? (
-        <Txt tone="muted" style={styles.creator}>
-          {detail.creator}
-        </Txt>
-      ) : null}
-      {detail.description ? (
-        <View style={styles.text}>
-          {detail.description.split(/\n{2,}/).map((paragraph, i) => (
-            <Txt key={i} selectable>
-              {paragraph}
-            </Txt>
-          ))}
-        </View>
-      ) : null}
-      <Txt accessibilityRole="header" kind="title" style={styles.details}>
-        Details
-      </Txt>
-      <Details detail={detail} />
-      <View style={styles.link}>
-        <TextButton
-          title="See it on archive.org"
-          onPress={() =>
-            navigation.navigate('Web', { url: `https://archive.org/details/${detail.itemId}`, title: detail.title })
-          }
-          testID="on_archive"
-        />
-      </View>
-    </ScrollView>
-  );
-}
-
 const styles = StyleSheet.create({
-  page: {
-    paddingHorizontal: space.l,
-    paddingTop: space.m,
-    width: '100%',
-    maxWidth: 680,
-    alignSelf: 'center',
-  },
-  creator: { marginTop: space.xs },
-  text: { marginTop: space.l, gap: space.m },
+  page: { paddingHorizontal: space.l, maxWidth: 680 },
+  text: { gap: space.m },
   // The words in a button begin a little way into it.
   link: { flexDirection: 'row', marginTop: space.s, marginLeft: -space.m },
   details: { marginTop: space.xl, marginBottom: space.m },

@@ -6,13 +6,13 @@ import {
   useWindowDimensions,
   View,
   type ScrollViewInstance,
+  type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { entriesLeft, useDone } from '../data/completed';
 import { lightOf, nuvioLink, playsAt, scoreOf, wholePage } from '../data/entryLook';
 import type { Placed } from '../data/lists';
-import { openEntry } from '../nav/actions';
 import { useFrontWhen } from '../state/book';
 import { useHasNuvio } from '../state/nuvio';
 import { space, useColors, useLayout } from '../theme';
@@ -20,11 +20,12 @@ import { Button, Icon, Txt } from './base';
 import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { usePane } from './dock';
 import { keepEntry, OnCard, openLink } from './entry';
+import { showEntry } from './flight';
 import { Glow } from './Glow';
 import { DrawnCover } from './Jacket';
 import { TOP_LIGHT, useFront } from './Lights';
 import { isStill, Touch } from './motion';
-import { placeWithin, useFrame } from './posterFrame';
+import { frameOf, placeWithin, useFrame, type Frame } from './posterFrame';
 
 /** Those with a picture, in any order, but not with the one first that was last. */
 function shuffled(entries: readonly Placed[], last?: string): string[] {
@@ -130,6 +131,8 @@ export function EntryFeature({
   const held = useMemo(() => ids.flatMap(id => byId.get(id) ?? []), [byId, ids]);
   const x = useRef(new Animated.Value(0)).current;
   const pager = useRef<ScrollViewInstance>(null);
+  const poster = useRef<ViewInstance>(null);
+  const pictured = useRef<ViewInstance>(null);
   const [front, setFront] = useState(0);
   const now = useFront(x, pane, held.length, setFront);
   const entry = held[Math.min(front, held.length - 1)] as Placed | undefined;
@@ -161,116 +164,155 @@ export function EntryFeature({
   const link = inNuvio ? { name: 'Nuvio', url: inNuvio } : plays ?? entry.links[0];
   const begins = under ? Math.round((insets.top + SHADED) * CLOSED - picture.width * POSTER * BEFORE) : 0;
   // Only the one in front and those on either side of it are built.
+  const roomy: Room = {
+    width: picture.width,
+    shape: wide ? WIDE : POSTER,
+    top: begins,
+    seen: beside ? picture.height : picture.height * SEEN - begins,
+    covered: under ? picture.height * COVERED - begins : undefined,
+  };
+  const washes = (
+    <>
+      {under ? (
+        <View style={[styles.overTop, { height: insets.top + SHADED }, wash('top', background, OVER_TOP)]} />
+      ) : null}
+      {beside ? null : (
+        <View
+          style={[under ? styles.foot : styles.wideFoot, wash('bottom', background, under ? OVER_FOOT : WIDE_FOOT)]}
+        />
+      )}
+    </>
+  );
+  const named = (one: Placed) => (
+    <View style={[styles.words, words]}>
+      <Txt
+        kind="display"
+        maxFontSizeMultiplier={1.4}
+        numberOfLines={beside || isLong(one) ? 3 : 2}
+        style={wide || isLong(one) ? styles.longer : styles.title}
+      >
+        {one.title}
+      </Txt>
+      <Note entry={one} />
+    </View>
+  );
+  const header = under ? (
+    <View pointerEvents="box-none" style={styles.top}>
+      {top}
+    </View>
+  ) : null;
+  const buttons = (
+    <View style={[styles.buttons, words]}>
+      <Button
+        inBar
+        icon="shuffle"
+        title={pane < 350 ? 'Another' : 'Pick another'}
+        onPress={another}
+        style={styles.another}
+        testID="pick_one"
+      />
+      {link ? (
+        <OnCard
+          icon={plays || inNuvio ? 'play' : 'browser'}
+          label={`${entry.title} on ${link.name}`}
+          onPage
+          onPress={() => openLink(link.url)}
+          size={BUTTON}
+          testID="feature_link"
+        />
+      ) : null}
+      <OnCard
+        icon={bookmarkIcon(entry.kept)}
+        label={bookmarkLabel(entry.kept, entry.title)}
+        onPage
+        selected={entry.kept}
+        onPress={() => keepEntry(entry)}
+        size={BUTTON}
+        testID="feature_next"
+      />
+    </View>
+  );
+  /** The picture shrinks into the cover on its page, and all that stands over it goes little by little. */
+  const open = (one: Placed) => {
+    const framed = frameOf(one.cover!);
+    if (!framed) return showEntry(one);
+    const place = pictureIn(roomy, framed);
+    showEntry(one, under ? poster : pictured, {
+      frame: pictured,
+      poster: {
+        from: ({ x: left, y }) => ({ ...place, x: left + place.left, y: y + place.top }),
+        drawn: <Pictured uri={one.cover!} place={{ ...place, left: 0, top: 0 }} />,
+      },
+      face: (
+        <>
+          <View style={[styles.picture, picture]}>{washes}</View>
+          {under ? (
+            <View style={{ height }}>
+              {named(one)}
+              {header}
+              {buttons}
+            </View>
+          ) : null}
+        </>
+      ),
+    });
+  };
   const near = held.map((one, i) => ({ one, i })).slice(Math.max(0, front - 1), front + 2);
   return (
     <View>
       <Glow height={beside ? TOP_LIGHT : BEHIND} />
       {under ? null : top}
       <View style={[{ height }, beside && styles.beside]}>
-        <View pointerEvents="none" style={[styles.picture, picture]}>
-          {near.map(({ one, i }) => (
-            <Animated.View
-              key={one.id}
-              style={[
-                StyleSheet.absoluteFill,
-                i > 0 && {
-                  opacity: x.interpolate({
-                    inputRange: [(i - 1) * pane, i * pane],
-                    outputRange: [0, 1],
-                    extrapolate: 'clamp',
-                  }),
-                },
-              ]}
-            >
-              <Picture
-                uri={one.cover!}
-                width={picture.width}
-                shape={wide ? WIDE : POSTER}
-                top={begins}
-                seen={beside ? picture.height : picture.height * SEEN - begins}
-                covered={under ? picture.height * COVERED - begins : undefined}
-              />
-            </Animated.View>
-          ))}
-          {under ? (
-            <View style={[styles.overTop, { height: insets.top + SHADED }, wash('top', background, OVER_TOP)]} />
-          ) : null}
-          {beside ? null : (
-            <View
-              style={[under ? styles.foot : styles.wideFoot, wash('bottom', background, under ? OVER_FOOT : WIDE_FOOT)]}
-            />
-          )}
-        </View>
-        <Animated.ScrollView
-          ref={pager}
-          contentContainerStyle={{ width: held.length * pane }}
-          horizontal
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], { useNativeDriver: true })}
-          overScrollMode="never"
-          pagingEnabled
-          scrollEventThrottle={16}
-          showsHorizontalScrollIndicator={false}
-          style={StyleSheet.absoluteFill}
-          testID="feature"
-        >
-          {near.map(({ one, i }) => (
-            <Touch
-              key={one.id}
-              accessibilityLabel={`${one.title}, ${noteOf(one).replace('★', '')}`}
-              accessibilityRole="button"
-              importantForAccessibility={i === front ? 'yes' : 'no-hide-descendants'}
-              onPress={() => openEntry(one)}
-              style={[styles.page, { left: i * pane, width: pane }]}
-              testID={i === front ? 'feature_card' : undefined}
-            >
-              <View style={[styles.words, words]}>
-                <Txt
-                  kind="display"
-                  maxFontSizeMultiplier={1.4}
-                  numberOfLines={beside || isLong(one) ? 3 : 2}
-                  style={wide || isLong(one) ? styles.longer : styles.title}
-                >
-                  {one.title}
-                </Txt>
-                <Note entry={one} />
-              </View>
-            </Touch>
-          ))}
-        </Animated.ScrollView>
-        {under ? (
-          <View pointerEvents="box-none" style={styles.top}>
-            {top}
+        <View ref={poster} collapsable={false} style={StyleSheet.absoluteFill}>
+          <View ref={pictured} collapsable={false} pointerEvents="none" style={[styles.picture, picture]}>
+            {near.map(({ one, i }) => (
+              <Animated.View
+                key={one.id}
+                style={[
+                  StyleSheet.absoluteFill,
+                  i > 0 && {
+                    opacity: x.interpolate({
+                      inputRange: [(i - 1) * pane, i * pane],
+                      outputRange: [0, 1],
+                      extrapolate: 'clamp',
+                    }),
+                  },
+                ]}
+              >
+                <Picture uri={one.cover!} {...roomy} />
+              </Animated.View>
+            ))}
+            {washes}
           </View>
-        ) : null}
-        <View style={[styles.buttons, words]}>
-          <Button
-            inBar
-            icon="shuffle"
-            title={pane < 350 ? 'Another' : 'Pick another'}
-            onPress={another}
-            style={styles.another}
-            testID="pick_one"
-          />
-          {link ? (
-            <OnCard
-              icon={plays || inNuvio ? 'play' : 'browser'}
-              label={`${entry.title} on ${link.name}`}
-              onPage
-              onPress={() => openLink(link.url)}
-              size={BUTTON}
-              testID="feature_link"
-            />
-          ) : null}
-          <OnCard
-            icon={bookmarkIcon(entry.kept)}
-            label={bookmarkLabel(entry.kept, entry.title)}
-            onPage
-            selected={entry.kept}
-            onPress={() => keepEntry(entry)}
-            size={BUTTON}
-            testID="feature_next"
-          />
+          <Animated.ScrollView
+            ref={pager}
+            contentContainerStyle={{ width: held.length * pane }}
+            horizontal
+            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], { useNativeDriver: true })}
+            overScrollMode="never"
+            pagingEnabled
+            scrollEventThrottle={16}
+            showsHorizontalScrollIndicator={false}
+            style={StyleSheet.absoluteFill}
+            testID="feature"
+          >
+            {near.map(({ one, i }) => (
+              <Touch
+                key={one.id}
+                accessibilityLabel={`${one.title}, ${noteOf(one).replace('★', '')}`}
+                accessibilityRole="button"
+                importantForAccessibility={i === front ? 'yes' : 'no-hide-descendants'}
+                onPress={() => open(one)}
+                style={[styles.page, { left: i * pane, width: pane }]}
+                testID={i === front ? 'feature_card' : undefined}
+              >
+                {named(one)}
+              </Touch>
+            ))}
+          </Animated.ScrollView>
         </View>
+        {header}
+        {buttons}
       </View>
     </View>
   );
@@ -308,15 +350,13 @@ function Note({ entry }: { entry: Placed }) {
  * Its frame, if it has one, is out of sight. The small one is often on the phone already, and there when the large one
  * isn't to be had.
  */
-function Picture({
-  uri,
-  width,
-  shape,
-  top,
-  seen,
-  covered,
-}: {
-  uri: string;
+function Picture({ uri, ...room }: { uri: string } & Room) {
+  const frame = useFrame(uri);
+  // It would grow in front of everyone.
+  return frame ? <Pictured uri={uri} place={pictureIn(room, frame)} /> : null;
+}
+
+interface Room {
   width: number;
   shape: number;
   /** Where it begins, and how much of it shows from there on. */
@@ -324,17 +364,18 @@ function Picture({
   seen: number;
   /** Where nothing shows of it any more, if that's before its end. Left out, all of it is to be seen. */
   covered?: number;
-}) {
-  const frame = useFrame(uri);
+}
+
+function pictureIn({ width, shape, top, seen, covered }: Room, frame: Frame) {
+  if (shape <= 1) return { left: 0, top, width, height: width * shape };
+  const place = placeWithin(width, shape, seen, covered ? frame : { ...frame, scene: 0 }, covered);
+  return { ...place, top: top + place.top };
+}
+
+function Pictured({ uri, place }: { uri: string; place: ReturnType<typeof pictureIn> }) {
   const large = wholePage(uri);
   const [failed, setFailed] = useState(false);
-  // It would grow in front of everyone.
-  if (!frame) return null;
-  const place =
-    shape > 1
-      ? placeWithin(width, shape, seen, covered ? frame : { ...frame, scene: 0 }, covered)
-      : { left: 0, top: 0, width, height: width * shape };
-  const style = [styles.large, place, { top: top + place.top }];
+  const style = [styles.large, place];
   return (
     <>
       {failed ? (

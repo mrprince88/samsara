@@ -14,6 +14,8 @@ import { bookLabel } from './book';
 import { Cover } from './Cover';
 import { openBook } from './flight';
 import { Press } from './motion';
+import { growNamed } from './NamedPage';
+import { ShelfName } from './ShelfName';
 
 export const MINE: Record<OwnPart, string> = {
   Books: 'My books',
@@ -22,13 +24,14 @@ export const MINE: Record<OwnPart, string> = {
   Radio: 'My radio shows',
 };
 
+export const mineKey = (part: OwnPart) => `mine/${part}`;
+
 /** How many stand on the shelf. The rest are on its own page. */
 const ON_SHELF = 14;
 
 /** What's begun and what's on the phone. It isn't there until something is. */
 export function Shelf({ part: home, style }: { part: OwnPart; style?: StyleProp<ViewStyle> }) {
   const navigation = useNavigation<Nav>();
-  const colors = useColors();
   const side = sideOf(home);
   const kept = useKept(home);
   const read = useProgress();
@@ -38,23 +41,12 @@ export function Shelf({ part: home, style }: { part: OwnPart; style?: StyleProp<
   if (kept.length === 0) return null;
   return (
     <View style={style}>
-      <Press
-        accessibilityHint="Shows them all"
-        accessibilityLabel={`${name}, ${kept.length}`}
-        accessibilityRole="button"
-        onPress={() => navigation.navigate('Mine', { part: home })}
-        shrink={0.98}
-        style={styles.heading}
+      <ShelfName
+        name={name}
+        count={String(kept.length)}
+        onAll={card => growNamed(mineKey(home), name, card, () => navigation.navigate('Mine', { part: home }))}
         testID="mine_all"
-      >
-        <Txt kind="title" style={styles.name}>
-          {name}
-        </Txt>
-        <Txt kind="label" tone="muted" style={styles.count}>
-          {kept.length}
-        </Txt>
-        <Icon name="chevron_right" size={16} color={colors.muted} />
-      </Press>
+      />
       <ScrollView
         contentContainerStyle={styles.row}
         horizontal
@@ -144,9 +136,6 @@ const OnShelf = memo(function OnShelf({
 });
 
 const styles = StyleSheet.create({
-  heading: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingLeft: space.l, paddingRight: 20 },
-  name: { flex: 1 },
-  count: { marginRight: 3 },
   row: { gap: 14, paddingHorizontal: space.l, paddingTop: 2 },
   under: { marginTop: 10 },
   place: { marginTop: 6, fontWeight: '600' },

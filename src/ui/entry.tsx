@@ -2,9 +2,9 @@ import React, { memo, useRef, type RefObject } from 'react';
 import { Linking, ScrollView, StyleSheet, View, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { entryLabel, KIND, lineFor, pictureFor, scoreOf } from '../data/entryLook';
-import { setKept, type Entry, type EntryKind, type ListSummary, type Placed } from '../data/lists';
-import { openList } from '../nav/actions';
+import { setKept, type Entry, type EntryKind, type Placed } from '../data/lists';
 import { arrived } from '../state/arrivals';
+import { type Pressed, useStanding } from '../state/flight';
 import { showMessage } from '../state/messages';
 import { radius, space, useColors, useLayout } from '../theme';
 import { inkOn } from '../theme/colors';
@@ -14,10 +14,11 @@ import { cardHeight } from './book';
 import { BookmarkButton } from './BookmarkButton';
 import { Cover } from './Cover';
 import { SignedLine } from './Curated';
-import { showEntry } from './flight';
+import { articleKey, showEntry } from './flight';
 import { Press, SwapIcon } from './motion';
 import { SubjectThumb } from './SubjectArt';
 import { say } from './voice';
+import { ShelfName } from './ShelfName';
 
 /** What's shown of an entry of the curated lists wherever it stands. */
 
@@ -55,6 +56,8 @@ export function EntryCover({
   round = radius.m,
   shadow,
   box,
+  instant,
+  stands,
 }: {
   entry: Pick<Placed, 'id' | 'title' | 'creator' | 'cover' | 'kind' | 'section'>;
   width: number;
@@ -63,9 +66,12 @@ export function EntryCover({
   shadow?: boolean;
   /** To find out where on the screen it is. */
   box?: RefObject<ViewInstance | null>;
+  /** See `Cover`, for one on its way from a card to a page. */
+  instant?: boolean;
+  stands?: { width: number; height: number };
 }) {
   if (entry.kind === 'essay') {
-    return <SubjectThumb id={entry.id} subject={subjectFor(entry.section)} size={width} round={round} />;
+    return <SubjectThumb box={box} id={entry.id} subject={subjectFor(entry.section)} size={width} round={round} />;
   }
   return (
     <Cover
@@ -78,6 +84,8 @@ export function EntryCover({
       creator={entry.creator}
       round={round}
       shadow={shadow}
+      instant={instant}
+      stands={stands}
     />
   );
 }
@@ -219,6 +227,7 @@ export const EntryRow = memo(function EntryRow({
   const { kind, title, creator, year, section } = entry;
   const { name, sign, shape } = KIND[kind];
   const isEssay = kind === 'essay';
+  useStanding(articleKey(entry.id), isEssay ? { box: cover, round: radius.m, thumb: 'drawing' } : null);
   const line = [
     keeps && isEssay && !signed ? null : name,
     creator ?? (year ? String(year) : null),
@@ -265,43 +274,6 @@ export const EntryRow = memo(function EntryRow({
 
 const Gap = () => <View style={styles.gap} />;
 
-/** The name over a shelf with how many there are, which leads to all of them. */
-export function CountedName({
-  name,
-  count,
-  onAll,
-  testID,
-}: {
-  name: string;
-  count?: string;
-  onAll?: () => void;
-  testID?: string;
-}) {
-  const colors = useColors();
-  return (
-    <Press
-      accessibilityHint={onAll ? 'Shows them all' : undefined}
-      accessibilityLabel={count ? `${name}, ${count}` : name}
-      accessibilityRole={onAll ? 'button' : 'header'}
-      disabled={!onAll}
-      onPress={onAll}
-      shrink={0.98}
-      style={styles.heading}
-      testID={testID}
-    >
-      <Txt kind="title" numberOfLines={2} style={styles.flex}>
-        {name}
-      </Txt>
-      {count ? (
-        <Txt kind="label" tone="muted">
-          {count}
-        </Txt>
-      ) : null}
-      {onAll ? <Icon name="chevron_right" size={16} color={colors.muted} /> : null}
-    </Press>
-  );
-}
-
 /** How wide one of them is on a shelf: a talk, something square, and a book or a poster. */
 const shelfWidth = (shape: number) => (shape < 1 ? 196 : shape === 1 ? 142 : 112);
 /** So many are all there from the start, and the shelf ends where the longest of their names does. */
@@ -327,7 +299,7 @@ export function CoverShelf<T>({
   idOf: (one: T) => string;
   shapeOf: (one: T) => number;
   render: (one: T, width: number) => React.ReactElement;
-  onAll?: () => void;
+  onAll?: (card: Pressed) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
@@ -338,7 +310,7 @@ export function CoverShelf<T>({
   const height = cardHeight(fontScale, Math.max(...data.map(one => Math.round(widthOf(one) * shapeOf(one)))));
   return (
     <View style={style}>
-      <CountedName name={name} count={count} onAll={onAll} testID={testID && `all_${testID}`} />
+      <ShelfName name={name} count={count} onAll={onAll} testID={testID && `all_${testID}`} />
       {data.length <= FEW ? (
         <ScrollView
           contentContainerStyle={[styles.shelf, styles.few]}
@@ -379,76 +351,10 @@ export const EntryShelf = ({
   name: string;
   count?: string;
   entries: readonly Placed[];
-  onAll?: () => void;
+  onAll?: (card: Pressed) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) => <CoverShelf {...shelf} data={entries} idOf={idOfEntry} shapeOf={shapeOfEntry} render={renderEntry} />;
-
-const TILTS = [
-  { right: 58, turn: '-5deg', bottom: -22 },
-  { right: 8, turn: '6deg', bottom: -16 },
-] as const;
-
-/** The curated lists of one kind, each a card with two of its covers. */
-function ListCards({ lists, onOpen }: { lists: readonly ListSummary[]; onOpen: (name: string) => void }) {
-  const colors = useColors();
-  const { fontScale } = useLayout();
-  const larger = Math.min(Math.max(1, fontScale), 1.3);
-  return (
-    <ScrollView
-      contentContainerStyle={styles.row}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      testID="curated_lists"
-    >
-      {lists.map(({ name, count, front }) => (
-        <Press
-          key={name}
-          accessibilityLabel={`${name}, ${count}`}
-          accessibilityRole="button"
-          onPress={() => onOpen(name)}
-          renderToHardwareTextureAndroid
-          shrink={0.97}
-          style={[styles.list, { height: Math.round(188 * larger), backgroundColor: colors.surface }]}
-          testID="curated_list"
-        >
-          {front.map((entry, i) => (
-            <View key={entry.id} style={[styles.tilted, { ...TILTS[i], transform: [{ rotate: TILTS[i].turn }] }]}>
-              <EntryCover entry={entry} width={64} round={radius.s} />
-            </View>
-          ))}
-          <Txt kind="title" maxFontSizeMultiplier={1.3} numberOfLines={2} style={styles.listName}>
-            {name}
-          </Txt>
-          <Txt kind="label" maxFontSizeMultiplier={1.3} tone="muted">
-            {count}
-          </Txt>
-        </Press>
-      ))}
-    </ScrollView>
-  );
-}
-
-/** They're not there for whoever has none. */
-export function CuratedLists({
-  lists,
-  onAll,
-  onOpen = openList,
-  style,
-}: {
-  lists: readonly ListSummary[];
-  onAll: () => void;
-  onOpen?: (name: string) => void;
-  style?: StyleProp<ViewStyle>;
-}) {
-  if (lists.length === 0) return null;
-  return (
-    <View style={style}>
-      <CountedName name="Curated lists" count="All" onAll={onAll} testID="all_curated" />
-      <ListCards lists={lists} onOpen={onOpen} />
-    </View>
-  );
-}
 
 /** A round button on something that has a colour of its own. */
 export function OnCard({
@@ -543,21 +449,8 @@ const styles = StyleSheet.create({
   even: { minHeight: EVEN_ROW },
   entryWords: { flex: 1, gap: 3 },
   sign: { width: 42, height: 42, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minHeight: 48,
-    paddingLeft: space.l,
-    paddingRight: 20,
-    paddingVertical: 7,
-  },
-  row: { paddingHorizontal: space.l, gap: space.m },
   shelf: { paddingHorizontal: space.l },
   few: { gap: space.m, paddingBottom: space.m },
   gap: { width: space.m },
-  list: { width: 188, borderRadius: radius.l, overflow: 'hidden', padding: space.gutter },
-  listName: { fontSize: 18, lineHeight: 22, marginBottom: 2 },
-  tilted: { position: 'absolute' },
   onCard: { borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

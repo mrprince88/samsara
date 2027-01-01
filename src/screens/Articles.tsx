@@ -1,14 +1,24 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import {
+  Animated,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { originOf, sourceOf, useArticles, useSubjectCounts, type Article } from '../data/articles';
 import { bySection, useEntriesOf, useListsOf } from '../data/lists';
+import { openArticle } from '../nav/actions';
 import type { Nav } from '../nav/types';
 import { openDay, useToday } from '../state/articles';
 import { useBookmarkedList, type Bookmarked } from '../state/bookmarked';
 import { setFrontBook } from '../state/book';
+import { useStanding } from '../state/flight';
 import { ESSAYS } from '../state/lists';
 import { space, useColors, useLayout } from '../theme';
 import { SUBJECTS, subjectLook } from '../theme/subjects';
@@ -17,16 +27,18 @@ import { Button, Chip, FullMessage, Skeleton, Txt } from '../ui/base';
 import { BookmarkedRow } from '../ui/Bookmarked';
 import { cardTitleSize } from '../ui/cardTitle';
 import { useDockHeight, useDockSpace, usePane } from '../ui/dock';
-import { growArticle } from '../ui/flight';
+import { articleKey, growArticle, growPage } from '../ui/flight';
 import { Glow } from '../ui/Glow';
 import { EssayTiles } from '../ui/EssayTiles';
 import { Lights, useFront } from '../ui/Lights';
 import { Press } from '../ui/motion';
 import { PARTS_HEIGHT } from '../ui/PartNames';
+import type { Place } from '../ui/place';
 import { Layer, useParts } from '../ui/screen';
 import { SignTile, SignTiles } from '../ui/SignTile';
 import { ArticlePicture, Sign } from '../ui/SubjectArt';
 import { useScreenReader } from '../ui/voice';
+import { subjectKey, subjectPage } from './Subject';
 
 type Part = 'Today' | 'Bookmarked' | 'Curated' | 'Subjects';
 
@@ -165,6 +177,7 @@ function Pile({
   onSubjects: () => void;
 }) {
   const y = useRef(new Animated.Value(0)).current;
+  const pile = useRef<ScrollViewInstance>(null);
   const [room, setRoom] = useState(0);
   const width = Math.min(usePane() - space.gutter * 2, WIDEST);
   // For a screen reader they're a list like any other: what's covered can't be read.
@@ -187,12 +200,21 @@ function Pile({
       if (shown) show(at.current);
     }, [show, shown]),
   );
+  const { width: across } = useWindowDimensions();
+  const bring = useCallback(
+    (index: number) => {
+      pile.current?.scrollTo({ y: index * lift, animated: false });
+      return { x: (across - width) / 2, y: top, width, height };
+    },
+    [across, height, lift, top, width],
+  );
   const lights = articles.map(({ id, subject }) => ({ itemId: id, coverArt: subjectLook(subject).cover }));
   const count = articles.length;
   return (
     <>
       <Lights items={lights} x={y} step={flat ? step : lift} />
       <Animated.ScrollView
+        ref={pile}
         contentContainerStyle={{
           height: flat ? top + (count + 1) * step + bottom : count * lift + Math.max(room, top + height),
         }}
@@ -205,7 +227,14 @@ function Pile({
       >
         {articles.map((article, i) => (
           <OnPile key={article.id} index={i} y={y} lift={lift} flat={flat} style={{ top: top + i * step, width }}>
-            <Card article={article} width={width} height={height} />
+            <Card
+              article={article}
+              width={width}
+              height={height}
+              index={i}
+              // Whoever reads on comes back to the article they were at.
+              onBring={shown ? bring : undefined}
+            />
           </OnPile>
         ))}
         <OnPile index={count} y={y} lift={lift} flat={flat} style={{ top: top + count * step, width }}>
@@ -280,8 +309,20 @@ function OnPile({
   );
 }
 
-const Card = memo(function Card({ article, width, height }: { article: Article; width: number; height: number }) {
-  const navigation = useNavigation<Nav>();
+const Card = memo(function Card({
+  article,
+  width,
+  height,
+  index,
+  onBring,
+}: {
+  article: Article;
+  width: number;
+  height: number;
+  index: number;
+  /** Goes to the card at this place on the pile, and says where that is on the screen then. */
+  onBring?: (index: number) => Place;
+}) {
   const { fontScale } = useLayout();
   const { ground, ink } = subjectLook(article.subject);
   const larger = Math.min(fontScale, LARGEST);
@@ -312,8 +353,9 @@ const Card = memo(function Card({ article, width, height }: { article: Article; 
       </Txt>
     </View>
   );
-  const open = () =>
-    growArticle(article, { box, picture, face: words }, () => navigation.navigate('Article', { id: article.id }));
+  const card = { box, picture, face: words };
+  useStanding(articleKey(article.id), onBring ? { ...card, bring: () => onBring(index) } : null);
+  const open = () => growArticle(article, card, () => openArticle(article.id));
   return (
     <View ref={box} collapsable={false}>
       <Press
@@ -426,7 +468,11 @@ function SubjectTiles() {
           name={subject}
           count={countArticles(counts[subject])}
           subject={subject}
-          onPress={() => navigation.navigate('Subject', { subject })}
+          onPress={card =>
+            growPage(subjectKey(subject), card, subjectPage(subject, counts[subject]), () =>
+              navigation.navigate('Subject', { subject }),
+            )
+          }
           testID={`subject_${subject}`}
         />
       ))}

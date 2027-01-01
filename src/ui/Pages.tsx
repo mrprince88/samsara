@@ -1,5 +1,5 @@
 import { useRoute } from '@react-navigation/native';
-import React, { useEffect, useRef, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Dimensions, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { blank, opened, showPage, shutPages, swingOpen, useOpening, type OpenBook } from '../state/opening';
 import { Cover } from './Cover';
@@ -7,6 +7,7 @@ import { cover, uncover, useLeaving } from './leaving';
 import { glideTo, isStill, OPENS, SHUTS } from './motion';
 import { between, comesBy, during } from './place';
 import { usePaper } from './reading';
+import { Window } from './Window';
 
 /** How wide the lines on the empty page are, for a paragraph and a bit. */
 const LINES = [0.42, 0, 1, 0.96, 1, 0.9, 1, 0.64, 0, 1, 0.94, 1, 0.55];
@@ -15,6 +16,7 @@ const roundOf = ({ from }: OpenBook) => Math.max(6, Math.min(10, from.width * 0.
 /** Shut, there's only the cover. Its pages would show around it as a dark edge. */
 const ajar = during(opened, 0, 0.08, 0, 1);
 const START = 'top left';
+const NO_CORNERS = { top: [0, 0], foot: [0, 0] } as const;
 
 /** The cover that swings open over everything, with an empty page under it that fills the screen. */
 export function OpeningHost() {
@@ -27,6 +29,14 @@ function Swinging({ book }: { book: OpenBook }) {
   const paper = usePaper();
   const { from, uri, title, creator } = book;
   useEffect(swingOpen, []);
+  if (book.plain)
+    return (
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Window way={opened} from={from} to={{ x: 0, y: 0, width, height }} corners={NO_CORNERS}>
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: paper.color, opacity: blank }]} />
+        </Window>
+      </View>
+    );
   const round = roundOf(book);
   const size = { width: from.width, height: from.height };
   return (
@@ -119,7 +129,25 @@ export function Pages({ children }: { children: ReactNode }) {
       glideTo(shown, 0, SHUTS, then);
     }
   });
+  const paper = usePaper();
   const from = book?.from;
+  // What it's in stays the same for as long as it's open, or the pages would be made anew.
+  const [isPlain] = useState(() => useOpening.getState().book?.plain === true);
+  const [last, setLast] = useState(from);
+  if (from && from !== last) setLast(from);
+  if (isPlain && last)
+    return (
+      <Animated.View style={[styles.flex, { opacity: during(opened, 0, 0.1, 0, 1) }]}>
+        <Window way={opened} from={last} to={{ x: 0, y: 0, width, height }} corners={NO_CORNERS}>
+          {children}
+          {/* Nothing of a page is to be seen on a line of something. */}
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: paper.color, opacity: during(opened, 0.1, 0.7, 1, 0) }]}
+          />
+        </Window>
+      </Animated.View>
+    );
   return (
     <Animated.View
       style={[

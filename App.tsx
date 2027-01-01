@@ -102,10 +102,6 @@ function Screens() {
             options={MOVES_ITSELF}
           />
           <Stack.Screen name="Web" getComponent={() => require('./src/screens/Web').WebScreen} />
-          <Stack.Screen
-            name="Description"
-            getComponent={() => require('./src/screens/Description').DescriptionScreen}
-          />
           <Stack.Screen name="Profile" getComponent={() => require('./src/screens/Profile').ProfileScreen} />
           <Stack.Screen name="Login" getComponent={() => require('./src/screens/Login').LoginScreen} />
         </Stack.Navigator>

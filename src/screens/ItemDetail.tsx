@@ -27,7 +27,6 @@ import { useOpening } from '../data/opening';
 import { readAhead, streamable } from '../data/scans';
 import { formatLength, partTitle } from '../data/text';
 import type { BookFile, Issue, Item, ItemDetail } from '../data/types';
-import { openSearch } from '../nav/actions';
 import type { Nav, Route } from '../nav/types';
 import { markOpened } from '../state/account';
 import { setUnavailable, useBookInView } from '../state/book';
@@ -38,14 +37,17 @@ import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { Chip, FullMessage, Icon, IconButton, Loading, Notice, Skeleton, TextButton, Txt } from '../ui/base';
 import { Bars } from '../ui/Bars';
 import { BookCard, bookLabel } from '../ui/book';
+import { growAbout, growFiles, growSummary } from '../ui/bookPages';
 import { Cover } from '../ui/Cover';
 import { Details, factsBeside, PARTS } from '../ui/Details';
 import { useDockSpace } from '../ui/dock';
 import { openBook, PAGE_BAR } from '../ui/flight';
+import { growSearchFrom } from '../ui/FoundHead';
 import { Hero } from '../ui/Hero';
 import { ACROSS, inRows, IssueRow, IssuesWaiting } from '../ui/Issues';
 import { Appear, Press } from '../ui/motion';
 import { PageActions } from '../ui/PageActions';
+import { Opener, Out } from '../ui/Opener';
 import { PlayButton } from '../ui/PlayButton';
 import { Screen, TopBar } from '../ui/screen';
 import { ShowBody } from './Show';
@@ -260,6 +262,7 @@ function Body({
         </Animated.ScrollView>
         <View onLayout={e => setRoom(e.nativeEvent.layout.width)} style={[styles.flex, styles.beside]}>
           <FlashList<BookFile | Issue[]>
+            showsVerticalScrollIndicator={false}
             {...list}
             ListHeaderComponent={opening}
             ListFooterComponent={
@@ -291,6 +294,7 @@ function Body({
       }
       onScroll={follow}
       scrollEventThrottle={16}
+      showsVerticalScrollIndicator={false}
       testID="page"
     />
   );
@@ -300,19 +304,20 @@ function Body({
 function Creators({ book, detail }: { book: Item; detail: ItemDetail | null }) {
   const names = detail?.creators ?? (book.creator ? [book.creator] : []);
   return names.map(name => (
-    <Press
+    <Opener
       key={name}
       accessibilityHint="Searches for more by them"
       accessibilityRole="link"
       hitSlop={2}
-      onPress={() => openSearch(name, 'author', sideOf(book.mediaType))}
-      style={styles.creator}
+      inside={styles.creator}
+      onOpen={card => growSearchFrom(name, 'author', sideOf(book.mediaType), card)}
+      shrink={0.96}
       testID="creator"
     >
       <Txt kind="heading" tone="accent">
         {name}
       </Txt>
-    </Press>
+    </Opener>
   ));
 }
 
@@ -479,7 +484,6 @@ function OtherForm({ detail }: { detail: ItemDetail }) {
 }
 
 function About({ detail }: { detail: ItemDetail }) {
-  const navigation = useNavigation<Nav>();
   const audio = isAudioType(detail.mediaType);
   return (
     <View>
@@ -492,12 +496,11 @@ function About({ detail }: { detail: ItemDetail }) {
       ) : null}
       <OtherForm detail={detail} />
       {detail.description ? (
-        <Press
+        <Opener
           accessibilityHint="Opens the full description and details"
-          accessibilityRole="button"
-          onPress={() => navigation.navigate('Description', { itemId: detail.itemId })}
-          shrink={0.985}
-          style={styles.block}
+          inside={styles.about}
+          onOpen={card => growAbout(detail, card)}
+          style={styles.aboutPlace}
           testID="description"
         >
           <Txt kind="title" style={styles.heading}>
@@ -507,7 +510,7 @@ function About({ detail }: { detail: ItemDetail }) {
           <Txt kind="heading" tone="accent" style={styles.readMore}>
             More
           </Txt>
-        </Press>
+        </Opener>
       ) : (
         <View style={styles.block}>
           <Details detail={detail} />
@@ -516,28 +519,22 @@ function About({ detail }: { detail: ItemDetail }) {
       {detail.subjects.length > 0 ? (
         <View style={[styles.block, styles.subjects]}>
           {detail.subjects.map(subject => (
-            <Chip
-              key={subject}
-              title={subject}
-              onPress={() => openSearch(subject, 'subject', audio ? 'listen' : 'read')}
-              testID="subject"
-            />
+            <Out key={subject} onOpen={card => growSearchFrom(subject, 'subject', audio ? 'listen' : 'read', card)}>
+              {open => <Chip title={subject} onPress={open} testID="subject" />}
+            </Out>
           ))}
         </View>
       ) : null}
       <View style={styles.links}>
         {features.summaries && !audio ? (
-          <TextButton
-            title="Read a summary"
-            onPress={() => navigation.navigate('Summary', { itemId: detail.itemId })}
-          />
+          <Out onOpen={card => growSummary(detail, card)}>
+            {open => <TextButton title="Read a summary" onPress={open} />}
+          </Out>
         ) : null}
         {detail.lent ? null : (
-          <TextButton
-            title="All its files"
-            onPress={() => navigation.navigate('Files', { itemId: detail.itemId })}
-            testID="files"
-          />
+          <Out onOpen={card => growFiles(detail, card)}>
+            {open => <TextButton title="All its files" onPress={open} testID="files" />}
+          </Out>
         )}
       </View>
     </View>
@@ -556,18 +553,16 @@ function MoreBy({ detail }: { detail: ItemDetail }) {
   if (!author || items.length === 0) return null;
   return (
     <View>
-      <Press
-        accessibilityRole="button"
-        onPress={() => openSearch(author, 'author', audio ? 'listen' : 'read')}
-        shrink={0.98}
-        style={styles.more}
+      <Opener
+        inside={styles.more}
+        onOpen={card => growSearchFrom(author, 'author', audio ? 'listen' : 'read', card)}
         testID="more_by"
       >
         <Txt kind="title" numberOfLines={2} style={styles.shrink}>
           More by {author}
         </Txt>
         <Icon name="chevron_right" size={18} color={colors.muted} />
-      </Press>
+      </Opener>
       <ScrollView contentContainerStyle={styles.shelf} horizontal showsHorizontalScrollIndicator={false}>
         {items.map(item => (
           <BookCard key={item.itemId} item={item} width={audio ? 128 : 116} square={audio} />
@@ -586,6 +581,8 @@ const styles = StyleSheet.create({
   creator: { minHeight: 44, justifyContent: 'center' },
   issues: { marginTop: space.l, marginBottom: space.gutter, paddingHorizontal: space.l },
   block: { marginTop: space.l, paddingHorizontal: space.l, maxWidth: 640 },
+  aboutPlace: { marginTop: space.l },
+  about: { paddingHorizontal: space.l, maxWidth: 640 },
   // The words in a button begin a little way into it.
   allParts: { flexDirection: 'row', marginTop: space.xs, paddingHorizontal: space.m },
   notice: { marginTop: space.l, marginHorizontal: space.l },

@@ -12,7 +12,8 @@ import { BookmarkedRow, isMixed } from '../ui/Bookmarked';
 import { ChipBar } from '../ui/ChipBar';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
-import { PageTop, Screen, useClockShade } from '../ui/screen';
+import { NamedPage } from '../ui/NamedPage';
+import { PageTop, useClockShade } from '../ui/screen';
 
 /** In the order of the tabs. */
 const PARTS: readonly HomePart[] = [
@@ -109,7 +110,7 @@ function Marked({
   const shown = part ? all.filter(one => one.part === part) : all;
   const even = isMixed(shown);
   return (
-    <Screen>
+    <NamedPage id={title} title={title}>
       <FlashList
         contentContainerStyle={{ paddingBottom: bottom }}
         data={shown}
@@ -132,7 +133,7 @@ function Marked({
         testID="bookmarked_list"
       />
       {shade}
-    </Screen>
+    </NamedPage>
   );
 }
 

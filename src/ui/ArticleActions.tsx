@@ -2,17 +2,19 @@ import { StackActions } from '@react-navigation/native';
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { create } from 'zustand';
-import { articleAfter, useArticle, useIsSaved } from '../data/articles';
+import { articleAfter, useArticle, useIsSaved, type Article } from '../data/articles';
 import { useEntry } from '../data/lists';
 import { Device } from '../native';
 import { navigationRef } from '../nav/actions';
 import { setSaved, useToday } from '../state/articles';
+import { standingOn, type Pressed } from '../state/flight';
 import { showMessage } from '../state/messages';
 import { useColors } from '../theme';
 import { Button, Txt } from './base';
 import { bookmarkIcon, bookmarkLabel } from './BookmarkButton';
 import { DOCK_GAP, TAB_BAR } from './dock';
 import { keepEntry } from './entry';
+import { articleKey, growArticle } from './flight';
 import type { IconName } from './icons';
 import { Burst, glideTo } from './motion';
 import { CompletedRound, Round } from './PageActions';
@@ -56,7 +58,11 @@ export function openWebsite(link: string, { background, dark }: { background: st
 }
 
 /** The article that comes after this one takes its place, so that going back leads to where someone started. */
-export const openNext = (id: string) => navigationRef.dispatch(StackActions.replace('Article', { id }));
+export const openNext = (next: Article, card: Pressed | undefined) => {
+  const go = () => navigationRef.dispatch(StackActions.replace('Article', { id: next.id }));
+  if (card) growArticle(next, card, go);
+  else go();
+};
 
 /**
  * What can be done with an article, where a thumb finds it: go on to the next, keep it, be done with it, choose the letters. One that can't
@@ -72,7 +78,7 @@ export function ArticleActions({ id, style }: { id: string; style?: StyleProp<Vi
   const instead = useReading(s => (s.instead?.id === id ? s.instead : null));
   const goOn = () => {
     const next = articleAfter(id, ids);
-    if (next) openNext(next.id);
+    if (next) openNext(next, standingOn(navigationRef.getCurrentRoute()?.key, articleKey(next.id)));
     else navigationRef.dispatch(StackActions.popToTop());
   };
   if (!article) return null;

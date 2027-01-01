@@ -2,15 +2,18 @@ import { useRoute } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { useDetail } from '../data/library';
+import { sideOf } from '../data/mappers';
 import { loadSummary } from '../data/summary';
-import { openSearch } from '../nav/actions';
 import type { Route } from '../nav/types';
 import { useBookInView } from '../state/book';
 import { CoverTheme, space } from '../theme';
 import { FullMessage, Loading, Txt } from '../ui/base';
+import { SUMMARY, summaryKey } from '../ui/bookPages';
 import { useDockSpace } from '../ui/dock';
-import { Touch } from '../ui/motion';
-import { Screen, PageTop } from '../ui/screen';
+import { growSearchFrom } from '../ui/FoundHead';
+import { NamedPage } from '../ui/NamedPage';
+import { Opener } from '../ui/Opener';
+import { PageTop } from '../ui/screen';
 
 export function SummaryScreen() {
   const { itemId } = useRoute<Route<'Summary'>>().params;
@@ -34,24 +37,30 @@ export function SummaryScreen() {
   useBookInView(itemId, detail?.coverArt);
   return (
     <CoverTheme itemId={itemId} cover={detail?.coverArt}>
-      <Screen glow={420}>
-        <PageTop title="Summary" />
+      <NamedPage id={summaryKey(itemId)} title={SUMMARY} light={{ key: itemId, picture: detail?.coverArt }} glow>
+        <PageTop title={SUMMARY} />
         {error && !text ? (
           <FullMessage icon="sparkle" title="No summary" text={error} />
         ) : !text ? (
           <Loading />
         ) : (
-          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom }]}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[styles.content, { paddingBottom: bottom }]}
+          >
             <Txt kind="display">{detail?.title}</Txt>
             {detail?.creator ? (
-              <Touch accessibilityRole="link" onPress={() => openSearch(detail.creators[0], 'author')}>
+              <Opener
+                accessibilityRole="link"
+                onOpen={card => growSearchFrom(detail.creators[0], 'author', sideOf(detail.mediaType), card)}
+              >
                 <Txt tone="muted">{detail.creator}</Txt>
-              </Touch>
+              </Opener>
             ) : null}
             <Markdown text={text} />
           </ScrollView>
         )}
-      </Screen>
+      </NamedPage>
     </CoverTheme>
   );
 }

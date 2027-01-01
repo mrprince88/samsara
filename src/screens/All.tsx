@@ -13,8 +13,9 @@ import { Chip } from '../ui/base';
 import { BookCard } from '../ui/book';
 import { useDockSpace } from '../ui/dock';
 import { Glow } from '../ui/Glow';
-import { SHELF_NAME } from '../ui/OwnShelf';
-import { PageTop, Screen, useClockShade } from '../ui/screen';
+import { NamedPage } from '../ui/NamedPage';
+import { SHELF_NAME, shelfKey } from '../ui/OwnShelf';
+import { PageTop, useClockShade } from '../ui/screen';
 import { SubjectEnd } from '../ui/Subjects';
 import { ComicsScreen } from './Comics';
 
@@ -73,6 +74,8 @@ function HindiBooks() {
   );
 }
 
+export const IN_HINDI = 'In Hindi';
+
 /** Everything in Hindi, to read or to hear. */
 function InHindi() {
   const [side, setSide] = useState<Side>('read');
@@ -83,7 +86,8 @@ function InHindi() {
     <Grid
       items={read ? browsed.items ?? [] : recordings}
       shelf={read ? 'hindiBooks' : 'hindi'}
-      name="In Hindi"
+      name={IN_HINDI}
+      id={IN_HINDI}
       end={read ? <SubjectEnd browsed={browsed} /> : undefined}
       onEnd={read ? browsed.more : undefined}
     >
@@ -99,6 +103,7 @@ function Grid({
   items,
   shelf,
   name = SHELF_NAME[shelf],
+  id = shelfKey(shelf),
   top,
   above,
   end,
@@ -108,6 +113,8 @@ function Grid({
   items: Item[];
   shelf: Collection;
   name?: string;
+  /** That of its page, for what it grows out of. */
+  id?: string;
   /** What stands over it in place of a name and the way back, where it's part of a home. */
   top?: React.ReactNode;
   above?: React.ReactNode;
@@ -130,8 +137,8 @@ function Grid({
     ),
     [across, square],
   );
-  return (
-    <Screen>
+  const page = (
+    <>
       <View onLayout={e => setRoom(e.nativeEvent.layout.width)} style={styles.flex}>
         <FlashList
           key={columns}
@@ -158,7 +165,14 @@ function Grid({
         />
       </View>
       {shade}
-    </Screen>
+    </>
+  );
+  return top ? (
+    page
+  ) : (
+    <NamedPage id={id} title={name}>
+      {page}
+    </NamedPage>
   );
 }
 
