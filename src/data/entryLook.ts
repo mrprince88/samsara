@@ -1,5 +1,6 @@
 import { drawnCover, type Motif } from '../theme/jackets';
 import type { Entry, EntryKind, EntryLink, Placed } from './lists';
+import { shortTitle } from './text';
 
 /** What entries of the curated lists are called, and what they look like. */
 
@@ -57,7 +58,7 @@ const numberOf = (text: string) => {
 };
 
 /** One drawing for each section, so that what belongs together looks like it. */
-export const drawnFor = (section: string, words = section): string => {
+const drawnFor = (section: string, words = section): string => {
   const [colours, motif] = LOOKS[numberOf(section) % LOOKS.length];
   return drawnCover(colours, motif, words);
 };
@@ -131,4 +132,18 @@ export function entryLabel(entry: Placed, signed = false): string {
   ]
     .filter(Boolean)
     .join(', ');
+}
+
+/**
+ * Where to look for a book that isn't free to read. Two catalogues of libraries: one lends books itself, and the other
+ * knows who near by has them. All they're asked for is its title and its first author.
+ */
+export function librariesFor({ title, creator }: Pick<Entry, 'title' | 'creator'>) {
+  const author = (creator ?? '').split(/,|&| and | with /)[0];
+  const words = `${shortTitle(title)} ${author}`.replace(/[^\p{L}\p{M}\p{N}']+/gu, ' ').trim();
+  const about = encodeURIComponent(words);
+  return [
+    { name: 'Open Library', note: 'Borrow it online', url: `https://openlibrary.org/search?q=${about}` },
+    { name: 'WorldCat', note: 'Libraries near you', url: `https://search.worldcat.org/search?q=${about}` },
+  ];
 }

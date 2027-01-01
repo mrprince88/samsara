@@ -1,4 +1,4 @@
-import { entryLabel, nuvioLink, opensAt, playsAt, scoredBy, wholePage } from '../src/data/entryLook';
+import { entryLabel, librariesFor, nuvioLink, opensAt, playsAt, scoredBy, wholePage } from '../src/data/entryLook';
 import type { EntryKind, Placed } from '../src/data/lists';
 
 const entry = (kind: EntryKind, links: [name: string, url: string][] = []) => ({
@@ -66,4 +66,15 @@ it('opens a film in Nuvio for who has it, and otherwise where it plays', () => {
   expect(opensAt({ ...film, episodes: null }, true)).toMatch(/^nuvio:/);
   expect(opensAt({ ...film, episodes: null }, false)).toBe('https://youtu.be/abc');
   expect(opensAt({ ...entry('book', [['Goodreads', 'https://books.example']]), episodes: null }, true)).toBeNull();
+});
+
+test('a book that isn’t free is looked for by its title and first author, and nothing else', () => {
+  const asked = (title: string, creator: string | null) =>
+    librariesFor({ title, creator }).map(({ url }) => new URL(url).searchParams.get('q'));
+  expect(asked('Batman: Knightfall', 'Chuck Dixon, Doug Moench')).toEqual(
+    Array(2).fill('Batman Knightfall Chuck Dixon'),
+  );
+  expect(asked('What If?', 'Ann Lee & Bo Ray')).toEqual(Array(2).fill('What If Ann Lee'));
+  expect(asked('गोदान', null)).toEqual(Array(2).fill('गोदान'));
+  expect(librariesFor({ title: 'A & B', creator: null })[1].url).toBe('https://search.worldcat.org/search?q=A%20B');
 });
