@@ -51,6 +51,8 @@ If you've changed what counts as a word, there are tests for that in Kotlin: `./
 | What a book with no description is about                          | openlibrary.org, asked by the book's number there |
 | What people open most, for the home pages                         | archive.org, every two days                       |
 | The list of articles                                              | `articlesApi` in `src/config.ts`, once a day      |
+| The curated lists                                                 | `/lists` of the same server, once a day           |
+| Posters and covers on the curated lists                           | The websites the lists link to                    |
 | The text and pictures of an article                               | Its publisher's website                           |
 | Accounts and sync                                                 | Your own Firebase project; off until you add one  |
 | Book summaries                                                    | OpenAI, with your own key; off until you add one  |
@@ -126,6 +128,12 @@ A book's page shows how it begins. For about a hundred well-known books the word
 - **From listening to reading, and back:** `src/data/both.ts` lays the chapters of a text next to the parts of its recording, by their names and by how long each would take to read out. Inside a chapter the place is reckoned from the letters, so it can be a few paragraphs off. If the chapters of the two can't be told to match, neither page offers the other.
 - **Reading aloud** is for books and articles without a recording. `src/data/aloud.ts` turns a text into parts and paragraphs, and `player/VoicePlayer.kt` has the phone's own voice say them. To the rest of the app and to Android it's a player like any other, with the lock screen, the sleep timer and the speed. Times are reckoned until a paragraph has been said. The page follows along (`src/ui/follow.ts`) until someone scrolls away.
 - **Voices** have no names on Android, only codes, so `src/data/voices.ts` gives them some that would suit anyone. The same voice has the same name on every phone with the same voices. The dial they're on (`src/ui/VoiceDial.tsx`) moves with `front/GlideView`, like the books at the top. The line above it is drawn from the sound itself (`player/Loudness.kt`).
+
+### The curated lists
+
+- **The lists** come from `/lists` of the same server as the articles, as one JSON array: what each entry is, its title, where it stands, its links and its picture. `src/state/lists.ts` asks for them once a day and when a page is pulled down, and an unchanged list costs one empty answer. If the server has none, the app has no Watch tab and nothing else that needs them.
+- **Free copies** of the books on them are looked for at the Internet Archive, eight at a time (`src/data/copies.ts`). Title and author both have to be the same, and a book that wasn't there is looked for again after a month.
+- **What's ticked** stays on the phone, in a table of its own, so it outlives any change to the lists.
 
 ### Articles
 
