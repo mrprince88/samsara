@@ -41,7 +41,7 @@ const LOOKED_AT = 120;
 const A_WRITER = 2;
 
 /** Editions and recordings of a book become one suggestion. The first of each side is the one that opens. */
-export function asSuggestions(items: readonly Item[], before: readonly Suggestion[] = []): Suggestion[] {
+function asSuggestions(items: readonly Item[], before: readonly Suggestion[] = []): Suggestion[] {
   const all = before.map(one => ({ ...one }));
   const byKey = new Map(all.map(one => [one.key, one]));
   const byId = new Map<string, Suggestion>();

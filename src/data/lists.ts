@@ -171,10 +171,6 @@ export const countEntries = (): number => first<{ count: number }>('SELECT COUNT
 export const getEntry = (id: string): Placed | null => entriesWhere('entry_places.id = ?', [id])[0] ?? null;
 export const useEntry = (id: string): Placed | null => useLive(LIST_TABLES, () => getEntry(id), [id]);
 
-/** Those that are still on the lists, in this order. */
-export const useEntries = (ids: readonly string[]): Placed[] =>
-  useLive(LIST_TABLES, () => ids.flatMap(id => getEntry(id) ?? []), [ids]);
-
 /** Everything of some kinds, one list after the other. */
 export const entriesOf = (kinds: readonly EntryKind[]): Placed[] => entriesWhere(among(kinds), []);
 export const useEntriesOf = (kinds: readonly EntryKind[]): Placed[] =>

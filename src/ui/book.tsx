@@ -12,7 +12,7 @@ import { openBook } from './flight';
 import { Press } from './motion';
 import { Pile } from './Pile';
 
-export const mediaName = (mediaType: string | null | undefined) => (isAudioType(mediaType) ? 'Audiobook' : 'Book');
+const mediaName = (mediaType: string | null | undefined) => (isAudioType(mediaType) ? 'Audiobook' : 'Book');
 
 /** What someone gets: something to read, or something to hear. */
 export const kindName = (item: Item) =>

@@ -60,7 +60,7 @@ interface Queue {
 export const useVoiceMenu = create(() => ({ open: false }));
 
 /** Opens the player, with the voices the phone has and those it can get. */
-export function chooseVoice() {
+function chooseVoice() {
   navigationRef.navigate('Player');
   useVoiceMenu.setState({ open: true });
 }

@@ -7,7 +7,7 @@ import { jacketOf, motifOf, wordsOn, type Jacket as Colours, type Motif } from '
 const LETTER = 0.57;
 
 /** The largest type that keeps the longest word whole and the title within its lines. */
-export function fitTitle(title: string, across: number, most: number, lines: number): { size: number; lines: number } {
+function fitTitle(title: string, across: number, most: number, lines: number): { size: number; lines: number } {
   const words = title.split(/\s+/).map(lettersIn);
   const longest = Math.max(...words);
   let size = Math.min(most, across / (longest * LETTER));
@@ -44,7 +44,7 @@ function linesOf(words: number[], letters: number): number {
  * The cover drawn for a book that came without one: its title in heavy type over one large, simple shape. Small
  * enough that the title couldn't be read, it's the shape alone.
  */
-export const Jacket = memo(function Jacket({
+const Jacket = memo(function Jacket({
   seed,
   title,
   creator,

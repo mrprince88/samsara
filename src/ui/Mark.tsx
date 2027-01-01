@@ -8,7 +8,7 @@ import { isStill, Press, useBreath } from './motion';
  * Samsara: a butterfly whose wings are an open book. `beat` goes from 0, spread flat, to 1, nearly shut.
  * Only ever decoration, so screen readers pass over it.
  */
-export function Mark({ size, beat }: { size: number; beat: Animated.Value }) {
+function Mark({ size, beat }: { size: number; beat: Animated.Value }) {
   const colors = useColors();
   const wing = (right: boolean) => (
     <Animated.View

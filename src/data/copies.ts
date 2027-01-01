@@ -24,14 +24,14 @@ const plainName = (name: string) =>
     .filter(Boolean);
 
 /** What the first author is called last: "sherwin" isn't asked for in "Kai Bird and Martin J. Sherwin". */
-export function surnameIn(creator: string): string {
+function surnameIn(creator: string): string {
   const [first] = creator.replace(/\([^)]*\)/g, '').split(/[,;&]| and /);
   const words = plainName(first).filter(word => !/^(?:jr|sr|ii|iii|iv)$/.test(word));
   return words[words.length - 1] ?? '';
 }
 
 /** A title without what comes after a colon or a dash, which one edition has and the next doesn't. */
-export const mainTitle = (title: string) => title.split(/\s*(?:[:;/([]| [-–—] )/)[0].trim() || title;
+const mainTitle = (title: string) => title.split(/\s*(?:[:;/([]| [-–—] )/)[0].trim() || title;
 
 const titlesOf = (title: string) =>
   new Set([plainTitle(title), plainTitle(mainTitle(title))].map(unaccented).filter(Boolean));

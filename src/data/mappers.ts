@@ -22,7 +22,7 @@ export const isAudioType = (mediaType: string | null | undefined): mediaType is 
 export const sideOf = (mediaType: string | null | undefined): Side => (isAudioType(mediaType) ? 'listen' : 'read');
 
 /** archive.org returns a bare string for one value and an array for several. */
-export function asList(value: unknown): string[] {
+function asList(value: unknown): string[] {
   return (Array.isArray(value) ? value : [value])
     .filter(part => part !== null && part !== undefined && typeof part !== 'object')
     .map(part => String(part).trim())
