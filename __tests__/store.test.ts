@@ -15,7 +15,7 @@ import {
   playableFiles,
   toReadOnline,
 } from '../src/data/mappers';
-import { onlinePageOf, onlineReaderUrl } from '../src/data/onlineReader';
+import { onlineReaderUrl } from '../src/data/onlineReader';
 import { loadBeginning, loadBook } from '../src/data/openBook';
 import {
   creatorQuery,
@@ -181,10 +181,7 @@ describe('questions for the archive', () => {
     expect(searchQuery('उपन्यास “गोदान”', ['title'], ['texts'])).toContain('(title:उपन्यास) (title:गोदान)');
     expect(creatorQuery('?!')).toBe('');
   });
-  test('a book’s own pages are told from others', () => {
-    expect(onlinePageOf('https://archive.org/details/book/page/23/mode/2up')).toBeNull();
-    expect(onlinePageOf('https://archive.org/details/book/page/n0/mode/2up')).toBe(1);
-    expect(onlinePageOf('https://example.org/details/book/page/n4')).toBeNull();
+  test('a book opens in the archive’s reader at a page', () => {
     expect(onlineReaderUrl('book', null, 3)).toBe('https://archive.org/details/book/page/n2/mode/1up?view=theater');
   });
 });

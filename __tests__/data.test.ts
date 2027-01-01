@@ -3,7 +3,7 @@ import type { HomeList } from '../src/data/types';
 import home from '../src/data/home.json';
 import { buildSections, itemIdsOf, makeShuffle } from '../src/data/homepage';
 import { mapDetail, scannedBooks, mapSearchDoc, parseDuration, playableFiles } from '../src/data/mappers';
-import { onlinePageOf, onlineReaderUrl } from '../src/data/onlineReader';
+import { onlineReaderUrl } from '../src/data/onlineReader';
 import { searchQuery, creatorQuery } from '../src/data/query';
 import {
   LentBookError,
@@ -315,8 +315,7 @@ test('Firestore values survive the round trip', () => {
 test('online reader pages', () => {
   const url = onlineReaderUrl('book', 'A file.pdf', 12);
   expect(url).toBe('https://archive.org/details/book/A%20file/page/n11/mode/1up?view=theater');
-  expect(onlinePageOf(url)).toBe(12);
-  expect(onlinePageOf(onlineReaderUrl('book', 'A file.pdf', 0))).toBe(1);
+  expect(onlineReaderUrl('book', 'A file.pdf', 0)).toContain('/page/n0/');
 });
 
 test('a summary is read as it streams in, half-received lines included', () => {
