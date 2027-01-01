@@ -13,6 +13,7 @@ import {
   keepCopies,
   listsOf,
   setMark,
+  type EntryKind,
 } from '../src/data/lists';
 import { lookForCopies, refreshLists, useLists, whyNot } from '../src/state/lists';
 
@@ -268,7 +269,8 @@ describe('free copies', () => {
       status: 200,
       body: { response: { numFound: docs.length, docs: docs.map(doc => ({ mediatype: 'texts', ...doc })) } },
     });
-  const wanted = (title: string, creator: string) => look([{ id: 'x', title, creator }]).then(found => found.get('x'));
+  const wanted = (title: string, creator: string | null, kind: EntryKind = 'book') =>
+    look([{ id: 'x', kind, title, creator }]).then(found => found.get('x'));
 
   test('both the title and the author have to be the same', async () => {
     copies([
@@ -290,6 +292,31 @@ describe('free copies', () => {
       { identifier: 'monte', title: 'The Count of Monte Cristo', creator, downloads: 5 },
     ]);
     expect((await wanted('The Count of Monte Cristo', 'Alexandre Dumas'))?.read).toBe('monte');
+  });
+
+  test('a comic is found by its name, as few say who made them', async () => {
+    copies([
+      { identifier: 'film', title: 'Captain Nobody: Year Zero (unproduced screenplay)', downloads: 900 },
+      { identifier: 'german', title: 'Captain Nobody: Year Zero', language: 'ger', downloads: 800 },
+      { identifier: 'italian', title: 'Captain Nobody - Year Zero e Altre Storie', downloads: 700 },
+      { identifier: 'volume', title: 'Captain Nobody Vol. 1: Year Zero', downloads: 600 },
+      { identifier: 'other', title: 'Captain Nobody: Year Zero', creator: 'Jane Roe', downloads: 500 },
+      { identifier: 'comic', title: 'Captain Nobody: Year Zero (1941) (digital)', downloads: 5 },
+    ]);
+    expect(await wanted('Captain Nobody: Year Zero', 'John Doe', 'comic')).toEqual({ read: 'comic', listen: null });
+  });
+
+  test('a comic with a title of one word has to say that it is one, or who made it', async () => {
+    copies([
+      { identifier: 'history', title: 'Nobody', creator: 'Ann Other', downloads: 900 },
+      { identifier: 'manga', title: 'MANGA: Nobody!', downloads: 20 },
+    ]);
+    expect((await wanted('Nobody!', null, 'manga'))?.read).toBe('manga');
+    copies([
+      { identifier: 'history', title: 'Nobody', creator: 'Ann Other', downloads: 900 },
+      { identifier: 'comic', title: 'Nobody', creator: 'John Doe', downloads: 2 },
+    ]);
+    expect((await wanted('Nobody', 'John Doe', 'comic'))?.read).toBe('comic');
   });
 
   test('what was not found is known to be missing', async () => {

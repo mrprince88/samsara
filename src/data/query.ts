@@ -105,6 +105,20 @@ export function copiesQuery(books: readonly { title: string; author: string }[])
     : `(${each.join(' OR ')}) AND (mediatype:texts OR collection:(librivoxaudio OR audio_bookspoetry)) AND ${NOT_LENT}`;
 }
 
+/** The same for comics, which seldom say who made them. A title of one word would find anything, so that one needs more. */
+export function comicCopiesQuery(comics: readonly { title: string; author: string }[]): string {
+  const each = comics.flatMap(({ title, author }) => {
+    const all = wordsOf(title.replace(/['’]/g, ' '));
+    const words = all.filter(word => !SMALL.has(word.toLowerCase()) && word.length > 1);
+    if (words.length === 0) return [];
+    const [name] = wordsOf(author);
+    const sure = [...(name ? [`creator:(${name})`] : []), 'title:(manga OR comic OR comics OR graphic)'];
+    const more = words.length === 1 ? ` AND (${sure.join(' OR ')})` : '';
+    return `(title:(${words.join(' AND ')})${more})`;
+  });
+  return each.length === 0 ? '' : `(${each.join(' OR ')}) AND mediatype:texts AND ${NOT_LENT}`;
+}
+
 /* ---- Hindi ---- */
 
 /** Novels, stories, plays and poems. Without these words, what's in Hindi is mostly scripture and horoscopes. */

@@ -117,7 +117,7 @@ function Page({ entry }: { entry: Placed }) {
         </View>
         {/* On a phone they're where the tabs are. */}
         {wide ? <EntryActions id={entry.id} style={styles.actions} /> : null}
-        {kind === 'book' ? <Copy entry={entry} /> : null}
+        {look.sign === 'book' ? <Copy entry={entry} /> : null}
         {links.length > 0 ? (
           <View style={styles.links}>
             {links.map(link => (
@@ -179,7 +179,7 @@ function Copy({ entry }: { entry: Placed }) {
   const colors = useColors();
   const copies = useCopies(entry.id);
   const [failed, setFailed] = useState(false);
-  const unknown = copies === null && entry.creator !== null;
+  const unknown = copies === null && (entry.creator !== null || entry.kind !== 'book');
   useEffect(() => {
     if (!unknown) return;
     const controller = new AbortController();
