@@ -22,6 +22,7 @@ import { Glow } from './Glow';
 import { DrawnCover } from './Jacket';
 import { TOP_LIGHT, useFront } from './Lights';
 import { isStill, Touch } from './motion';
+import { placeWithin, useFrame } from './posterFrame';
 
 const isOpen = ({ mark, cover }: Placed) => mark !== 'done' && mark !== 'no' && cover !== null;
 
@@ -85,11 +86,19 @@ const BEHIND = 320;
 const wash = (from: 'top' | 'bottom', page: string, stops: string): ViewStyle => ({
   backgroundImage: `linear-gradient(${from === 'top' ? 180 : 0}deg, ${stops.replace(/#/g, page)})`,
 });
-/** Nearly closed as far as the names of the parts reach, as most posters have lettering up there. */
-const OVER_TOP = '#F5 0%, #F5 52%, #A6 74%, #00 100%';
+/** Closed as far as the name of the app reaches, as most posters have lettering up there. */
+const OVER_TOP = '#FF 0%, #FF 54%, #80 70%, #00 86%';
 /** How far that reaches under the clock. */
 const SHADED = 232;
-const OVER_FOOT = '#FF 0%, #FF 26%, #D9 52%, #8C 72%, #00 100%';
+/** As long as it's closed there's nothing to see of a picture, so that begins shortly before it opens. */
+const CLOSED = 0.5;
+/** How much of a poster is behind that: faces are further down, and the names of actors aren't missed. */
+const BEFORE = 0.1;
+/** It opens soon, as white lies on a picture like fog. */
+const OVER_FOOT = '#FF 0%, #FF 34%, #E6 45%, #66 60%, #1F 74%, #00 86%';
+/** How much of a poster shows over that, and where the page lies over it altogether. */
+const SEEN = 0.85;
+const COVERED = 0.79;
 const WIDE_FOOT = '#FF 0%, #80 45%, #00 100%';
 
 /**
@@ -113,6 +122,7 @@ export function EntryFeature({
   const { background } = useColors();
   const insets = useSafeAreaInsets();
   const hasNuvio = useHasNuvio();
+  const { fontScale } = useLayout();
   const { pane, beside, under, height, picture, words } = usePlaces(wide);
   // The order stays as it is, whatever is ticked, until the page is built again.
   const [ids, setIds] = useState(() => shuffled(entries));
@@ -149,6 +159,7 @@ export function EntryFeature({
   const plays = playsAt(entry);
   const inNuvio = hasNuvio ? nuvioLink(entry) : null;
   const link = inNuvio ? { name: 'Nuvio', url: inNuvio } : plays ?? entry.links[0];
+  const begins = under ? Math.round((insets.top + SHADED) * CLOSED - picture.width * POSTER * BEFORE) : 0;
   // Only the one in front and those on either side of it are built.
   const near = held.map((one, i) => ({ one, i })).slice(Math.max(0, front - 1), front + 2);
   return (
@@ -171,7 +182,14 @@ export function EntryFeature({
                 },
               ]}
             >
-              <Picture uri={one.cover!} width={picture.width} shape={wide ? WIDE : POSTER} />
+              <Picture
+                uri={one.cover!}
+                width={picture.width}
+                shape={wide ? WIDE : POSTER}
+                top={begins}
+                seen={beside ? picture.height : picture.height * SEEN - begins}
+                covered={under ? picture.height * COVERED - begins : undefined}
+              />
             </Animated.View>
           ))}
           {under ? (
@@ -209,8 +227,8 @@ export function EntryFeature({
                 <Txt
                   kind="display"
                   maxFontSizeMultiplier={1.4}
-                  numberOfLines={beside ? 3 : 2}
-                  style={wide ? styles.longer : styles.title}
+                  numberOfLines={beside || isLong(one) ? 3 : 2}
+                  style={wide || isLong(one) ? styles.longer : styles.title}
                 >
                   {one.title}
                 </Txt>
@@ -228,7 +246,7 @@ export function EntryFeature({
           <Button
             inBar
             icon="shuffle"
-            title={pane < 390 ? 'Another' : 'Pick another'}
+            title={pane < 390 || fontScale > 1.2 ? 'Another' : 'Pick another'}
             onPress={another}
             style={styles.another}
             testID="pick_one"
@@ -267,6 +285,9 @@ export function EntryFeature({
   );
 }
 
+/** Too long for two lines of large letters. */
+const isLong = ({ title }: Placed) => title.length > 36;
+
 /** What's said of one under its name. */
 const noteOf = (entry: Placed) =>
   [entry.year ?? entry.creator, entry.section, scoreOf(entry) && `★ ${scoreOf(entry)}`].filter(Boolean).join(' · ');
@@ -292,24 +313,42 @@ function Note({ entry }: { entry: Placed }) {
   );
 }
 
-/** Posters are a little larger than their place, as some were scanned with a white edge around them. */
-const CROPPED = 1.08;
-
-/** The small one is often on the phone already, and there when the large one isn't to be had. */
-function Picture({ uri, width, shape }: { uri: string; width: number; shape: number }) {
-  const across = shape > 1 ? Math.ceil(width * CROPPED) : width;
-  const down = Math.ceil(across * shape);
-  const style = [
-    styles.large,
-    { width: across, height: down, left: (width - across) / 2, top: (width * shape - down) / 2 },
-  ];
+/**
+ * Its frame, if it has one, is out of sight. The small one is often on the phone already, and there when the large one
+ * isn't to be had.
+ */
+function Picture({
+  uri,
+  width,
+  shape,
+  top,
+  seen,
+  covered,
+}: {
+  uri: string;
+  width: number;
+  shape: number;
+  /** Where it begins, and how much of it shows from there on. */
+  top: number;
+  seen: number;
+  /** Where nothing shows of it any more, if that's before its end. Left out, all of it is to be seen. */
+  covered?: number;
+}) {
+  const frame = useFrame(uri);
   const large = wholePage(uri);
   const [failed, setFailed] = useState(false);
+  // It would grow in front of everyone.
+  if (!frame) return null;
+  const place =
+    shape > 1
+      ? placeWithin(width, shape, seen, covered ? frame : { ...frame, scene: 0 }, covered)
+      : { left: 0, top: 0, width, height: width * shape };
+  const style = [styles.large, place, { top: top + place.top }];
   return (
     <>
       {failed ? (
         <View style={style}>
-          <DrawnCover uri={uri} audio={false} width={across} height={down} />
+          <DrawnCover uri={uri} audio={false} width={Math.ceil(place.width)} height={Math.ceil(place.height)} />
         </View>
       ) : (
         <Image onError={() => setFailed(true)} resizeMethod="resize" source={{ uri }} style={style} />
@@ -337,5 +376,6 @@ const styles = StyleSheet.create({
   note: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   top: { position: 'absolute', left: 0, right: 0, top: 0 },
   buttons: { position: 'absolute', bottom: 0, flexDirection: 'row', gap: 9 },
-  another: { flex: 1, maxWidth: 360, minHeight: BUTTON },
+  // Its words are in the middle anyway, and on a small phone they need all of it.
+  another: { flex: 1, maxWidth: 360, minHeight: BUTTON, paddingHorizontal: space.s },
 });

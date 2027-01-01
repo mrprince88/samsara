@@ -148,6 +148,18 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     promise.resolve(runCatching { lookAt(url) }.getOrDefault(""))
   }
 
+  override fun pictureFrame(url: String, promise: Promise) = background.execute {
+    val placed = runCatching { look(url) { frameOf(it)?.plus(0f) ?: listOf(0f, 0f, 0f, 0f, sceneOf(it)) } }.getOrNull()
+    promise.resolve(Arguments.fromList(placed.orEmpty().map { it.toDouble() }))
+  }
+
+  /** Has a look at a picture, which the screen has often loaded already. */
+  private fun <T> look(url: String, at: (Bitmap) -> T): T? {
+    val request = ImageRequestBuilder.newBuilderWithSource(url.toUri()).build()
+    val picture = DataSources.waitForFinalResult(Fresco.getImagePipeline().fetchDecodedImage(request, null))
+    return picture?.use { (it.get() as? CloseableBitmap)?.underlyingBitmap?.let(at) }
+  }
+
   override fun isDrawing(url: String, promise: Promise) = background.execute {
     promise.resolve(runCatching { isInkOnPaper(url) }.getOrDefault(false))
   }

@@ -20,6 +20,11 @@ export interface Spec extends TurboModule {
    * nothing on it to see, and an empty string if it can't be loaded.
    */
   coverColors(url: string): Promise<string>;
+  /**
+   * The plain light frame a poster has around it: how much of the picture it takes on the left, at the top, on the right
+   * and at the foot, from 0 to 1. Empty if it has none, or can't be loaded.
+   */
+  pictureFrame(url: string): Promise<number[]>;
   /** True for a drawing in ink on white paper that's mostly left white. */
   isDrawing(url: string): Promise<boolean>;
   /** Unpacks a book on the device or at an https address, and resolves to JSON: { dir, texts: { path: contents } }. */

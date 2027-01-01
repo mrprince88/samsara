@@ -2,6 +2,7 @@ jest.mock('./src/native', () => ({
   Device: {
     notificationsEnabled: () => true,
     coverColors: async () => '',
+    pictureFrame: async () => [],
     clockAt: at => new Date(at).toISOString().slice(11, 16),
     readAsset: path => jest.requireActual('fs').readFileSync(`android/app/src/main/assets/${path}`, 'utf8'),
   },
