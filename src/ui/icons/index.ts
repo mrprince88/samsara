@@ -47,8 +47,6 @@ export const icons = {
   bookmark: require('./bookmark.xml'),
   bookmark_filled: require('./bookmark_filled.xml'),
   shuffle: require('./shuffle.xml'),
-  spines: require('./spines.xml'),
-  grid: require('./grid.xml'),
   star: require('./star.xml'),
   gear: require('./gear.xml'),
   sparkle: require('./sparkle.xml'),

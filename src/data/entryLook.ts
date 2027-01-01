@@ -126,9 +126,3 @@ export function entryLabel(entry: Placed): string {
     .filter(Boolean)
     .join(', ');
 }
-
-/** From 0 to 1, how thick a book is beside the others. Somewhere in the middle if nobody counted its pages. */
-export const thickness = (pages: number | null): number => Math.min(1, Math.max(0, ((pages ?? 300) - 80) / 900));
-
-/** From 0 to 1, always the same for the same book. Spines aren't all of one height. */
-export const tallness = (id: string): number => (numberOf(id) % 101) / 100;

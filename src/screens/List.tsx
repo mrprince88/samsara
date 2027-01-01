@@ -3,21 +3,19 @@ import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KIND, lightOf, manyOf } from '../data/entryLook';
+import { lightOf, manyOf } from '../data/entryLook';
 import { bySection, useList, type Placed, type Section } from '../data/lists';
 import { openEntry } from '../nav/actions';
 import type { Route } from '../nav/types';
 import { useBookInView } from '../state/book';
-import { setPrefs, usePrefs } from '../state/prefs';
 import { CoverTheme, space, useLayout } from '../theme';
 import { FullMessage, IconButton, Txt } from '../ui/base';
 import { STAGGER } from '../ui/book';
 import { useDockSpace, usePane } from '../ui/dock';
-import { CountedName, EntryRow, WallEntry } from '../ui/entry';
+import { EntryRow, WallEntry } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { EssayTiles, PartTile } from '../ui/ListTiles';
 import { Screen, useClockShade } from '../ui/screen';
-import { SpineShelf } from '../ui/Spines';
 import { useReadFirst } from '../ui/voice';
 
 /** A part that's in no list: what the archive has a free copy of. No section has a name like this. */
@@ -71,18 +69,7 @@ function pickOne(entries: readonly Placed[]) {
 }
 
 /** The name of the page, large, and what it's about. */
-function Top({
-  name,
-  note,
-  entries,
-  children,
-}: {
-  name: string;
-  note: string;
-  entries: readonly Placed[];
-  /** More buttons. */
-  children?: React.ReactNode;
-}) {
+function Top({ name, note, entries }: { name: string; note: string; entries: readonly Placed[] }) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const first = useReadFirst(name);
@@ -99,7 +86,6 @@ function Top({
           onPress={() => pickOne(entries)}
           testID="list_shuffle"
         />
-        {children}
       </View>
       <View style={styles.names}>
         <Txt ref={first} accessibilityRole="header" kind="display" maxFontSizeMultiplier={1.5} style={styles.name}>
@@ -126,60 +112,33 @@ function Parts({
   const bottom = useDockSpace();
   const pane = usePane();
   const { kind } = entries[0];
-  const canStand = KIND[kind].sign === 'book';
-  const spines = usePrefs(s => s.spines) && canStand;
-  const { shade, onScroll } = useClockShade(String(spines));
+  const { shade, onScroll } = useClockShade();
   const open = useCallback(
-    (section: string) => navigation.dispatch(StackActions.push('List', { list, section })),
+    (name: string) =>
+      navigation.dispatch(StackActions.push('List', { list, section: name === nameOf(FREE) ? FREE : name })),
     [list, navigation],
   );
-  const openNamed = useCallback((name: string) => open(name === nameOf(FREE) ? FREE : name), [open]);
-  const columns = pane >= 700 && !spines ? 2 : 1;
+  const columns = pane >= 700 ? 2 : 1;
   const width = Math.floor((pane - space.l * 2 - TILES_APART * (columns - 1)) / columns);
   const isText = kind === 'essay';
   return (
     <>
       <FlashList
-        // They have other places on the page.
-        key={`${columns}/${spines}`}
-        contentContainerStyle={{ paddingBottom: bottom, paddingHorizontal: spines ? 0 : space.l - TILES_APART / 2 }}
+        key={columns}
+        contentContainerStyle={{ paddingBottom: bottom, paddingHorizontal: space.l - TILES_APART / 2 }}
         data={isText ? [] : sections}
         keyExtractor={({ name }) => name}
         ListFooterComponent={isText ? <EssayTiles sections={sections} /> : null}
         ListFooterComponentStyle={styles.wide}
-        ListHeaderComponent={
-          <Top name={list} note={manyOf(kind, entries.length)} entries={entries}>
-            {canStand ? (
-              <IconButton
-                name={spines ? 'grid' : 'spines'}
-                label={spines ? 'Show as covers' : 'Show as spines'}
-                filled
-                onPress={() => setPrefs({ spines: !spines })}
-                testID="list_spines"
-              />
-            ) : null}
-          </Top>
-        }
-        ListHeaderComponentStyle={spines ? undefined : styles.wide}
+        ListHeaderComponent={<Top name={list} note={manyOf(kind, entries.length)} entries={entries} />}
+        ListHeaderComponentStyle={styles.wide}
         numColumns={columns}
         onScroll={onScroll}
-        renderItem={({ item: { name, entries: some } }) =>
-          spines ? (
-            <View style={styles.shelf}>
-              <CountedName
-                name={nameOf(name)}
-                count={String(some.length)}
-                onAll={() => open(name)}
-                testID="list_section"
-              />
-              <SpineShelf entries={some} />
-            </View>
-          ) : (
-            <View style={styles.tile}>
-              <PartTile name={nameOf(name)} entries={some} width={width} onOpen={openNamed} />
-            </View>
-          )
-        }
+        renderItem={({ item: { name, entries: some } }) => (
+          <View style={styles.tile}>
+            <PartTile name={nameOf(name)} entries={some} width={width} onOpen={open} />
+          </View>
+        )}
         showsVerticalScrollIndicator={false}
         testID="curated"
       />
@@ -244,7 +203,6 @@ const styles = StyleSheet.create({
   wide: { marginHorizontal: -(space.l - TILES_APART / 2) },
   overWall: { marginHorizontal: -MARGIN },
   tile: { paddingHorizontal: TILES_APART / 2, paddingBottom: TILES_APART },
-  shelf: { paddingTop: 10 },
   brick: { paddingHorizontal: GAP / 2 },
   lower: { paddingTop: STAGGER },
 });

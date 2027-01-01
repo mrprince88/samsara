@@ -18,8 +18,6 @@ const defaults = {
   readerWay: 'vertical' as ReaderWay,
   /** The colour something was highlighted in last. */
   highlightColor: 0,
-  /** Whether the curated lists of books are shown as spines on a shelf, or as covers. */
-  spines: false,
   playerQueueWidth: 360,
   askedNotifications: false,
 };
