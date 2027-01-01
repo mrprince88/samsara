@@ -12,6 +12,15 @@ export function setFrontBook(front: CoverSource) {
   if (useInView.getState().front?.key !== front.key) useInView.setState({ front });
 }
 
+/** Lights a home for as long as it's open and shows this part of it. */
+export function useFrontWhen(shown: boolean, key: string | undefined, picture: string | undefined | null) {
+  useFocusEffect(
+    useCallback(() => {
+      if (shown && key) setFrontBook({ key, picture });
+    }, [key, picture, shown]),
+  );
+}
+
 /** The books whose pages have nothing on them, because they're gone or won't load. */
 const useNothing = create<Record<string, true>>(() => ({}));
 

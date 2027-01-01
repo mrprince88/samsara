@@ -1,0 +1,97 @@
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { AppState } from 'react-native';
+import { create } from 'zustand';
+import { getValue, setValue, useLive } from '../data/db';
+import { entriesOf, getEntry, LIST_TABLES, type Placed } from '../data/lists';
+import { ESSAYS, FILMS, ONLY_BOOKS, PODCASTS, useHasLists } from './lists';
+import { dateOf } from './turn';
+
+/** One thing of each kind for today, from what isn't ticked off on the curated lists. They change at midnight. */
+export type Slot = 'film' | 'book' | 'listen' | 'essay' | 'podcast';
+
+interface Picks {
+  date: number;
+  ids: Partial<Record<Slot, string>>;
+}
+
+const KINDS = { film: FILMS, book: ONLY_BOOKS, listen: ONLY_BOOKS, essay: ESSAYS, podcast: PODCASTS } as const;
+
+const usePicked = create<Picks>(() => getValue<Picks>('picks', { date: -1, ids: {} }));
+
+function keep(picks: Picks) {
+  setValue('picks', picks);
+  usePicked.setState(picks, true);
+}
+
+const suits = (slot: Slot, { mark, aloud, cover }: Placed) =>
+  mark !== 'done' && mark !== 'no' && (slot !== 'listen' || aloud) && (slot !== 'film' || cover !== null);
+
+/** Any of those that suit, but not the one that's there, nor what stands beside it. */
+function choose(slot: Slot, ids: Picks['ids']): string | undefined {
+  const others = new Set(Object.values(ids));
+  const open = entriesOf(KINDS[slot]).filter(entry => suits(slot, entry) && !others.has(entry.id));
+  return open[Math.floor(Math.random() * open.length)]?.id;
+}
+
+const SLOTS = Object.keys(KINDS) as Slot[];
+
+/** Chooses what's missing for the day. What's there stays, also once it has been ticked off. */
+function chooseDay(date: number) {
+  const now = usePicked.getState();
+  const ids = now.date === date ? { ...now.ids } : {};
+  let changed = now.date !== date;
+  for (const slot of SLOTS) {
+    const id = ids[slot];
+    if (id && getEntry(id)) continue;
+    // An audiobook can only be chosen once it's known which books were recorded. Until then the app has one of its own.
+    const found = choose(slot, ids);
+    if (!found && !id) continue;
+    ids[slot] = found;
+    changed = true;
+  }
+  if (changed) keep({ date, ids });
+}
+
+export function pickAnother(slot: Slot): void {
+  const { date, ids } = usePicked.getState();
+  const id = choose(slot, ids);
+  if (id) keep({ date, ids: { ...ids, [slot]: id } });
+}
+
+/** The date, which goes on at midnight for whoever still has the page open, or comes back to it. */
+export function useDate(): number {
+  const [date, setDate] = useState(() => dateOf(Date.now()));
+  useFocusEffect(
+    useCallback(() => {
+      const look = () => setDate(dateOf(Date.now()));
+      look();
+      const timer = setInterval(look, 60_000);
+      const watch = AppState.addEventListener('change', state => {
+        if (state === 'active') look();
+      });
+      return () => {
+        clearInterval(timer);
+        watch.remove();
+      };
+    }, []),
+  );
+  return date;
+}
+
+/** What was chosen for today. Empty for whoever has no lists. */
+export function usePicks(date: number): Partial<Record<Slot, Placed>> {
+  const on = useHasLists();
+  useFocusEffect(
+    useCallback(() => {
+      if (on) chooseDay(date);
+    }, [date, on]),
+  );
+  const ids = usePicked(s => (s.date === date ? s.ids : null));
+  const entries = useLive(
+    LIST_TABLES,
+    () => (on && ids ? Object.entries(ids).map(([slot, id]) => [slot, id ? getEntry(id) : null] as const) : []),
+    [ids, on],
+  );
+  return useMemo(() => Object.fromEntries(entries.filter(([, entry]) => entry !== null)), [entries]);
+}

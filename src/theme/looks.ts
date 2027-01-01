@@ -20,8 +20,12 @@ function known(): Map<string, string> {
   return looks;
 }
 
+/** Where a cover's colour is known without looking at it, the colour stands in its place. */
+const isColour = (picture: string) => picture.startsWith('#');
+
 /** Looks at a cover once, in the background. */
 export function lookAt(picture: string): Promise<string> {
+  if (isColour(picture)) return Promise.resolve(picture);
   if (isDrawn(picture)) return Promise.resolve('plain');
   const already = looking.get(picture) ?? (known().has(picture) ? Promise.resolve(known().get(picture)!) : null);
   if (already) return already;
@@ -40,7 +44,8 @@ export function lookAt(picture: string): Promise<string> {
 }
 
 /** What's known of a cover by now. An empty string if that's nothing. */
-export const knownLook = (picture: string) => (isDrawn(picture) ? 'plain' : known().get(picture) ?? '');
+export const knownLook = (picture: string) =>
+  isColour(picture) ? picture : isDrawn(picture) ? 'plain' : known().get(picture) ?? '';
 
 /** An empty string until it's known. */
 export function useLook(picture: string | null | undefined): string {

@@ -151,6 +151,22 @@ export function colorsFromCover(cover: string, dark: boolean): Colors {
   return colors;
 }
 
+/** Black or white, whichever can be read on a colour. */
+export const inkOn = (ground: string): string => (Hct.fromInt(argbFromHex(ground)).tone > 58 ? '#1C1B1A' : '#FFFFFF');
+
+const spines = new Map<string, string>();
+
+/** A cover's colour as it is on cloth: not as loud, and neither black nor white. */
+export function spineOf(cover: string): string {
+  let spine = spines.get(cover);
+  if (!spine) {
+    const { hue, chroma, tone } = Hct.fromInt(argbFromHex(cover));
+    spine = hexFromArgb(Hct.from(hue, Math.min(chroma, 40), Math.min(82, Math.max(24, tone))).toInt());
+    spines.set(cover, spine);
+  }
+  return spine;
+}
+
 const edges = new Map<string, [near: string, far: string]>();
 
 /** The edges of what lies under a cover: in its colour, and further from the light. */

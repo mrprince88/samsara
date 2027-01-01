@@ -37,6 +37,8 @@ function highlightedBooks(): HighlightedBook[] {
   return [...books.values()].sort((a, b) => since(a) - since(b));
 }
 
+export const useHighlightedBooks = (): HighlightedBook[] => useLive(['highlights', 'details'], highlightedBooks, []);
+
 /** Signs that Markdown would take for something else. */
 const plain = (words: string) =>
   words

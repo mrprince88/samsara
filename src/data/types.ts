@@ -36,8 +36,8 @@ export interface Issue {
 
 /** Books to read and recordings to listen to are kept apart everywhere. */
 export type Side = 'read' | 'listen';
-/** What a search can look through. */
-export type SearchSide = Side | 'articles';
+/** The home a search was started from. It leads back there, and what that home holds goes first. */
+export type SearchSide = 'today' | Side | 'watch';
 
 export interface ItemRecord extends Item {
   language: string | null;

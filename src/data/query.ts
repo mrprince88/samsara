@@ -89,6 +89,22 @@ export function subjectQuery(subject: string, kind: MediaType): string {
   return `${query} AND ${OURS} AND NOT collection:(${uploads})`;
 }
 
+/** Free copies of certain books, to read or to hear. Their titles and their authors both have to be right. */
+export function copiesQuery(books: readonly { title: string; author: string }[]): string {
+  const each = books.flatMap(({ title, author }) => {
+    const all = wordsOf(title.replace(/['’]/g, ' '));
+    const telling = all.filter(word => !SMALL.has(word.toLowerCase()) && word.length > 1);
+    const words = telling.length > 0 ? telling : all;
+    const [name] = wordsOf(author);
+    if (words.length === 0 || !name) return [];
+    const named = [name, ...otherSpellings(name)].join(' OR ');
+    return `(title:(${words.join(' AND ')}) AND creator:(${named}))`;
+  });
+  return each.length === 0
+    ? ''
+    : `(${each.join(' OR ')}) AND (mediatype:texts OR collection:(librivoxaudio OR audio_bookspoetry)) AND ${NOT_LENT}`;
+}
+
 /* ---- Hindi ---- */
 
 /** Novels, stories, plays and poems. Without these words, what's in Hindi is mostly scripture and horoscopes. */

@@ -19,9 +19,9 @@ function follow(path: string) {
   return { names, params };
 }
 
-test('book links open the book over the home tab', () => {
+test('book links open the book over Today', () => {
   const place = {
-    names: ['Tabs', 'ReadTab', 'ItemDetail'],
+    names: ['Tabs', 'TodayTab', 'ItemDetail'],
     params: { itemId: 'art_of_war_librivox' },
   };
   expect(follow('item/art_of_war_librivox')).toMatchObject(place);

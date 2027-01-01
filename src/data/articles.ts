@@ -1,10 +1,10 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 import { articlesApi } from '../config';
-import { isSubject, SUBJECTS, type Subject } from '../theme/subjects';
+import { isSubject, subjectFor, SUBJECTS, type Subject } from '../theme/subjects';
 import { all, first, getValue, setValue, useLive, write, writeBatch } from './db';
 import { readArticle, type Block } from './epub';
 import { getJson } from './http';
-import { decodeEntities, MONTHS } from './text';
+import { decodeEntities, MONTHS, plainWords } from './text';
 
 export interface Article {
   id: string;
@@ -14,7 +14,7 @@ export interface Article {
   link: string;
   subject: Subject;
   source: string;
-  /** When it came out. */
+  /** When it came out. Zero if nobody says, as for the essays on the curated lists. */
   at: number;
   /** Where its publisher has a picture for it. `pictureOf` says whether it can be shown. */
   picture: string | null;
@@ -76,10 +76,6 @@ function read(listed: Listed): Article | null {
 
 const readAll = (page: Page) => page.items.flatMap(listed => read(listed) ?? []);
 
-/** What a search compares: small letters without accents, and one kind of apostrophe. */
-export const plainWords = (text: string) =>
-  text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").toLowerCase();
-
 const storing = (article: Article): SQLBatchTuple => [
   'INSERT OR REPLACE INTO articles VALUES (?,?,?,?,?,?,?,?,?)',
   [
@@ -118,8 +114,11 @@ export async function fetchArticles(keep: readonly string[], signal?: AbortSigna
           AND id NOT IN (SELECT id FROM article_texts WHERE json <> 'null')`,
         [JSON.stringify(ids)],
       ],
-      ['DELETE FROM article_marks WHERE id NOT IN (SELECT id FROM articles)'],
-      ['DELETE FROM article_texts WHERE id NOT IN (SELECT id FROM articles)'],
+      ...['article_marks', 'article_texts'].map(
+        (table): SQLBatchTuple => [
+          `DELETE FROM ${table} WHERE id NOT IN (SELECT id FROM articles UNION SELECT id FROM entries)`,
+        ],
+      ),
     ],
   );
 }
@@ -129,11 +128,25 @@ export async function fetchArticles(keep: readonly string[], signal?: AbortSigna
 const ARTICLE = 'id, title, about, link, subject, source, at, picture';
 
 export const getArticle = (id: string): Article | null =>
-  first<Article>(`SELECT ${ARTICLE} FROM articles WHERE id = ?`, [id]);
+  first<Article>(`SELECT ${ARTICLE} FROM articles WHERE id = ?`, [id]) ?? getEssay(id);
+
+/** An essay on the curated lists, which is read the same way. */
+function getEssay(id: string): Article | null {
+  const essay = first<{ title: string; creator: string | null; links: string; section: string }>(
+    `SELECT title, creator, links, section FROM entries JOIN entry_places USING (id)
+      WHERE entries.id = ? AND entries.kind = 'essay' ORDER BY place LIMIT 1`,
+    [id],
+  );
+  const [link] = essay ? (JSON.parse(essay.links) as { url: string }[]) : [];
+  if (!essay || !link) return null;
+  const { title, creator, section } = essay;
+  const source = creator ?? link.url.replace(/^https?:\/\/(?:www\.)?|\/.*$/g, '');
+  return { id, title, about: '', link: link.url, subject: subjectFor(section), source, at: 0, picture: null };
+}
 
 export const allArticles = (): Article[] => all<Article>(`SELECT ${ARTICLE} FROM articles ORDER BY at DESC, id`);
 
-export const useArticle = (id: string): Article | null => useLive(['articles'], () => getArticle(id), [id]);
+export const useArticle = (id: string): Article | null => useLive(['articles', 'entries'], () => getArticle(id), [id]);
 
 /** These articles, in this order. */
 export function useArticles(ids: readonly string[]): Article[] {
@@ -234,8 +247,24 @@ export function articleAfter(id: string, today: readonly string[]): Article | nu
   if (next) return getArticle(next);
   const article = getArticle(id);
   if (!article) return null;
+  if (!article.at) return essayAfter(id);
   const others = articlesOn(article.subject).filter(other => other.id !== id && !isRead(other.id));
   return others.find(other => other.at <= article.at) ?? others[0] ?? null;
+}
+
+/** The next essay in the same section of someone's list that they haven't read, and after the last one the first again. */
+function essayAfter(id: string): Article | null {
+  const section = all<{ id: string; mark: string | null }>(
+    `SELECT id, mark FROM entry_places LEFT JOIN entry_marks USING (id)
+      WHERE kind = 'essay' AND (list, section) = (SELECT list, section FROM entry_places WHERE id = ? LIMIT 1)
+      ORDER BY place`,
+    [id],
+  );
+  const at = section.findIndex(essay => essay.id === id);
+  const next = [...section.slice(at + 1), ...section.slice(0, Math.max(0, at))].find(
+    essay => essay.mark !== 'done' && essay.mark !== 'no' && !isRead(essay.id),
+  );
+  return next ? getArticle(next.id) : null;
 }
 
 /* ---- Its text ---- */
@@ -323,6 +352,10 @@ export function sayWhen(at: number, now = Date.now()): string {
   const month = MONTHS[date.getMonth()];
   return days < 330 ? `${date.getDate()} ${month}` : `${month} ${date.getFullYear()}`;
 }
+
+/** Where it's from, and when that was if somebody knows. */
+export const originOf = (article: Article) =>
+  article.at ? `${sourceOf(article)} · ${sayWhen(article.at)}` : sourceOf(article);
 
 /** Films are for watching, so there's nothing in them for the reader. */
 export const isFilm = ({ link }: Pick<Article, 'link'>) => /^https:\/\/[^/]+\/videos?\//.test(link);

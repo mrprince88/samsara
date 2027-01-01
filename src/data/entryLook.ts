@@ -1,0 +1,110 @@
+import { drawnCover, type Motif } from '../theme/jackets';
+import type { Entry, EntryKind, EntryLink, Placed } from './lists';
+
+/** What entries of the curated lists are called, and what they look like. */
+
+interface Kind {
+  name: string;
+  /** What one says of it when it's done. */
+  done: string;
+  sign: 'book' | 'article' | 'watch' | 'audio';
+  /** How high its picture is for its width. */
+  shape: number;
+}
+
+const POSTER = 1.48;
+const WIDE = 9 / 16;
+const kind = (name: string, done: string, sign: Kind['sign'], shape: number): Kind => ({ name, done, sign, shape });
+
+export const KIND: Record<EntryKind, Kind> = {
+  book: kind('Book', 'Finished', 'book', POSTER),
+  comic: kind('Comic', 'Finished', 'book', POSTER),
+  manga: kind('Manga', 'Finished', 'book', POSTER),
+  essay: kind('Essay', 'Read', 'article', 1),
+  film: kind('Film', 'Watched', 'watch', POSTER),
+  tv: kind('Series', 'Watched', 'watch', POSTER),
+  anime: kind('Anime', 'Watched', 'watch', POSTER),
+  doc: kind('Documentary', 'Watched', 'watch', POSTER),
+  talk: kind('Talk', 'Watched', 'watch', WIDE),
+  podcast: kind('Podcast', 'Heard', 'audio', 1),
+};
+
+/** Drawn covers in these colours and shapes, one section after the other. Straw and pink are too light to stand in a row. */
+const LOOKS: readonly [colours: number, motif: Motif][] = [
+  [4, 'waves'],
+  [3, 'rings'],
+  [5, 'sun'],
+  [2, 'bars'],
+  [1, 'arch'],
+  [0, 'moon'],
+  [9, 'hills'],
+  [8, 'steps'],
+];
+
+const numberOf = (text: string) => {
+  let hash = 7;
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  return hash;
+};
+
+/** One drawing for each section, so that what belongs together looks like it. */
+export const drawnFor = (section: string, words = section): string => {
+  const [colours, motif] = LOOKS[numberOf(section) % LOOKS.length];
+  return drawnCover(colours, motif, words);
+};
+
+/** Its own picture, or a drawn cover with its name. */
+export const pictureFor = ({ cover, title }: Pick<Entry, 'cover' | 'title'>): string => cover ?? drawnFor(title);
+
+/** The same picture, large enough for a whole page. Not every website keeps one. */
+export const wholePage = (cover: string): string =>
+  cover
+    .replace(/_UX\d+_(?=\.\w+$)/, '_UX1000_')
+    .replace(/\/mqdefault\.jpg$/, '/maxresdefault.jpg')
+    .replace('-0-230-0-345-crop', '-0-1000-0-1500-crop');
+
+const SHOWS_IT = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|vimeo\.com|pbs\.org)\//i;
+
+/** Where it can be seen or heard right away, and not only read about. */
+export function playsAt({ kind: of, links }: Pick<Entry, 'kind' | 'links'>): EntryLink | null {
+  // A talk or a podcast is on the web itself, wherever its link leads.
+  if (of === 'talk' || of === 'podcast') return links[0] ?? null;
+  if (KIND[of].sign !== 'watch') return null;
+  return links.find(({ name, url }) => /^watch\b/i.test(name) || SHOWS_IT.test(url)) ?? null;
+}
+
+/** What lights a page with it: its colour where that's known, as its picture needn't be looked at then. */
+export const lightOf = (entry: Pick<Entry, 'id' | 'colour' | 'cover' | 'title'>) => ({
+  key: entry.id,
+  picture: entry.colour ?? pictureFor(entry),
+});
+
+/** "8.3", as its website has it. */
+export const scoreOf = ({ score }: Pick<Entry, 'score'>): string | null => (score ? score.toFixed(1) : null);
+
+/** Whose number that is. */
+export const scoredBy = ({ kind: of, links }: Pick<Entry, 'kind' | 'links'>): string | null => {
+  const names = links.map(({ name }) => name);
+  if (of === 'book' || of === 'comic') return names.includes('Goodreads') ? 'Goodreads' : null;
+  return ['IMDb', 'AniList'].find(name => names.some(one => one.startsWith(name))) ?? null;
+};
+
+/** What stands under its title: who made it, or when it came out. */
+export const lineFor = ({ creator, year, kind: of }: Pick<Entry, 'creator' | 'year' | 'kind'>): string =>
+  (KIND[of].sign === 'watch' && year ? String(year) : creator) ?? (year ? String(year) : KIND[of].name);
+
+/** What a screen reader says for it. */
+export function entryLabel(entry: Placed): string {
+  const { title, creator, mark, free, aloud } = entry;
+  const { name, done } = KIND[entry.kind];
+  const said = mark === 'done' ? done.toLowerCase() : mark === 'next' ? 'up next' : mark === 'no' ? 'not for you' : '';
+  return [title, creator, name, said, free ? 'free to read' : aloud ? 'free to listen to' : '']
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** From 0 to 1, how thick a book is beside the others. Somewhere in the middle if nobody counted its pages. */
+export const thickness = (pages: number | null): number => Math.min(1, Math.max(0, ((pages ?? 300) - 80) / 900));
+
+/** From 0 to 1, always the same for the same book. Spines aren't all of one height. */
+export const tallness = (id: string): number => (numberOf(id) % 101) / 100;

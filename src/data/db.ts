@@ -61,6 +61,19 @@ const LAYOUTS = [
     'ALTER TABLE highlights ADD COLUMN lastBlock INTEGER NOT NULL DEFAULT 0',
     'UPDATE highlights SET lastBlock = block',
   ],
+  [
+    // The curated lists of what to read, hear and watch. `place` is the order they were written down in.
+    `CREATE TABLE entries (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, creator TEXT, cover TEXT,
+      colour TEXT, score REAL, year INTEGER, pages INTEGER, episodes INTEGER, actors TEXT, links TEXT NOT NULL,
+      plain TEXT NOT NULL) WITHOUT ROWID`,
+    `CREATE TABLE entry_places (list TEXT NOT NULL, section TEXT NOT NULL, place INTEGER NOT NULL, id TEXT NOT NULL,
+      kind TEXT NOT NULL, PRIMARY KEY (list, place)) WITHOUT ROWID`,
+    'CREATE INDEX entry_places_id ON entry_places (id)',
+    // What they said of one: 'done', 'next' or 'no'. It stays when the entry goes, as it may come back.
+    'CREATE TABLE entry_marks (id TEXT PRIMARY KEY, mark TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID',
+    // The archive's free copies of a book, to read and to hear. Null for what was looked for and isn't there.
+    `CREATE TABLE entry_copies (id TEXT PRIMARY KEY, read TEXT, listen TEXT, at INTEGER NOT NULL) WITHOUT ROWID`,
+  ],
 ];
 
 function bringUpToDate(db: DB) {

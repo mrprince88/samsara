@@ -90,7 +90,7 @@ export function openAloud() {
   const { aloud } = usePlayer.getState().queue;
   if (!aloud) return;
   if (aloud.kind === 'article') {
-    navigationRef.navigate('Tabs', { screen: 'ArticlesTab', params: { screen: 'Article', params: { id: aloud.key } } });
+    navigationRef.navigate('Tabs', { screen: 'ReadTab', params: { screen: 'Article', params: { id: aloud.key } } });
   } else {
     // A scan that shows its printed pages has to go over to their text, each time it's asked for.
     const follow = aloud.pages ? Date.now() : undefined;

@@ -15,9 +15,9 @@ import { usePrefs } from './prefs';
 /** Where a word may turn up: anywhere, or in one place only. */
 export type LookIn = 'any' | LookupField;
 
-/** What can be found. Articles are on the phone, so nothing has to be fetched for them. */
-export type Kind = Side | 'comics' | 'articles';
-type Fetched = Exclude<Kind, 'articles'>;
+/** What can be found. Articles and the curated lists are on the phone, so nothing has to be fetched for them. */
+export type Kind = Side | 'comics' | 'articles' | 'curated';
+export type Fetched = Exclude<Kind, 'articles' | 'curated'>;
 
 interface SearchState {
   /** What's in the field, and what was last looked for. */
@@ -64,7 +64,7 @@ const NOTHING = {
 export const useSearch = create<SearchState>(() => ({
   keyword: '',
   by: 'any',
-  from: 'read',
+  from: 'today',
   search: 0,
   ...NOTHING,
 }));
@@ -245,7 +245,7 @@ function bestAmong(
 export async function chooseKind(kind: Kind | 'all') {
   const { term, by, status, search, found, failed } = useSearch.getState();
   useSearch.setState({ kind });
-  if (status !== 'done' || kind === 'all' || kind === 'articles') return;
+  if (status !== 'done' || kind === 'all' || kind === 'articles' || kind === 'curated') return;
   if (kind === 'comics' ? all.has(search) : !failed[kind]) return;
   const controller = running;
   if (!controller) return;

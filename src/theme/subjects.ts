@@ -29,6 +29,20 @@ const COLOURS: Record<Subject, [jacket: number, motif: Motif]> = {
   Politics: [0, 'moon'],
 };
 
+/** The subject that's closest to what someone called a section of their own list. */
+export function subjectFor(section: string): Subject {
+  const known: [RegExp, Subject][] = [
+    [/relationship|psycholog|self|grief|trauma/i, 'Psychology'],
+    [/philosoph|thinking|life/i, 'Philosophy'],
+    [/\bai\b|system|programming|web|database|software|technolog|engineer/i, 'Technology'],
+    [/scien|math|physic|biolog/i, 'Science'],
+    [/politic|gender|feminis/i, 'Politics'],
+    [/histor|archive|handbook|memo/i, 'History'],
+    [/work|career|business|society/i, 'Society'],
+  ];
+  return known.find(([words]) => words.test(section))?.[1] ?? 'Culture';
+}
+
 export interface SubjectLook {
   /** What a card is made of, and what's written on it. */
   ground: string;

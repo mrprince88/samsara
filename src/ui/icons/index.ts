@@ -44,6 +44,15 @@ export const icons = {
   copy: require('./copy.xml'),
   article: require('./article.xml'),
   browser: require('./browser.xml'),
+  sun: require('./sun.xml'),
+  watch: require('./watch.xml'),
+  bookmark: require('./bookmark.xml'),
+  bookmark_filled: require('./bookmark_filled.xml'),
+  shuffle: require('./shuffle.xml'),
+  spines: require('./spines.xml'),
+  grid: require('./grid.xml'),
+  star: require('./star.xml'),
+  gear: require('./gear.xml'),
   sparkle: require('./sparkle.xml'),
 } as const;
 
