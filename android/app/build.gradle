@@ -90,7 +90,7 @@ android {
         applicationId "org.samsara.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 29
+        versionCode 30
         versionName "2.0.0"
         externalNativeBuild {
             cmake {
