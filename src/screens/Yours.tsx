@@ -60,6 +60,12 @@ export function YoursScreen() {
     ...(radio > 0 ? [mine('Radio', radio)] : []),
     { name: 'Highlights', count: highlights, open: () => navigation.navigate('Highlights') },
   ];
+  /** Books and comics stand beside the archive's, so the curated ones have a page of their own. */
+  const openCurated = (name: HomePart) => {
+    if (name === 'Books') navigation.navigate('CuratedBooks');
+    else if (name === 'Comics') navigation.navigate('CuratedComics');
+    else openPart(name, true);
+  };
   return (
     <Screen>
       <ScrollView
@@ -99,7 +105,7 @@ export function YoursScreen() {
               key={name}
               accessibilityLabel={`${name}, ${count}`}
               accessibilityRole="button"
-              onPress={() => (name === 'Books' ? navigation.navigate('CuratedBooks') : openPart(name, true))}
+              onPress={() => openCurated(name)}
               shrink={0.98}
               style={styles.group}
               testID="yours_group"

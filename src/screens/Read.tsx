@@ -18,7 +18,7 @@ import { STAGGER, WallBook } from '../ui/book';
 import { Deck, deckStep } from '../ui/Deck';
 import { BookmarkedShelf } from '../ui/Bookmarked';
 import { useDockSpace } from '../ui/dock';
-import { CountedName, ListCards } from '../ui/entry';
+import { CuratedLists } from '../ui/entry';
 import { Lights } from '../ui/Lights';
 import { PartNames } from '../ui/PartNames';
 import { Parted, Screen, useClockShade, useParts } from '../ui/screen';
@@ -70,6 +70,8 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
   const { width, wide } = useLayout();
   const { height } = useWindowDimensions();
   const bottom = useDockSpace();
+  const navigation = useNavigation<Nav>();
+  const curated = useListsOf(ONLY_BOOKS);
   const lists = useHomeSections();
   const turn = useTurn(s => s.turn);
   const { shade, onScroll } = useClockShade();
@@ -108,7 +110,7 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
               <Front items={front} shown={shown} top={top} />
               <BookmarkedShelf part="Books" style={styles.shelf} />
               <Shelf part="Books" style={styles.ownShelf} />
-              <CuratedLists />
+              <CuratedLists lists={curated} onAll={() => navigation.navigate('CuratedBooks')} style={styles.lists} />
               <OwnShelf shelf="hindiBooks" style={styles.ownShelf} />
               <Txt accessibilityRole="header" kind="title" style={styles.browse}>
                 Find your next one
@@ -146,24 +148,6 @@ function Books({ shown, top }: { shown: boolean; top: React.ReactNode }) {
       </View>
       {shade}
     </>
-  );
-}
-
-/** The curated lists of books. They aren't there for whoever has none. */
-function CuratedLists() {
-  const navigation = useNavigation<Nav>();
-  const lists = useListsOf(ONLY_BOOKS);
-  if (lists.length === 0) return null;
-  return (
-    <View style={styles.lists}>
-      <CountedName
-        name="Curated lists"
-        count="All"
-        onAll={() => navigation.navigate('CuratedBooks')}
-        testID="all_curated"
-      />
-      <ListCards lists={lists} />
-    </View>
   );
 }
 

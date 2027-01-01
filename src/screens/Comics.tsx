@@ -1,9 +1,11 @@
+import { useNavigation } from '@react-navigation/native';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { lightOf } from '../data/entryLook';
-import { bySection, useEntriesOf, type Placed } from '../data/lists';
+import { listsOf, useEntriesOf } from '../data/lists';
 import { COMICS } from '../data/query';
 import type { Item } from '../data/types';
+import type { Nav } from '../nav/types';
 import { useFrontWhen } from '../state/book';
 import { useSubject } from '../state/browse';
 import { COMIC_KINDS } from '../state/lists';
@@ -14,73 +16,59 @@ import { Txt } from '../ui/base';
 import { WallBook } from '../ui/book';
 import { BookmarkedShelf } from '../ui/Bookmarked';
 import { ChipBar, type Choice } from '../ui/ChipBar';
-import { WallEntry } from '../ui/entry';
+import { CuratedLists } from '../ui/entry';
 import { Glow } from '../ui/Glow';
 import { PageTop, Screen } from '../ui/screen';
 import { Shelf } from '../ui/Shelf';
 import { SubjectEnd } from '../ui/Subjects';
 import { Wall } from '../ui/Wall';
 
-/** One from the curated lists, or one that the archive has. */
-type Comic = { entry: Placed } | { item: Item };
-const idOf = (one: Comic) => ('entry' in one ? one.entry.id : one.item.itemId);
-const render = (one: Comic, width: number) =>
-  'entry' in one ? <WallEntry entry={one.entry} width={width} signed /> : <WallBook item={one.item} width={width} />;
+const idOf = ({ itemId }: Item) => itemId;
+const render = (item: Item, width: number) => <WallBook item={item} width={width} />;
+const NONE: Item[] = [];
 
-const FREE = '/free';
 const LANGUAGES: readonly Choice<string>[] = [
+  { of: COMICS.all, title: 'All', testID: 'comics_all' },
   { of: COMICS.hin, title: 'Hindi', testID: 'comics_hindi' },
   { of: COMICS.eng, title: 'English', testID: 'comics_english' },
 ];
 
-/** The comics on the curated lists and the archive's free ones on one wall, with a button for each category. */
+/** As the books are: the curated ones, a card for each of their categories, and then all that the archive has. */
 export function Comics({ shown, top }: { shown: boolean; top: React.ReactNode }) {
+  const navigation = useNavigation<Nav>();
   const curated = useEntriesOf(COMIC_KINDS);
   const own = useOwnShelf('comics');
   const first = curated.find(({ colour }) => givesLight(colour));
   const light = first ? lightOf(first) : own[0] && { key: own[0].itemId, picture: own[0].coverArt };
   useFrontWhen(shown, light?.key, light?.picture);
 
-  const [chosen, setChosen] = useState<string | null>(null);
-  const sections = useMemo(() => bySection(curated), [curated]);
-  const category = sections.find(({ name }) => name === chosen);
-  const language = LANGUAGES.find(({ of }) => of === chosen)?.of;
-  // The archive's are under all of it, and under what's free.
-  const browsed = useSubject('read', category ? null : language ?? COMICS.all);
-  const comics = useMemo((): Comic[] => {
-    const some = category
-      ? category.entries
-      : language
-      ? []
-      : chosen === FREE
-      ? curated.filter(({ free }) => free)
-      : curated;
-    return [...some.map(entry => ({ entry })), ...(category ? [] : browsed.items ?? []).map(item => ({ item }))];
-  }, [browsed.items, category, chosen, curated, language]);
-  const choices: Choice<string | null>[] = [
-    { of: null, title: 'All', testID: 'comics_all' },
-    ...(sections.length > 0 ? [{ of: FREE, title: 'Free to read', testID: 'comics_free' }] : []),
-    ...sections.map(({ name }) => ({ of: name, title: name, testID: 'comics_part' })),
-    ...LANGUAGES,
-  ];
+  const categories = useMemo(() => listsOf(curated, ({ section }) => section), [curated]);
+  const [language, setLanguage] = useState<string>(COMICS.all);
+  const browsed = useSubject('read', language);
   return (
     <Wall
-      data={comics}
-      footer={category ? null : <SubjectEnd browsed={browsed} />}
+      data={browsed.items ?? NONE}
+      footer={<SubjectEnd browsed={browsed} />}
       header={
         <>
           <Glow height={420} />
           {top}
           <BookmarkedShelf part="Comics" style={styles.shelf} />
           <Shelf part="Comics" style={styles.shelf} />
+          <CuratedLists
+            lists={categories}
+            onAll={() => navigation.navigate('CuratedComics')}
+            onOpen={section => navigation.navigate('CuratedComics', { section })}
+            style={styles.shelf}
+          />
           <Txt accessibilityRole="header" kind="title" style={styles.browse}>
             Find your next one
           </Txt>
-          <ChipBar choices={choices} chosen={chosen} onChoose={setChosen} />
+          <ChipBar choices={LANGUAGES} chosen={language} onChoose={setLanguage} />
         </>
       }
       idOf={idOf}
-      onEnd={category ? undefined : browsed.more}
+      onEnd={browsed.more}
       render={render}
       testID="comics"
     />
@@ -90,14 +78,11 @@ export function Comics({ shown, top }: { shown: boolean; top: React.ReactNode })
 /** The same on a page of its own. */
 export const ComicsScreen = () => (
   <Screen>
-    <View style={styles.flex}>
-      <Comics shown top={<PageTop title="Comics" />} />
-    </View>
+    <Comics shown top={<PageTop title="Comics" />} />
   </Screen>
 );
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   shelf: { marginTop: space.m },
-  browse: { paddingHorizontal: space.l, marginTop: 18, marginBottom: space.m },
+  browse: { paddingHorizontal: space.l, marginTop: 22, marginBottom: space.m },
 });

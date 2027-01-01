@@ -20,6 +20,8 @@ export type TabStackParams = {
   Watch: { part?: WatchPart; at?: number } | undefined;
   /** All the curated lists of books together. */
   CuratedBooks: undefined;
+  /** All the curated comics, at first only one of their categories. */
+  CuratedComics: { section?: string } | undefined;
   /** One of the curated lists, at first only a section of it. */
   List: { list: string; section?: string };
   /** One thing on a curated list. */

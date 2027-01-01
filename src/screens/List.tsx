@@ -1,10 +1,10 @@
 import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useMemo } from 'react';
 import { lightOf } from '../data/entryLook';
-import { bySection, useEachList, useList, type Placed } from '../data/lists';
+import { bySection, useEachList, useEntriesOf, useList, type Placed } from '../data/lists';
 import type { Route } from '../nav/types';
 import { useBookInView } from '../state/book';
-import { ONLY_BOOKS } from '../state/lists';
+import { COMIC_KINDS, ONLY_BOOKS } from '../state/lists';
 import { CoverTheme } from '../theme';
 import { givesLight } from '../theme/colors';
 import { FullMessage } from '../ui/base';
@@ -28,6 +28,14 @@ export function CuratedBooksScreen() {
   );
   const parts = useMemo(() => lists.map(one => ({ ...one, parts: bySection(one.entries) })), [lists]);
   return <Lit title="Curated books" all={all} parts={parts} />;
+}
+
+/** The same for the comics, and manga with them. Their categories are the parts. */
+export function CuratedComicsScreen() {
+  const section = useRoute<Route<'CuratedComics'>>().params?.section;
+  const all = useEntriesOf(COMIC_KINDS);
+  const parts = useMemo(() => bySection(all), [all]);
+  return <Lit title="Curated comics" all={all} parts={parts} first={section} />;
 }
 
 /** In the light of the first cover that gives one. */

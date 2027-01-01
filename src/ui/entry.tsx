@@ -111,18 +111,10 @@ export const EntryCard = memo(function EntryCard({
 });
 
 /** A large one, as the books of the Read page are. */
-export const WallEntry = memo(function WallEntry({
-  entry,
-  width,
-  signed,
-}: {
-  entry: Placed;
-  width: number;
-  signed?: boolean;
-}) {
+export const WallEntry = memo(function WallEntry({ entry, width }: { entry: Placed; width: number }) {
   return (
     <View style={[styles.onWall, { width }]}>
-      <Card entry={entry} width={width} onWall signed={signed} />
+      <Card entry={entry} width={width} onWall />
     </View>
   );
 });
@@ -378,17 +370,15 @@ const TILTS = [
 ] as const;
 
 /** The curated lists of one kind, each a card with two of its covers. */
-export function ListCards({ lists, style }: { lists: readonly ListSummary[]; style?: StyleProp<ViewStyle> }) {
+function ListCards({ lists, onOpen }: { lists: readonly ListSummary[]; onOpen: (name: string) => void }) {
   const colors = useColors();
   const { fontScale } = useLayout();
   const larger = Math.min(Math.max(1, fontScale), 1.3);
-  if (lists.length === 0) return null;
   return (
     <ScrollView
       contentContainerStyle={styles.row}
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={style}
       testID="curated_lists"
     >
       {lists.map(({ name, count, front }) => (
@@ -396,7 +386,7 @@ export function ListCards({ lists, style }: { lists: readonly ListSummary[]; sty
           key={name}
           accessibilityLabel={`${name}, ${count}`}
           accessibilityRole="button"
-          onPress={() => openList(name)}
+          onPress={() => onOpen(name)}
           renderToHardwareTextureAndroid
           shrink={0.97}
           style={[styles.list, { height: Math.round(188 * larger), backgroundColor: colors.surface }]}
@@ -416,6 +406,27 @@ export function ListCards({ lists, style }: { lists: readonly ListSummary[]; sty
         </Press>
       ))}
     </ScrollView>
+  );
+}
+
+/** They're not there for whoever has none. */
+export function CuratedLists({
+  lists,
+  onAll,
+  onOpen = openList,
+  style,
+}: {
+  lists: readonly ListSummary[];
+  onAll: () => void;
+  onOpen?: (name: string) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  if (lists.length === 0) return null;
+  return (
+    <View style={style}>
+      <CountedName name="Curated lists" count="All" onAll={onAll} testID="all_curated" />
+      <ListCards lists={lists} onOpen={onOpen} />
+    </View>
   );
 }
 

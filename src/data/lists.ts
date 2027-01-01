@@ -245,9 +245,10 @@ export const useEachList = (kinds: readonly EntryKind[]): Section[] =>
     [kinds],
   );
 
-export function listsOf(entries: readonly Placed[]): ListSummary[] {
+/** Sums them up by their list, or by something else. */
+export function listsOf(entries: readonly Placed[], nameOf = ({ list }: Placed) => list): ListSummary[] {
   const lists = new Map<string, Placed[]>();
-  for (const entry of entries) lists.set(entry.list, [...(lists.get(entry.list) ?? []), entry]);
+  for (const entry of entries) lists.set(nameOf(entry), [...(lists.get(nameOf(entry)) ?? []), entry]);
   return [...lists].map(([name, some]) => {
     return {
       name,

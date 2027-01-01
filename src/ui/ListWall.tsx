@@ -51,7 +51,8 @@ export function ListWall({
     name === FREE ? { name: FREE, entries: free } : parts.find(one => one.name === name);
   const within = part?.parts?.find(one => one.name === inner);
   const entries = within?.entries ?? part?.entries ?? all;
-  const { kind } = all[0];
+  // Manga stand among the comics, and are counted with them.
+  const { kind } = all.find(one => one.kind !== 'manga') ?? all[0];
   const isText = kind === 'essay';
   const count = manyOf(kind, all.length);
   return (
