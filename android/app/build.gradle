@@ -90,14 +90,15 @@ android {
         applicationId "org.samsara.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 26
+        versionCode 27
         versionName "2.0.0"
         externalNativeBuild {
             cmake {
                 // The compiler writes source paths into the libraries; keep the builder's own folders out of them.
+                // CMake leaves out the /private that macOS puts before temporary ones.
                 // Small rather than fast: this code only creates views, and drawing them is React Native's own.
                 arguments "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-Oz -g -DNDEBUG -ffunction-sections -fdata-sections -fvisibility-inlines-hidden", "-DCMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO=-Wl,--gc-sections -Wl,--icf=safe"
-                cppFlags "-ffile-prefix-map='${gradle.gradleUserHomeDir}'=/gradle", "-ffile-prefix-map='${rootDir.parentFile.canonicalPath}'=/samsara", "-ffile-prefix-map='${rootDir.parent}'=/samsara"
+                cppFlags "-ffile-prefix-map='${gradle.gradleUserHomeDir}'=/gradle", "-ffile-prefix-map='${rootDir.parentFile.canonicalPath}'=/samsara", "-ffile-prefix-map='${rootDir.parent}'=/samsara", "-ffile-prefix-map='${rootDir.parent.replaceFirst('^/private', '')}'=/samsara"
             }
         }
     }
