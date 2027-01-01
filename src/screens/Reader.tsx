@@ -6,7 +6,7 @@ import { getValue, setValue } from '../data/db';
 import type { Contents } from '../data/epub';
 import { wordsToFind, type Find } from '../data/find';
 import { getDetail, getFile, getOnlineCopy, keptPage, keepPage } from '../data/library';
-import type { Mark } from '../data/marks';
+import type { Highlight } from '../data/highlights';
 import {
   boxesOn,
   keepScans,
@@ -43,10 +43,11 @@ import { usePlayer } from '../state/player';
 import type { HeardAt } from '../state/together';
 import { CoverTheme, radius, space, useColors } from '../theme';
 import { Button, FullMessage, IconButton, TextButton, Txt } from '../ui/base';
-import { BookSheet, MarkList } from '../ui/BookSheet';
+import type { Seen } from '../ui/BookBlock';
+import { BookSheet, HighlightList } from '../ui/BookSheet';
 import { DownloadButton } from '../ui/DownloadButton';
 import { FromHere } from '../ui/FromHere';
-import { MarkBar, NotePage, useMarking } from '../ui/Marking';
+import { HighlightBar, NotePage, useHighlighting } from '../ui/Highlighting';
 import { MiniPlayer } from '../ui/MiniPlayer';
 import { Opening } from '../ui/Opening';
 import { Dialog } from '../ui/overlay';
@@ -508,7 +509,7 @@ function PagesScreen({
   const here = place?.page ?? saved ?? 1;
 
   const words = whole && !whole.only ? whole.paragraphs : null;
-  const marking = useMarking({
+  const highlighting = useHighlighting({
     fileId,
     itemId,
     texts: whole?.paragraphs ?? null,
@@ -516,7 +517,12 @@ function PagesScreen({
     chapterOf: pageName,
   });
   const [lit, setLit] = useState<Find | null>(null);
-  const washes = useLit(marking.washes, lit);
+  const washes = useLit(highlighting.washes, lit);
+  const { stretch } = highlighting;
+  const seen = useMemo(
+    (): Seen | undefined => (stretch ? [stretch.block, stretch.lastBlock] : lit ? [lit.block, lit.block] : undefined),
+    [stretch, lit],
+  );
   const [aim, setAim] = useState<{ block: number; part: number } | null>(null);
   /** The page to go to in the pictures, and what to light up there. */
   const [look, setLook] = useState<{ id: number; page: number; boxes: Box[] } | null>(null);
@@ -546,15 +552,17 @@ function PagesScreen({
     const before = glance?.before ?? here;
     setSearching(old => old && false);
     setListing(false);
-    marking.close();
+    highlighting.close();
     turnTo(page);
     setAim({ block, part: from / Math.max(1, whole?.paragraphs[block]?.length ?? 1) });
     if (page === before) return setGlance(null);
     setGlance({ page, before });
     showMessage(`You’re on page ${page}`, { title: `Back to page ${before}`, onPress: () => goBack(before) });
   };
+  // Whatever is in front of the page goes first, and sees to that itself.
+  const covered = highlighting.stretch || highlighting.noted || searching;
   useEffect(() => {
-    if (!glance) return;
+    if (covered || !glance) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       goBack(glance.before);
       return true;
@@ -572,7 +580,7 @@ function PagesScreen({
       () => {},
     );
   };
-  const goToMark = ({ block, from }: Mark) => {
+  const goToHighlight = ({ block, from }: Highlight) => {
     if (block < 0) return setListing(false);
     setAsText(true);
     lookUp(block, from);
@@ -600,7 +608,7 @@ function PagesScreen({
   return (
     <Screen>
       <View
-        importantForAccessibility={searching || marking.noted ? 'no-hide-descendants' : 'auto'}
+        importantForAccessibility={searching || highlighting.noted ? 'no-hide-descendants' : 'auto'}
         style={[styles.flex, textual && { backgroundColor: paper.color }]}
       >
         <TopBar
@@ -640,19 +648,15 @@ function PagesScreen({
               onPage={arrive}
               onTop={setTop}
               onPicture={() => setAsText(false)}
-              area={marking.page}
+              select={highlighting.page}
               washes={washes}
-              seen={marking.open?.mark.block ?? lit?.block}
+              seen={seen}
               aim={aim}
-              onHold={marking.hold}
-              onPress={event => marking.press(event, () => {})}
-              onMark={marking.markAll}
-              onMove={() => {
-                marking.close();
-                setAim(null);
-              }}
+              onPress={event => highlighting.press(event, () => {})}
+              onPaint={highlighting.paintAll}
+              onMove={() => setAim(null)}
               onSettings={() => setSettings(true)}
-              onMarks={() => setListing(true)}
+              onHighlights={() => setListing(true)}
             >
               {playing ?? <View style={styles.listen}>{listen}</View>}
             </PageText>
@@ -687,15 +691,8 @@ function PagesScreen({
           onConfirm={start}
           onCancel={cancel}
         />
-        {marking.open ? (
-          <MarkBar
-            key={marking.open.id}
-            at={marking.open}
-            title={title}
-            author={getDetail(itemId, fileId)?.creator}
-            onClose={marking.close}
-            onNote={marking.note}
-          />
+        {highlighting.bar ? (
+          <HighlightBar bar={highlighting.bar} title={title} author={getDetail(itemId, fileId)?.creator} />
         ) : null}
       </View>
       {searching !== null ? (
@@ -728,19 +725,19 @@ function PagesScreen({
             )
           }
           empty={
-            marking.marks.length > 0 ? (
-              <View style={styles.marks}>
+            highlighting.highlights.length > 0 ? (
+              <View style={styles.highlights}>
                 <Txt kind="title" accessibilityRole="header">
-                  Your marks
+                  Your highlights
                 </Txt>
-                <MarkList marks={marking.marks} onMark={goToMark} />
+                <HighlightList highlights={highlighting.highlights} onHighlight={goToHighlight} />
               </View>
             ) : null
           }
         />
       ) : null}
-      {marking.noted ? (
-        <NotePage key={marking.noted.id} mark={marking.noted} onClose={() => marking.note(null)} />
+      {highlighting.noted ? (
+        <NotePage key={highlighting.noted.id} on={highlighting.noted} onClose={highlighting.closeNote} />
       ) : null}
       <BookSheet
         visible={listing}
@@ -748,10 +745,10 @@ function PagesScreen({
         contents={NO_CONTENTS}
         chapter={-1}
         onChapter={() => {}}
-        marks={marking.marks}
+        highlights={highlighting.highlights}
         title={title}
         author={getDetail(itemId, fileId)?.creator}
-        onMark={goToMark}
+        onHighlight={goToHighlight}
       />
     </Screen>
   );
@@ -759,7 +756,7 @@ function PagesScreen({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  marks: { flex: 1, paddingHorizontal: space.l, paddingTop: space.s, gap: space.s },
+  highlights: { flex: 1, paddingHorizontal: space.l, paddingTop: space.s, gap: space.s },
   listen: {
     paddingHorizontal: space.gutter,
     paddingVertical: space.s,

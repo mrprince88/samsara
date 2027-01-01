@@ -44,9 +44,10 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.samsara.app.page.Washes
+import org.samsara.app.page.letterAt
 import org.samsara.app.pdf.ScannedPages
 import org.samsara.app.specs.NativeDeviceSpec
-import org.samsara.app.front.Washes
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -202,14 +203,8 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     UiThreadUtil.runOnUiThread { keepQuiet(context, view.toInt(), quiet) { promise.resolve(it) } }
   }
 
-  override fun letterAt(view: Double, x: Double, y: Double, held: Boolean, promise: Promise) {
-    UiThreadUtil.runOnUiThread { promise.resolve(Arguments.fromList(letterAt(context, view.toInt(), x, y, held))) }
-  }
-
-  override fun heightsOf(text: Double, from: Double, to: Double, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
-      promise.resolve(Arguments.fromList(heightsOf(context, text.toInt(), from.toInt(), to.toInt())))
-    }
+  override fun letterAt(view: Double, x: Double, y: Double, promise: Promise) {
+    UiThreadUtil.runOnUiThread { promise.resolve(Arguments.fromList(letterAt(context, view.toInt(), x, y))) }
   }
 
   override fun readAhead(url: String, width: Double, small: Boolean) =

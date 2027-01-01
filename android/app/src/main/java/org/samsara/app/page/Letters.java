@@ -1,4 +1,4 @@
-package org.samsara.app.device;
+package org.samsara.app.page;
 
 import android.text.Layout;
 import android.view.View;

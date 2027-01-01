@@ -3,8 +3,8 @@ import { Animated, PanResponder, StyleSheet, View, type GestureResponderEvent } 
 import type { Block, Book } from '../data/epub';
 import { leafOf, leavesOf, stretchesOf, type Laid, type Leaf, type Stretch } from '../data/leaves';
 import { Loading, Txt } from './base';
-import { askSizes, BLANK, BlockView, Heard } from './BookBlock';
-import { glideTo, HELD, Touch } from './motion';
+import { askSizes, BLANK, BlockView, Heard, type Seen } from './BookBlock';
+import { glideTo, Touch } from './motion';
 import { useReadingType } from './reading';
 import type { Wash } from './Washed';
 
@@ -16,6 +16,8 @@ export interface Turner {
    * Unless it's `led`, nothing turns.
    */
   follow: (block: number, part: number, led: boolean) => boolean;
+  /** Turns to the next page, or to the one before. */
+  turn: (step: 1 | -1) => void;
 }
 
 /** A stretch of the book once it's laid out and divided into pages. */
@@ -52,7 +54,6 @@ export function PageTurner({
   washes,
   onPlace,
   onPress,
-  onHold,
   onTurn,
 }: {
   ref?: Ref<Turner>;
@@ -70,14 +71,13 @@ export function PageTurner({
   resting: boolean;
   /** The block that's being read aloud, which stands out from the others, or -1. */
   spoken?: number;
-  /** The one that's looked at meanwhile. */
-  seen?: number;
-  /** What's marked, or lit up, of each block. */
+  /** What's looked at meanwhile. */
+  seen?: Seen;
+  /** What's highlighted, or lit up, of each block. */
   washes?: ReadonlyMap<number, readonly Wash[]>;
   /** The first block of the page, and the last. */
   onPlace: (first: number, last: number) => void;
   onPress: (event: GestureResponderEvent) => void;
-  onHold?: (event: GestureResponderEvent) => void;
   onTurn: () => void;
 }) {
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -156,6 +156,7 @@ export function PageTurner({
     if (byHand) onTurn();
   };
   useImperativeHandle(ref, () => ({
+    turn: step => turn(step, false),
     show: (block, part = 0) => setAt(old => ({ turned: old.turned, block, part, leaf: null })),
     follow: (block, part, led) => {
       if (!now) return at.block === block;
@@ -213,8 +214,6 @@ export function PageTurner({
     >
       <Touch
         accessible={false}
-        delayLongPress={HELD}
-        onLongPress={onHold}
         onPress={e => {
           const x = e.nativeEvent.pageX / Math.max(1, box.width);
           if (resting || (x >= EDGE && x <= 1 - EDGE)) onPress(e);
@@ -273,7 +272,7 @@ export function PageTurner({
   );
 }
 
-/** Room on either side of a page for what's marked, which reaches a little past the letters. */
+/** Room on either side of a page for what's highlighted, which reaches a little past the letters. */
 const SIDE = 4;
 
 /** One page, cut out of its stretch. */
@@ -290,7 +289,7 @@ function LeafView({
 }: {
   spot: Spot;
   spoken: number;
-  seen?: number;
+  seen?: Seen;
   washes?: ReadonlyMap<number, readonly Wash[]>;
   blocks: readonly Block[];
   dir: string;

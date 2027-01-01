@@ -14,12 +14,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Block, Book, Contents } from '../data/epub';
 import { wordsToFind, type Find } from '../data/find';
 import { getDetail, pageOf, keepPage } from '../data/library';
-import type { Mark } from '../data/marks';
 import { loadBeginning, loadBook } from '../data/openBook';
 import { recordingOf } from '../data/twins';
 import { chapterAt, chapterName, minutesInto, minutesLeft, sayMinutes } from '../data/place';
 import { formatSize } from '../data/text';
-import { Device, Downloads } from '../native';
+import { Device, Downloads, SelectView } from '../native';
 import { readAloud, useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { showMessage } from '../state/messages';
 import { usePlayer } from '../state/player';
@@ -27,14 +26,14 @@ import { usePrefs } from '../state/prefs';
 import { aloudOf, blockHeard, listenFrom, type HeardAt } from '../state/together';
 import { radius, space, useColors } from '../theme';
 import { FullMessage, Icon, IconButton, Loading, Txt } from '../ui/base';
-import { BlockView, Heard, type Landed } from '../ui/BookBlock';
+import { BlockView, Heard, type Landed, type Seen } from '../ui/BookBlock';
 import { BookSheet } from '../ui/BookSheet';
 import { PLAYER_BAR } from '../ui/dock';
 import { followDown } from '../ui/follow';
 import { FromHere } from '../ui/FromHere';
-import { MarkBar, NotePage, useMarking } from '../ui/Marking';
+import { HighlightBar, NotePage, useHighlighting } from '../ui/Highlighting';
 import { MiniPlayer } from '../ui/MiniPlayer';
-import { glideTo, HELD, springTo, Touch } from '../ui/motion';
+import { glideTo, springTo, Touch } from '../ui/motion';
 import { Opening } from '../ui/Opening';
 import { Sheet, SheetTitle } from '../ui/overlay';
 import { PageTurner, type Turner } from '../ui/PageTurner';
@@ -239,15 +238,25 @@ export function EpubReader({
     },
     [contents, texts],
   );
-  const marking = useMarking({ fileId, itemId, texts, chapterOf: whereIs, onOpen: () => setAround('nothing') });
-  const washes = useLit(marking.washes, lit);
-  const seen = marking.open?.mark.block ?? lit?.block;
+  const highlighting = useHighlighting({
+    fileId,
+    itemId,
+    texts,
+    chapterOf: whereIs,
+    onOpen: () => setAround('nothing'),
+  });
+  const washes = useLit(highlighting.washes, lit);
+  const { stretch } = highlighting;
+  const seen = useMemo(
+    (): Seen | undefined => (stretch ? [stretch.block, stretch.lastBlock] : lit ? [lit.block, lit.block] : undefined),
+    [stretch, lit],
+  );
 
-  /** Goes to something that was found or marked. */
+  /** Goes to something that was found or highlighted. */
   const lookUp = ({ block, from }: Pick<Find, 'block' | 'from'>) => {
     setListing(false);
     setSearching(old => old && false);
-    marking.close();
+    highlighting.close();
     setAround('bar');
     if (block < 0) return;
     const before = glance?.before ?? place;
@@ -265,15 +274,16 @@ export function EpubReader({
   };
   const moved = () => {
     led.current = false;
-    marking.close();
     setAround('nothing');
   };
   const press = (event: GestureResponderEvent) =>
-    marking.press(event, () => setAround(old => (old === 'all' ? 'nothing' : 'all')));
+    highlighting.press(event, () => setAround(old => (old === 'all' ? 'nothing' : 'all')));
 
   const open = around === 'all';
+  // Whatever is in front of the page goes first, and sees to that itself.
+  const covered = highlighting.stretch || highlighting.noted || searching;
   useEffect(() => {
-    if (!open && !glance) return;
+    if (covered || (!open && !glance)) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (open) setAround('nothing');
       else goBack();
@@ -324,6 +334,9 @@ export function EpubReader({
     </>
   ) : null;
 
+  /** Room for the line at the foot, or for the bar of what's playing. */
+  const foot = Math.max(insets.bottom, space.s) + Math.max(PLAYER_BAR + 4, 28 + 18 * Math.min(fontScale, 1.4));
+
   // For a screen reader the bar stands above the page and the foot below it, as things are read in that order.
   const bar = (
     <Bar
@@ -339,7 +352,7 @@ export function EpubReader({
   return (
     <Screen>
       <View
-        importantForAccessibility={searching || marking.noted ? 'no-hide-descendants' : 'auto'}
+        importantForAccessibility={searching || highlighting.noted ? 'no-hide-descendants' : 'auto'}
         style={[styles.flex, { backgroundColor: paper.color }]}
       >
         {ready ? null : <TopBar title={title} />}
@@ -367,22 +380,26 @@ export function EpubReader({
         {ready ? (
           <>
             {reader ? bar : null}
-            <View ref={marking.page} collapsable={false} style={styles.flex}>
+            <SelectView
+              {...highlighting.page}
+              above={insets.top}
+              // A page that turns leaves the foot free, so a finger there has left the words already.
+              below={sideways ? foot - 40 : foot}
+              onTurn={({ nativeEvent }) => turner.current?.turn(nativeEvent.step < 0 ? -1 : 1)}
+              style={styles.flex}
+            >
               {sideways ? (
                 <PageTurner
                   ref={turner}
                   book={ready.book}
-                  // Room for the line at the foot, or for the bar of what's playing.
-                  bottom={
-                    Math.max(insets.bottom, space.s) + Math.max(PLAYER_BAR + 4, 28 + 18 * Math.min(fontScale, 1.4))
-                  }
+                  bottom={foot}
                   dir={ready.dir}
                   margin={marginOf(width)}
                   onPlace={arrive}
-                  onHold={marking.hold}
                   onPress={press}
                   onTurn={moved}
-                  resting={open}
+                  // A press anywhere puts away what's chosen, and turns no page.
+                  resting={open || stretch !== null}
                   spoken={spoken}
                   seen={seen}
                   start={Math.min(way.from, ready.book.blocks.length - 1)}
@@ -402,8 +419,7 @@ export function EpubReader({
                   }}
                   spoken={spoken}
                   seen={seen}
-                  onHold={marking.hold}
-                  onMark={marking.markAll}
+                  onPaint={highlighting.paintAll}
                   landed={landed}
                   onPress={press}
                   washes={washes}
@@ -411,7 +427,7 @@ export function EpubReader({
                   start={Math.min(way.from, ready.book.blocks.length - 1)}
                 />
               )}
-            </View>
+            </SelectView>
             {reader ? null : (
               <View
                 pointerEvents="none"
@@ -440,16 +456,7 @@ export function EpubReader({
             />
             {/* A screen reader keeps to what's in front of it, so for one this is a sheet like any other. */}
             {reader ? null : <Panel shown={open}>{controls}</Panel>}
-            {marking.open ? (
-              <MarkBar
-                key={marking.open.id}
-                at={marking.open}
-                title={title}
-                author={author}
-                onClose={marking.close}
-                onNote={marking.note}
-              />
-            ) : null}
+            {highlighting.bar ? <HighlightBar bar={highlighting.bar} title={title} author={author} /> : null}
           </>
         ) : null}
       </View>
@@ -473,8 +480,8 @@ export function EpubReader({
           }}
         />
       ) : null}
-      {marking.noted ? (
-        <NotePage key={marking.noted.id} mark={marking.noted} onClose={() => marking.note(null)} />
+      {highlighting.noted ? (
+        <NotePage key={highlighting.noted.id} on={highlighting.noted} onClose={highlighting.closeNote} />
       ) : null}
       <BookSheet
         visible={listing}
@@ -486,10 +493,10 @@ export function EpubReader({
           setAround('nothing');
           goTo(entry.index);
         }}
-        marks={marking.marks}
+        highlights={highlighting.highlights}
         title={title}
         author={author}
-        onMark={(mark: Mark) => lookUp(mark)}
+        onHighlight={lookUp}
       />
     </Screen>
   );
@@ -568,7 +575,7 @@ function Bar({
         <IconButton name="search" label="Find in this book" filled onPress={onSearch} testID="epub_search" />
       ) : null}
       {onContents ? (
-        <IconButton name="list" label="Chapters and marks" filled onPress={onContents} testID="epub_contents" />
+        <IconButton name="list" label="Chapters and highlights" filled onPress={onContents} testID="epub_contents" />
       ) : onText ? null : (
         <View style={styles.noButton} />
       )}
@@ -792,8 +799,7 @@ function Pages({
   washes,
   onPlace,
   onPress,
-  onHold,
-  onMark,
+  onPaint,
   onDrag,
 }: {
   book: Book;
@@ -804,18 +810,17 @@ function Pages({
   start: number;
   /** The paragraph that's being read aloud, or -1. */
   spoken: number;
-  /** The one that's looked at meanwhile. */
-  seen?: number;
-  /** What's marked, or lit up, of each paragraph. */
+  /** What's looked at meanwhile. */
+  seen?: Seen;
+  /** What's highlighted, or lit up, of each paragraph. */
   washes: ReadonlyMap<number, readonly Wash[]>;
   /** The first paragraph on the screen, and the last. */
   onPlace: (first: number, last: number) => void;
   onPress: (event: GestureResponderEvent) => void;
-  onHold: (event: GestureResponderEvent) => void;
   /** Where a screen reader goes on after a jump. */
   landed: Landed | null;
-  /** Marks a whole paragraph, for a screen reader. */
-  onMark: (block: number) => void;
+  /** Highlights a whole paragraph, for a screen reader. */
+  onPaint: (block: number) => void;
   onDrag: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -879,7 +884,7 @@ function Pages({
             <BlockView
               block={item}
               dir={dir}
-              onMark={reader ? () => onMark(index) : undefined}
+              onPaint={reader ? () => onPaint(index) : undefined}
               readFirst={landed?.block === index ? landed : undefined}
               washes={washes.get(index)}
               width={width - margin * 2}
@@ -889,7 +894,7 @@ function Pages({
         // A screen reader would offer "double-tap to activate" on every paragraph. The bar has a button for it.
         if (reader) return <View>{block}</View>;
         return (
-          <Touch accessible={false} delayLongPress={HELD} onLongPress={onHold} onPress={onPress}>
+          <Touch accessible={false} onPress={onPress}>
             {block}
           </Touch>
         );

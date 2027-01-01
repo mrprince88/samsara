@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -6,16 +6,16 @@ import {
   View,
   type GestureResponderEvent,
   type ScrollViewInstance,
-  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { aloudOfScan, has, pageAt, paragraphsOn, startOf, type ScanText } from '../data/scanText';
+import { SelectView } from '../native';
 import { useFollow, useIsAloud, useSpoken } from '../state/aloud';
 import { space, useColors } from '../theme';
 import { FullMessage, IconButton, Loading, Txt } from '../ui/base';
-import { Heard, MARKING } from '../ui/BookBlock';
+import { Heard, PAINTING, type Seen } from '../ui/BookBlock';
 import { HIGH, LOW } from '../ui/follow';
-import { Appear, HELD, Touch } from '../ui/motion';
+import { Appear, Touch } from '../ui/motion';
 import { TextSettingsButton, usePaper, useReadingType } from '../ui/reading';
 import { useReadFirst } from '../ui/voice';
 import { Washed, type Wash } from '../ui/Washed';
@@ -38,16 +38,15 @@ export function PageText({
   onPage,
   onTop,
   onPicture,
-  area,
+  select,
   washes,
   seen,
   aim,
-  onHold,
   onPress,
-  onMark,
+  onPaint,
   onMove,
   onSettings,
-  onMarks,
+  onHighlights,
   children,
 }: {
   fileId: string;
@@ -61,21 +60,20 @@ export function PageText({
   onTop: (paragraph: number) => void;
   /** Goes back to the pages as they were printed. */
   onPicture: () => void;
-  /** The view that a finger's place is looked up in. */
-  area: Ref<ViewInstance>;
+  /** For the view in which words can be chosen. */
+  select: ComponentProps<typeof SelectView>;
   washes: ReadonlyMap<number, readonly Wash[]>;
-  /** The paragraph that's looked at while another one is read aloud. */
-  seen?: number;
+  /** What's looked at while something else is read aloud. */
+  seen?: Seen;
   /** A line to bring into sight: which paragraph of the book, and how far into it. */
   aim: { block: number; part: number } | null;
-  onHold: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
-  /** Marks a whole paragraph, for a screen reader. */
-  onMark: (block: number) => void;
+  /** Highlights a whole paragraph, for a screen reader. */
+  onPaint: (block: number) => void;
   /** The page was scrolled or turned by hand. */
   onMove: () => void;
   onSettings: () => void;
-  onMarks: () => void;
+  onHighlights: () => void;
   /** Stands between the text and the bar at the foot. */
   children?: ReactNode;
 }) {
@@ -220,7 +218,7 @@ export function PageText({
         style={styles.flex}
         testID="page_text"
       >
-        <Touch accessible={false} delayLongPress={HELD} onLongPress={onHold} onPress={onPress} style={styles.fill}>
+        <Touch accessible={false} onPress={onPress} style={styles.fill}>
           <Appear key={page}>
             <Txt ref={heading} accessibilityRole="header" kind="label" tone="muted" style={styles.heading}>
               {place}
@@ -236,8 +234,8 @@ export function PageText({
               >
                 <Heard index={first + i} spoken={spokenHere} seen={seen}>
                   <Txt
-                    accessibilityActions={MARKING}
-                    onAccessibilityAction={() => onMark(first + i)}
+                    accessibilityActions={PAINTING}
+                    onAccessibilityAction={() => onPaint(first + i)}
                     style={[styles.washed, letters, { color: ink }]}
                   >
                     <Washed text={paragraph} washes={washes.get(first + i)} />
@@ -261,9 +259,16 @@ export function PageText({
   }
   return (
     <View style={styles.flex}>
-      <View ref={area} collapsable={false} style={styles.flex}>
+      <SelectView
+        {...select}
+        onTurn={({ nativeEvent: { step } }) => {
+          const to = page + step;
+          if (to >= 1 && to <= pages) turn(to);
+        }}
+        style={styles.flex}
+      >
         {body}
-      </View>
+      </SelectView>
       {children}
       <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, space.s), borderColor: colors.border }]}>
         <IconButton
@@ -274,7 +279,7 @@ export function PageText({
           testID="text_previous"
         />
         <TextSettingsButton onPress={onSettings} />
-        <IconButton name="pen" label="Your marks" onPress={onMarks} testID="text_marks" />
+        <IconButton name="pen" label="Your highlights" onPress={onHighlights} testID="text_highlights" />
         <IconButton
           name="chevron_right"
           label="Next page"

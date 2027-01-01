@@ -3,27 +3,27 @@ import React, { useEffect, useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Contents } from '../data/epub';
-import { sayMarks, type Mark } from '../data/marks';
+import { sayHighlights, type Highlight } from '../data/highlights';
 import { chapterName } from '../data/place';
 import { clearMessage } from '../state/messages';
 import { space, useColors } from '../theme';
 import { Chip, FullMessage, Icon, IconButton, Txt } from './base';
-import { dropMark, Quote } from './Marking';
+import { dropHighlight, Quote } from './Highlighting';
 import { Touch } from './motion';
 import { MessageHost, Sheet, SheetTitle, SwipeAway } from './overlay';
 import { useRowRemoval } from './voice';
 
-/** The chapters of a book, and beside them what's marked in it. */
+/** The chapters of a book, and beside them what's highlighted in it. */
 export function BookSheet({
   visible,
   onClose,
   contents,
   chapter,
   onChapter,
-  marks,
+  highlights,
   title,
   author,
-  onMark,
+  onHighlight,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -31,10 +31,10 @@ export function BookSheet({
   /** The one that's open. */
   chapter: number;
   onChapter: (entry: Contents) => void;
-  marks: readonly Mark[];
+  highlights: readonly Highlight[];
   title: string;
   author?: string | null;
-  onMark: (mark: Mark) => void;
+  onHighlight: (one: Highlight) => void;
 }) {
   const insets = useSafeAreaInsets();
   useEffect(() => {
@@ -42,8 +42,8 @@ export function BookSheet({
     if (visible) clearMessage();
   }, [visible]);
   const chapters = contents.length > 1;
-  const [asked, setAsked] = useState<'chapters' | 'marks'>('chapters');
-  const side = chapters ? asked : 'marks';
+  const [asked, setAsked] = useState<'chapters' | 'highlights'>('chapters');
+  const side = chapters ? asked : 'highlights';
   return (
     <Sheet visible={visible} onClose={onClose} tall>
       <View style={styles.top}>
@@ -55,25 +55,30 @@ export function BookSheet({
               onPress={() => setAsked('chapters')}
               testID="tab_chapters"
             />
-            <Chip title="Marks" selected={side === 'marks'} onPress={() => setAsked('marks')} testID="tab_marks" />
+            <Chip
+              title="Highlights"
+              selected={side === 'highlights'}
+              onPress={() => setAsked('highlights')}
+              testID="tab_highlights"
+            />
           </View>
         ) : (
-          <SheetTitle style={styles.flex}>Your marks</SheetTitle>
+          <SheetTitle style={styles.flex}>Your highlights</SheetTitle>
         )}
-        {side === 'marks' && marks.length > 0 ? (
+        {side === 'highlights' && highlights.length > 0 ? (
           <IconButton
             name="share"
-            label="Share all marks"
+            label="Share all highlights"
             size={22}
-            onPress={() => Share.share({ message: sayMarks(marks, title, author) })}
-            testID="marks_share"
+            onPress={() => Share.share({ message: sayHighlights(highlights, title, author) })}
+            testID="highlights_share"
           />
         ) : null}
       </View>
       {side === 'chapters' ? (
         <ChapterList contents={contents} chapter={chapter} onChapter={onChapter} />
       ) : (
-        <MarkList marks={marks} onMark={onMark} />
+        <HighlightList highlights={highlights} onHighlight={onHighlight} />
       )}
       {/* The page's own is behind the sheet. */}
       <MessageHost bottom={insets.bottom + space.m} />
@@ -120,15 +125,21 @@ function ChapterList({
   );
 }
 
-/** Everything that's marked, in the order of the book. Swipe one away to take the mark off. */
-export function MarkList({ marks, onMark }: { marks: readonly Mark[]; onMark: (mark: Mark) => void }) {
+/** Everything that's highlighted, in the order of the book. */
+export function HighlightList({
+  highlights,
+  onHighlight,
+}: {
+  highlights: readonly Highlight[];
+  onHighlight: (one: Highlight) => void;
+}) {
   const insets = useSafeAreaInsets();
-  if (marks.length === 0) {
+  if (highlights.length === 0) {
     return (
       <FullMessage
         icon="pen"
-        title="Nothing marked yet"
-        text="Hold a sentence on the page to mark it. You can add a note, copy it or share it."
+        title="No highlights yet"
+        text="Hold a word on the page, drag the handles over as much as you like, and choose a colour."
         quiet
       />
     );
@@ -136,41 +147,51 @@ export function MarkList({ marks, onMark }: { marks: readonly Mark[]; onMark: (m
   return (
     <FlashList
       contentContainerStyle={{ paddingBottom: insets.bottom + space.l }}
-      data={marks}
+      data={highlights}
       keyboardShouldPersistTaps="handled"
-      keyExtractor={mark => String(mark.id)}
+      keyExtractor={one => String(one.id)}
       renderItem={({ item }) => (
-        <SwipeAway onDelete={() => dropMark(item)}>
-          <MarkRow mark={item} onPress={() => onMark(item)} />
+        <SwipeAway onDelete={() => dropHighlight(item)}>
+          <HighlightRow highlight={item} onPress={() => onHighlight(item)} />
         </SwipeAway>
       )}
-      testID="marks"
+      testID="highlights"
     />
   );
 }
 
-function MarkRow({ mark, onPress }: { mark: Mark; onPress: () => void }) {
+function HighlightRow({ highlight, onPress }: { highlight: Highlight; onPress: () => void }) {
   const colors = useColors();
   return (
-    <Touch
-      {...useRowRemoval()}
-      accessibilityRole="button"
-      android_ripple={{ color: colors.border }}
-      onPress={onPress}
-      style={[styles.mark, { backgroundColor: colors.surface }]}
-      testID="mark"
-    >
-      <Quote mark={mark} lines={4}>
-        {mark.note ? (
-          <Txt kind="heading" style={styles.note}>
-            {mark.note}
+    <View style={[styles.row, { backgroundColor: colors.surface }]}>
+      <Touch
+        {...useRowRemoval()}
+        accessibilityRole="button"
+        android_ripple={{ color: colors.border }}
+        onPress={onPress}
+        style={styles.highlight}
+        testID="highlight"
+      >
+        <Quote of={highlight} lines={4}>
+          {highlight.note ? (
+            <Txt kind="heading" style={styles.note}>
+              {highlight.note}
+            </Txt>
+          ) : null}
+          <Txt kind="label" tone="muted" style={styles.place}>
+            {highlight.block < 0 ? 'No longer in this copy of the book' : highlight.chapter}
           </Txt>
-        ) : null}
-        <Txt kind="label" tone="muted" style={styles.place}>
-          {mark.block < 0 ? 'No longer in this copy of the book' : mark.chapter}
-        </Txt>
-      </Quote>
-    </Touch>
+        </Quote>
+      </Touch>
+      <IconButton
+        name="trash"
+        label="Delete this highlight"
+        color={colors.muted}
+        size={21}
+        onPress={() => dropHighlight(highlight)}
+        testID="highlight_delete"
+      />
+    </View>
   );
 }
 
@@ -178,9 +199,11 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   strong: { fontWeight: '700' },
   top: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginBottom: space.s },
-  tabs: { flex: 1, flexDirection: 'row', gap: space.s },
+  tabs: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   chapter: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s },
-  mark: { paddingVertical: 13 },
+  // The button's own room reaches past the edge, so that the picture on it stands at the edge.
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginRight: -13 },
+  highlight: { flex: 1, paddingVertical: 13 },
   note: { marginTop: 7 },
   place: { marginTop: 7 },
 });

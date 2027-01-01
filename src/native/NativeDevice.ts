@@ -26,12 +26,10 @@ export interface Spec extends TurboModule {
   /** A text that comes with the app, by where it is among its assets. */
   readAsset(path: string): string;
   /**
-   * What's under a finger at a place in the window, somewhere in this view: the text, the number that's the `nativeID` of
-   * the view around it, and which letter. Empty where there's no text. If it was `held`, the phone gives a tick.
+   * What's under a finger at a place in the window, somewhere in this view: the number that's the `nativeID` of the view
+   * around the text, and which letter. Empty where there's no text.
    */
-  letterAt(view: number, x: number, y: number, held: boolean): Promise<number[]>;
-  /** How far down the window these letters of a text begin, and where they end. Empty if the text is gone. */
-  heightsOf(text: number, from: number, to: number): Promise<number[]>;
+  letterAt(view: number, x: number, y: number): Promise<number[]>;
   /** Where some words stand on a page of a PDF, as JSON: [left, top, right, bottom][], from 0 to 1. Needs Android 15. */
   findInPdf(uri: string, page: number, words: string): Promise<string>;
   /** Fetches a scanned page before it's asked for, whole or in few dots. `width` is that of the scan. */

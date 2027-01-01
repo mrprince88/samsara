@@ -1,4 +1,4 @@
-package org.samsara.app.front
+package org.samsara.app.page
 
 import android.graphics.Canvas
 import android.graphics.CornerPathEffect
@@ -16,17 +16,42 @@ import com.facebook.react.views.text.internal.span.CanvasEffectSpan
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Colour behind some of the words of a paragraph, as from a marker pen: "12 80 #4DF0B24A" for each of them, one to a
- * line. All the lines a wash runs over are one shape with round corners, so where two meet it's no darker than elsewhere.
- */
+private const val ROUND = 5f
+private const val SIDE = 2f
+
+internal fun washOf(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+  this.color = color
+  pathEffect = CornerPathEffect(PixelUtil.toPixelFromDIP(ROUND))
+}
+
+/** The shape behind some letters. All the lines it runs over are one, so where two meet it's no darker than elsewhere. */
+internal fun trace(shape: Path, layout: Layout, from: Int, to: Int) {
+  shape.reset()
+  if (from >= to) return
+  val side = PixelUtil.toPixelFromDIP(SIDE)
+  val first = layout.getLineForOffset(from)
+  val last = layout.getLineForOffset(to - 1)
+  for (line in first..last) {
+    val begins = if (line == first) layout.getPrimaryHorizontal(from) else layout.getLineLeft(line)
+    val ends = if (line == last) layout.endOf(to) else layout.getLineRight(line)
+    if (begins == ends) continue
+    val box = Path()
+    box.addRect(
+      min(begins, ends) - side,
+      layout.getLineTop(line).toFloat(),
+      max(begins, ends) + side,
+      layout.getLineBottom(line).toFloat(),
+      Path.Direction.CW,
+    )
+    shape.op(box, Path.Op.UNION)
+  }
+}
+
+/** Colour behind some of the words of a paragraph, as from a marker pen: "12 80 #4DF0B24A" for each, one to a line. */
 class Washes(all: String) : CanvasEffectSpan() {
   private class Wash(val from: Int, val to: Int, color: Int) {
     val shape = Path()
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      this.color = color
-      pathEffect = CornerPathEffect(PixelUtil.toPixelFromDIP(ROUND))
-    }
+    val paint = washOf(color)
   }
 
   private val washes = all.lines().filter(String::isNotEmpty).map { line ->
@@ -38,38 +63,13 @@ class Washes(all: String) : CanvasEffectSpan() {
   override fun onPreDraw(start: Int, end: Int, canvas: Canvas, layout: Layout) {
     if (drawnFor !== layout) {
       drawnFor = layout
-      for (wash in washes) trace(wash.shape, min(start + wash.from, end), min(start + wash.to, end), layout)
+      for (wash in washes) trace(wash.shape, layout, min(start + wash.from, end), min(start + wash.to, end))
     }
     for (wash in washes) canvas.drawPath(wash.shape, wash.paint)
   }
 
-  private fun trace(shape: Path, from: Int, to: Int, layout: Layout) {
-    shape.reset()
-    if (from >= to) return
-    val side = PixelUtil.toPixelFromDIP(SIDE)
-    val first = layout.getLineForOffset(from)
-    val last = layout.getLineForOffset(to - 1)
-    for (line in first..last) {
-      val begins = if (line == first) layout.getPrimaryHorizontal(from) else layout.getLineLeft(line)
-      // Asked for the end of a line, a layout answers with the start of the next.
-      val ends = if (to < layout.getLineEnd(line)) layout.getPrimaryHorizontal(to) else layout.getLineRight(line)
-      if (begins == ends) continue
-      val box = Path()
-      box.addRect(
-        min(begins, ends) - side,
-        layout.getLineTop(line).toFloat(),
-        max(begins, ends) + side,
-        layout.getLineBottom(line).toFloat(),
-        Path.Direction.CW,
-      )
-      shape.op(box, Path.Op.UNION)
-    }
-  }
-
   companion object {
     private const val NAME = "SamsaraWashes"
-    private const val ROUND = 5f
-    private const val SIDE = 2f
 
     /** Each start of React Native keeps its own list of effects, so this is said again to every one. */
     @OptIn(UnstableReactNativeAPI::class)

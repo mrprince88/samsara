@@ -16,8 +16,8 @@ const defaults = {
   readerPaper: null as PaperName | null,
   /** Whether an e-book is read down one long page, or as pages that turn sideways. */
   readerWay: 'vertical' as ReaderWay,
-  /** The pen that was used last. */
-  markColor: 0,
+  /** The colour something was highlighted in last. */
+  highlightColor: 0,
   playerQueueWidth: 360,
   askedNotifications: false,
 };

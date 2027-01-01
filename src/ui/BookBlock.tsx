@@ -58,30 +58,30 @@ export function BlockView({
   tallest,
   washes,
   readFirst,
-  onMark,
+  onPaint,
 }: {
   block: Block;
   dir: string;
   width: number;
   tallest?: number;
-  /** What's marked of it. */
+  /** What's highlighted of it. */
   washes?: readonly Wash[];
   /** A screen reader starts here, and again whenever this changes. */
   readFirst?: Landed;
-  /** Given with a screen reader on, which can't hold a sentence: marks the whole of it. */
-  onMark?: () => void;
+  /** Given with a screen reader on, which can't hold a word: highlights the whole of it. */
+  onPaint?: () => void;
 }) {
   const colors = useColors();
   const { ink } = usePaper();
   const { fontFamily, fontSize, lineHeight } = useReadingType();
   const first = useReadFirst(readFirst?.time, readFirst?.wait);
-  const marking = onMark && { accessibilityActions: MARKING, onAccessibilityAction: onMark };
+  const painting = onPaint && { accessibilityActions: PAINTING, onAccessibilityAction: onPaint };
   switch (block.type) {
     case 'heading':
       return (
         <Txt
           ref={first}
-          {...marking}
+          {...painting}
           accessibilityRole="header"
           style={[
             styles.heading,
@@ -95,7 +95,7 @@ export function BlockView({
       return (
         <Txt
           ref={first}
-          {...marking}
+          {...painting}
           style={[styles.paragraph, washes && styles.washed, { fontFamily, fontSize, lineHeight, color: ink }]}
         >
           <Washed text={block.text} washes={washes} />
@@ -106,7 +106,8 @@ export function BlockView({
         <>
           <Picture uri={pictureOf(dir, block.path)} alt={block.alt} width={width} tallest={tallest} />
           {block.caption ? (
-            <Txt kind="label" style={[styles.caption, { color: ink }]}>
+            // Not part of the book's text, so nothing in it can be chosen.
+            <Txt kind="label" nativeID="caption" style={[styles.caption, { color: ink }]}>
               {block.caption}
             </Txt>
           ) : null}
@@ -117,7 +118,9 @@ export function BlockView({
   }
 }
 
-export const MARKING = [{ name: 'mark', label: 'Mark this paragraph' }];
+export const PAINTING = [{ name: 'highlight', label: 'Highlight this paragraph' }];
+
+export type Seen = readonly [first: number, last: number];
 
 /** While one block is read aloud, the others step back. By its number the phone can tell which one a finger is on. */
 export function Heard({
@@ -128,11 +131,11 @@ export function Heard({
 }: {
   index: number;
   spoken: number;
-  /** The one that's looked at meanwhile: something was found or marked in it. */
-  seen?: number;
+  /** The first and the last that are looked at meanwhile: something was found or chosen there. */
+  seen?: Seen;
   children: ReactNode;
 }) {
-  const lit = spoken < 0 || spoken === index || seen === index;
+  const lit = spoken < 0 || spoken === index || (seen !== undefined && seen[0] <= index && index <= seen[1]);
   const light = useRef(new Animated.Value(lit ? 1 : FAINT)).current;
   const was = useRef(lit);
   useEffect(() => {

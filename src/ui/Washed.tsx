@@ -8,7 +8,7 @@ export interface Wash {
   color: string;
 }
 
-/** Drawn by `front/Washes.kt`, along with the letters, so a marked paragraph takes no more room than any other. */
+/** Drawn by `page/Washes.kt`, along with the letters, so a highlighted paragraph takes no more room than any other. */
 const TextEffect = NativeComponentRegistry.get<{
   effectName: string;
   effectProps: Readonly<{ all: string }>;

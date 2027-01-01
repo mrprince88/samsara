@@ -55,6 +55,12 @@ const LAYOUTS = [
       chapter TEXT NOT NULL)`,
     'CREATE INDEX marks_file ON marks (fileId, block, starts)',
   ],
+  [
+    // They're called highlights, and may end in another paragraph than they begin in.
+    'ALTER TABLE marks RENAME TO highlights',
+    'ALTER TABLE highlights ADD COLUMN lastBlock INTEGER NOT NULL DEFAULT 0',
+    'UPDATE highlights SET lastBlock = block',
+  ],
 ];
 
 function bringUpToDate(db: DB) {
