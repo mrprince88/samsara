@@ -92,12 +92,14 @@ export function Button({
   disabled,
   selected,
   inBar,
+  accessibilityHint,
   style,
   testID,
 }: {
   title: string;
   icon?: IconName;
   onPress: () => void;
+  accessibilityHint?: string;
   /** For anything that isn't the main thing to do here. */
   quiet?: boolean;
   /** For a button that switches something on. */
@@ -114,6 +116,7 @@ export function Button({
   const back = !quiet ? colors.primary : selected ? colors.primarySoft : colors.raised;
   return (
     <Press
+      accessibilityHint={accessibilityHint}
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled || loading, busy: loading, selected }}
       disabled={disabled || loading}
@@ -191,6 +194,8 @@ export function Chip({
   testID?: string;
 }) {
   const colors = useColors();
+  // Seen through, or a grey page's light has just the same grey.
+  const ground = colors.dark ? '#FFFFFF17' : colors.raised;
   return (
     <Press
       accessibilityLabel={label}
@@ -200,7 +205,7 @@ export function Chip({
       // Drawn at 40, and pressed at 48.
       hitSlop={4}
       onPress={onPress}
-      style={[styles.chip, { backgroundColor: selected ? colors.primary : colors.raised }, empty && styles.empty]}
+      style={[styles.chip, { backgroundColor: selected ? colors.primary : ground }, empty && styles.empty]}
       testID={testID}
     >
       <Txt kind="label" style={[styles.chipText, { color: selected ? colors.onPrimary : colors.text }]}>
@@ -396,13 +401,14 @@ export function Toggle({ on }: { on: boolean }) {
 }
 
 /** How far through something you are. Always goes with words that say the same. */
-export function Progress({ value }: { value: number }) {
+export function Progress({ value, none }: { value: number; none?: boolean }) {
   const colors = useColors();
-  const part = Math.max(0.02, Math.min(1, value));
+  // A little of it always shows, unless there's nothing at all.
+  const part = none ? 0 : Math.max(0.02, Math.min(1, value));
   const filled = useRef(new Animated.Value(0)).current;
   useEffect(() => glideTo(filled, part, 700), [filled, part]);
   return (
-    <View style={[styles.track, { backgroundColor: colors.border }]}>
+    <View style={[styles.track, { backgroundColor: colors.dark ? '#FFFFFF26' : '#0000001F' }]}>
       <Animated.View style={[styles.fill, { backgroundColor: colors.accent, transform: [{ scaleX: filled }] }]} />
     </View>
   );

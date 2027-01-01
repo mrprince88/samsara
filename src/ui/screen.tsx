@@ -163,6 +163,25 @@ export function Layer({ shown, children }: { shown: boolean; children: ReactNode
   );
 }
 
+/** The open part of a home, which another page or the bar below may ask for. */
+export function useParts<T extends string>(first: T, asked: { part?: T; at?: number } | undefined) {
+  const [part, setPart] = useState<T>(asked?.part ?? first);
+  const [answered, setAnswered] = useState(asked?.at);
+  if (asked?.at !== answered) {
+    setAnswered(asked?.at);
+    if (asked?.part) setPart(asked.part);
+  }
+  return [part, setPart] as const;
+}
+
+/** One part of a home. It's built when it's first opened, and keeps its place from then on. */
+export function Parted<T extends string>({ part, open, children }: { part: T; open: T; children: ReactNode }) {
+  const shown = part === open;
+  const [begun, setBegun] = useState(shown);
+  if (shown && !begun) setBegun(true);
+  return begun ? <Layer shown={shown}>{children}</Layer> : null;
+}
+
 /** The same, but it comes and goes little by little. `atOnce` is for when something else takes its place. */
 export function SoftLayer({ shown, atOnce, children }: { shown: boolean; atOnce: boolean; children: ReactNode }) {
   const [opacity] = useState(() => new Animated.Value(shown && atOnce ? 1 : 0));

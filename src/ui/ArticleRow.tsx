@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { BEGUN, FINISHED, sayWhen, sourceOf, useIsSaved, usePartRead, type Article } from '../data/articles';
+import { BEGUN, FINISHED, originOf, sourceOf, useIsSaved, usePartRead, type Article } from '../data/articles';
 import { setSaved } from '../state/articles';
 import { space, useColors } from '../theme';
 import { IconButton, Txt } from './base';
@@ -12,7 +12,7 @@ export function aboutArticle(article: Article, part: number): string {
   const source = sourceOf(article);
   if (part >= FINISHED) return `Read · ${source}`;
   if (part > BEGUN) return `${Math.round(part * 100)}% read · ${source}`;
-  return `${source} · ${sayWhen(article.at)}`;
+  return originOf(article);
 }
 
 /** An article in a list. */
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     paddingVertical: 10,
-    paddingLeft: 22,
+    paddingLeft: space.l,
     paddingRight: 6,
   },
   words: { flex: 1, gap: space.xs },

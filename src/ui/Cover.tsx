@@ -97,7 +97,7 @@ export function Cover({
             onLoad={({ nativeEvent: { source } }) => {
               // A view that's used again may still hear of the picture it had before.
               if (source?.uri === uri && source.width > 0) onShape?.(source.height / source.width);
-              if (!look) lookAt(uri);
+              if (!look && !plainToo) lookAt(uri);
             }}
             resizeMethod="resize"
             resizeMode="cover"
