@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Device } from '../native';
 import { showMessage } from '../state/messages';
-import { clearSearch, runSearch, setKeyword, useSearch } from '../state/search';
+import { clearSearch, recall, runSearch, setKeyword, useSearch } from '../state/search';
 import { radius, space, type, useColors } from '../theme';
 import { Icon, IconButton, Txt } from './base';
 import { TAB_BAR } from './dock';
@@ -60,6 +60,7 @@ export function SearchField({ style }: { style?: StyleProp<ViewStyle> }) {
           cursorColor={colors.primary}
           maxFontSizeMultiplier={1.6}
           onChangeText={setKeyword}
+          onFocus={() => recall(true)}
           onSubmitEditing={() => {
             runSearch(keyword);
             input.current?.blur();
@@ -79,6 +80,7 @@ export function SearchField({ style }: { style?: StyleProp<ViewStyle> }) {
           color={colors.muted}
           onPress={() => {
             clearSearch();
+            recall(true);
             input.current?.focus();
           }}
           testID="search_clear"

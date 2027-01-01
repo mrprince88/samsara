@@ -24,6 +24,8 @@ interface SearchState {
   keyword: string;
   term: string;
   by: LookIn;
+  /** Whether someone has touched the empty field, and may want what they looked for before. */
+  recalling: boolean;
   /** Which kind the page shows, or some of everything. */
   kind: Kind | 'all';
   /** The tab someone came from. The cross leads back there, and what it holds goes first. */
@@ -47,6 +49,7 @@ interface SearchState {
 
 const NOTHING = {
   term: '',
+  recalling: false,
   status: 'idle',
   kind: 'all',
   found: {},
@@ -69,6 +72,7 @@ export const useSearch = create<SearchState>(() => ({
 let running: AbortController | null = null;
 
 export const setKeyword = (keyword: string) => useSearch.setState({ keyword });
+export const recall = (recalling: boolean) => useSearch.setState({ recalling });
 export const setFrom = (from: SearchSide) => useSearch.setState({ from });
 export const sideFrom = (from: SearchSide): Side => (from === 'listen' ? 'listen' : 'read');
 

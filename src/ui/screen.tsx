@@ -1,5 +1,5 @@
 import { useIsFocused, useNavigation } from '@react-navigation/native';
-import React, { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { space, useColors } from '../theme';
@@ -160,6 +160,24 @@ export function Layer({ shown, children }: { shown: boolean; children: ReactNode
     >
       {children}
     </View>
+  );
+}
+
+/** The same, but it comes and goes little by little. `atOnce` is for when something else takes its place. */
+export function SoftLayer({ shown, atOnce, children }: { shown: boolean; atOnce: boolean; children: ReactNode }) {
+  const [opacity] = useState(() => new Animated.Value(shown && atOnce ? 1 : 0));
+  useLayoutEffect(() => {
+    if (atOnce) opacity.setValue(shown ? 1 : 0);
+    else glideTo(opacity, shown ? 1 : 0, 180);
+  }, [atOnce, opacity, shown]);
+  return (
+    <Animated.View
+      importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+      pointerEvents={shown ? 'auto' : 'none'}
+      style={[StyleSheet.absoluteFill, { opacity }]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 

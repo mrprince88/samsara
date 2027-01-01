@@ -5,7 +5,16 @@ import { bestOf, closenessTo, closestFirst } from '../src/data/found';
 import { finder } from '../src/data/ours';
 import { foundQuery, suggestionQuery } from '../src/data/query';
 import { openedBy, suggestKnown, withArchive } from '../src/data/suggest';
-import { chooseKind, clearSearch, findOthers, runSearch, setFrom, useSearch } from '../src/state/search';
+import {
+  chooseKind,
+  clearSearch,
+  findOthers,
+  recall,
+  runSearch,
+  setFrom,
+  setKeyword,
+  useSearch,
+} from '../src/state/search';
 
 const item = (itemId: string, title: string, creator = 'Jane Austen', mediaType = 'texts'): Item => ({
   itemId,
@@ -66,6 +75,18 @@ test('one search looks for books and recordings at once', async () => {
   // Looking at one kind has nothing left to fetch.
   await chooseKind('listen');
   expect(asked.length).toBe(2);
+});
+
+test('touching the field brings back earlier searches, until one is started or the page is closed', async () => {
+  archive({ texts: 1 });
+  recall(true);
+  setKeyword('aus');
+  expect(useSearch.getState().recalling).toBe(true);
+  await runSearch('austen');
+  expect(useSearch.getState().recalling).toBe(false);
+  recall(true);
+  clearSearch();
+  expect(useSearch.getState().recalling).toBe(false);
 });
 
 test('comics are kept apart, and all of them are asked for only when someone wants them', async () => {

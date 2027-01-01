@@ -3,12 +3,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Nav, Route } from '../nav/types';
-import { chooseKind, clearSearch, runSearch, setKeyword, useSearch } from '../state/search';
+import { chooseKind, clearSearch, recall, runSearch, setKeyword, useSearch } from '../state/search';
 import { space, useLayout } from '../theme';
 import { IconButton } from '../ui/base';
-import { Layer, Screen } from '../ui/screen';
+import { Layer, Screen, SoftLayer } from '../ui/screen';
 import { SearchField } from '../ui/SearchField';
+import { usePastSearches } from '../data/library';
 import { Found } from './SearchFound';
+import { Recent } from './SearchRecent';
 import { Start } from './SearchStart';
 import { Suggested } from './SearchSuggested';
 
@@ -32,6 +34,11 @@ export function SearchScreen() {
   // Once shown, the start stays under everything else, and is where it was left on the way back.
   const [begun, setBegun] = useState(isBare);
   if (isBare && !begun) setBegun(true);
+  // Touching the field brings back what was looked for before. Without any, the start stays.
+  const hasRecents = usePastSearches().length > 0;
+  const isRecalling = useSearch(s => s.recalling) && isBare && hasRecents;
+  const [recalled, setRecalled] = useState(false);
+  if (isRecalling && !recalled) setRecalled(true);
 
   // A book's page asked for an author or a subject. From another tab, the way back leads there.
   const asked = params?.at;
@@ -62,9 +69,13 @@ export function SearchScreen() {
   }, [kind, navigation, visiting]);
   useFocusEffect(
     useCallback(() => {
-      if (isBare || (visiting && !isTyping && kind === 'all')) return;
+      if ((isBare && !isRecalling) || (visiting && !isTyping && kind === 'all')) return;
       const pressed = BackHandler.addEventListener('hardwareBackPress', () => {
         Keyboard.dismiss();
+        if (isRecalling) {
+          recall(false);
+          return true;
+        }
         // Whoever changes their mind about another word is back at what was found for the last one.
         if (isTyping && hasResults) setKeyword(term);
         else if (isTyping) clearSearch();
@@ -72,7 +83,7 @@ export function SearchScreen() {
         return true;
       });
       return () => pressed.remove();
-    }, [back, hasResults, isBare, isTyping, kind, term, visiting]),
+    }, [back, hasResults, isBare, isRecalling, isTyping, kind, term, visiting]),
   );
 
   // Whoever closes a search is done with it. It's cleared once it's out of sight.
@@ -93,9 +104,14 @@ export function SearchScreen() {
   return (
     <Screen glow={440}>
       {begun ? (
-        <Layer shown={isBare}>
+        <SoftLayer shown={isBare && !isRecalling} atOnce={!isBare || !recalled}>
           <Start close={top} />
-        </Layer>
+        </SoftLayer>
+      ) : null}
+      {recalled ? (
+        <SoftLayer shown={isRecalling} atOnce={!isBare}>
+          <Recent close={top} />
+        </SoftLayer>
       ) : null}
       {hasResults ? (
         <Layer shown={!isTyping}>
