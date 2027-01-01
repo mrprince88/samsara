@@ -33,7 +33,6 @@ const CALLED = {
   Detective: ['detective'],
   'Ghost stories': ['ghost', 'horror'],
   'Fairy tales': ['fairy tales', 'folklore'],
-  Children: ['children'],
   Letters: ['letters', 'correspondence'],
   History: ['history'],
   Essays: ['essays', 'essay'],

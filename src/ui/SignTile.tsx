@@ -64,8 +64,11 @@ export function SignTile({
           <Sign subject={subject} size={SIGN} />
         </View>
         <Txt
+          // A long name is set a little smaller rather than cut off.
+          adjustsFontSizeToFit
           allowFontScaling={false}
           kind="title"
+          minimumFontScale={0.75}
           numberOfLines={lines}
           style={{ fontSize: size, lineHeight: Math.round(size * 1.25) }}
         >

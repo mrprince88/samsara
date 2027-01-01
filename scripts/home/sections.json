@@ -180,7 +180,7 @@
   { "id": "subjects", "type": "subjects", "label": "Subjects", "shuffle": false, "ids": [
       "Adventure", "Mystery", "Detective", "Ghost stories",
       "Fairy tales", "Science fiction", "Humor", "Short stories",
-      "Poetry", "Drama", "Children", "Animals",
+      "Poetry", "Drama", "Animals",
       "Nature", "Birds", "Travel", "History",
       "Biography", "Letters", "Philosophy", "Psychology",
       "Mythology", "Art", "Music", "Essays"
