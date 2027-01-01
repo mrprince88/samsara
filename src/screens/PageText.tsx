@@ -173,11 +173,16 @@ export function PageText({
   };
   useEffect(() => {
     due.current = aim;
+    if (!aim) return;
     led.current = false;
-    if (aim && pageAt(aim.block) === page) reach();
+    if (pageAt(aim.block) === page) reach();
     // Only a new aim counts, not the page that's turned to afterwards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aim]);
+  // The voice passes over pages without words, and the page goes with it from the start.
+  useEffect(() => {
+    if (isAloud) led.current = true;
+  }, [isAloud]);
   // On a page the voice isn't on, nothing steps back.
   const spokenHere = whole && spoken >= 0 && pageAt(spoken) === page ? spoken : -1;
   const place = pages > 0 ? `Page ${page} of ${pages}` : `Page ${page}`;

@@ -11,6 +11,7 @@ import {
   pageAt,
   paragraphsOn,
   startOf,
+  withoutCodes,
 } from '../src/data/scanText';
 import type { ItemDetail } from '../src/data/types';
 import { Device } from '../src/native';
@@ -190,4 +191,13 @@ describe('the text of a whole scan', () => {
     const pages = Array.from({ length: 40 }, (_, i) => (i < 20 ? null : ['यह हिंदी में है।']));
     expect(voiceFor('hin', aloudScan('किताब', joinPages(pages, true)).words)).toBe('hi');
   });
+});
+
+it("turns the codes in the archive's own PDFs back into letters, and only those", () => {
+  expect(
+    withoutCodes('You came t&amp;gt;y on stilts, &amp;quot;playing&amp;quot; &amp;#8212; Jack &amp;amp; Jill'),
+  ).toBe('You came t>y on stilts, "playing" — Jack & Jill');
+  expect(withoutCodes('R&amp;D, AT&T and the code &lt; of a web page')).toBe(
+    'R&amp;D, AT&T and the code &lt; of a web page',
+  );
 });

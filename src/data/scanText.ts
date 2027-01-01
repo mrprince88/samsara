@@ -3,6 +3,7 @@ import { spokenText, type AloudPart, type AloudText } from './aloud';
 import { getValue, setValue } from './db';
 import { keyOf } from './issues';
 import { keepScans, loadScans, pageText, paragraphsOf, tidyParagraphs, type Scans } from './scans';
+import { decodeEntities } from './text';
 import type { ItemDetail } from './types';
 
 /** Every page has room for as many paragraphs, so that one can be filled in without moving the others. */
@@ -88,7 +89,7 @@ function runningHeads(text: ScanText): (paragraph: number) => boolean {
 const SENTENCE = /^.{0,400}?[.!?।॥…]["'”’»)\]]*(?=\s|$)/su;
 
 /** The pages that a page is read together with. A few at the end aren't a part of their own. */
-export function partAround(page: number, pages: number): { from: number; to: number } {
+function partAround(page: number, pages: number): { from: number; to: number } {
   const last = Math.max(0, Math.ceil(pages / PAGES_A_PART - 1.5));
   const part = Math.min(last, Math.floor((page - 1) / PAGES_A_PART));
   return { from: part * PAGES_A_PART + 1, to: part === last ? pages : (part + 1) * PAGES_A_PART };
@@ -285,11 +286,18 @@ export async function loadSomePages(detail: ItemDetail, scans: Scans, page: numb
 }
 const AT_ONCE = 6;
 
+/** The archive's own PDFs hold some letters as they're written in a web page, and that twice over: "t&amp;gt;y". */
+export const withoutCodes = (text: string) =>
+  text.replace(/&amp;(?:amp|lt|gt|quot|#\d+);/g, code => decodeEntities(decodeEntities(code)));
+
 /** What a PDF on the device says by itself, which it only tells since Android 15. */
 function loadPdfText(uri: string): Promise<ScanText> {
   return once(uri, async () => {
     const { texts } = JSON.parse(await Device.pdfText(uri, 0)) as { texts: string[] | null };
     if (!texts) throw new Error('This device is too old to read the text of a PDF.');
-    return joinPages(texts.map(paragraphsOf), false);
+    return joinPages(
+      texts.map(text => paragraphsOf(withoutCodes(text))),
+      false,
+    );
   });
 }

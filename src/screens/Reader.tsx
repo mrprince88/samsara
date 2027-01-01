@@ -52,6 +52,7 @@ import { HighlightBar, NotePage, useHighlighting } from '../ui/Highlighting';
 import { MiniPlayer } from '../ui/MiniPlayer';
 import { Opening } from '../ui/Opening';
 import { Dialog } from '../ui/overlay';
+import { Pages } from '../ui/Pages';
 import { TextSettings, usePaper } from '../ui/reading';
 import { Screen, TopBar } from '../ui/screen';
 import { SearchInside, SearchNote, useLit } from '../ui/SearchInside';
@@ -63,7 +64,11 @@ import { PageText, type TextOfPage } from './PageText';
 export function ReaderScreen() {
   const { fileId } = useRoute<Route<'Reader'>>().params;
   // Listening leads to another book's page through the same screen.
-  return <Opened key={fileId} />;
+  return (
+    <Pages>
+      <Opened key={fileId} />
+    </Pages>
+  );
 }
 
 function Opened() {
@@ -631,7 +636,7 @@ function PagesScreen({
       >
         <TopBar
           title={title}
-          note={message ? undefined : place ? `${place.page} / ${place.pages}` : ' '}
+          note={message ? undefined : whole || place ? `${here} / ${(place ?? whole)!.pages}` : ' '}
           right={
             <>
               {readText && !message ? (
