@@ -22,6 +22,7 @@ import {
   formatSize,
   htmlToText,
   fileTitle,
+  partTitle,
   headline,
   languageName,
 } from '../src/data/text';
@@ -340,6 +341,8 @@ describe('words on screen', () => {
     expect(fileTitle('Art_War_1107', 'The Art of War')).toBe('The Art of War');
     expect(fileTitle('chapter-12', 'Emma')).toBe('Chapter 12');
     expect(fileTitle('01 - Laying Plans', 'The Art of War')).toBe('01 - Laying Plans');
+    expect(partTitle('01 - Laying Plans', 'The Art of War')).toBe('Laying Plans');
+    expect(partTitle("08 - \\'Your Ladyship\\'", 'Cranford')).toBe("'Your Ladyship'");
   });
   it('writes shelf labels as headings', () => {
     expect(headline('featured in english')).toBe('Featured in English');

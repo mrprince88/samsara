@@ -127,6 +127,7 @@ export function ItemDetailScreen() {
       <Screen glow={wide ? 640 : undefined}>
         {body}
         <TopBar
+          scroll={scroll}
           // The title moves up into the bar as it leaves the page.
           floating={scroll.interpolate({
             inputRange: [titleEnd - 110, titleEnd - 60],
@@ -240,7 +241,9 @@ function Body({
       ),
   };
   const others = few ? (
-    <TextButton title={`Show all ${parts.length} parts`} onPress={() => setAll(true)} testID="all_parts" />
+    <View style={styles.allParts}>
+      <TextButton title={`Show all ${parts.length} parts`} onPress={() => setAll(true)} testID="all_parts" />
+    </View>
   ) : null;
 
   if (wide) {
@@ -449,7 +452,7 @@ function OtherForm({ detail }: { detail: ItemDetail }) {
         accessibilityRole="button"
         onPress={() => openBook(other, cover)}
         shrink={0.98}
-        style={[styles.other, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        style={[styles.other, { backgroundColor: colors.surface }]}
         testID="other_form"
       >
         <Cover
@@ -584,7 +587,9 @@ const styles = StyleSheet.create({
   creator: { minHeight: 44, justifyContent: 'center' },
   issues: { marginTop: space.l, marginBottom: space.gutter, paddingHorizontal: space.l },
   block: { marginTop: space.l, paddingHorizontal: space.l, maxWidth: 640 },
-  notice: { marginTop: space.l, marginHorizontal: space.gutter },
+  // The words in a button begin a little way into it.
+  allParts: { flexDirection: 'row', marginTop: space.xs, paddingHorizontal: space.m },
+  notice: { marginTop: space.l, marginHorizontal: space.l },
   lines: { gap: 14, paddingTop: space.m },
   line: { height: 14, borderRadius: 7 },
   opening: { fontSize: 17, lineHeight: 27, marginTop: space.s },
@@ -606,10 +611,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.gutter,
     marginTop: space.l,
-    marginHorizontal: space.gutter,
+    marginHorizontal: space.l,
     padding: space.m,
     borderRadius: radius.l,
-    borderWidth: StyleSheet.hairlineWidth,
     maxWidth: 560,
   },
   otherWords: { flex: 1, gap: 2 },

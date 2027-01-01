@@ -66,9 +66,15 @@ export function chooseVoice() {
 const EMPTY: Queue = { title: '', tracks: [] };
 const saved = Player.savedQueue();
 
+/** What was lined up by an older version may still have the archive's numbers and strokes in its names. */
+const tidied = (queue: Queue): Queue => ({
+  ...queue,
+  tracks: queue.tracks.map(track => (track.episode ? track : { ...track, title: partTitle(track.title, track.album) })),
+});
+
 export const usePlayer = create<PlayerSnapshot & { queue: Queue }>(() => ({
   ...Player.snapshot(),
-  queue: saved ? (JSON.parse(saved) as Queue) : EMPTY,
+  queue: saved ? tidied(JSON.parse(saved) as Queue) : EMPTY,
 }));
 
 Player.onSnapshot(snapshot => {

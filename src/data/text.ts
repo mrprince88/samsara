@@ -142,7 +142,7 @@ export const nameOfFile = ({ title, itemTitle, itemId }: { title: string; itemTi
 
 /** What a part of a recording is called, without the number that stands in front of it wherever it's listed. */
 export const partTitle = (title: string, bookTitle: string) =>
-  fileTitle(title, bookTitle).replace(/^\d{1,3}\s*[-–.:]\s*(?=\p{L})/u, '');
+  fileTitle(title.replace(/\\(?=\W)/g, ''), bookTitle).replace(/^\d{1,3}\s*[-–.:]\s*(?=['"‘“(]?\p{L})/u, '');
 
 /** As much as goes on two lines. */
 const TWO_LINES = 40;
