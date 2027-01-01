@@ -119,12 +119,13 @@ export const lineFor = ({ creator, year, kind: of }: Pick<Entry, 'creator' | 'ye
   (KIND[of].sign === 'watch' && year ? String(year) : creator) ?? (year ? String(year) : KIND[of].name);
 
 /** What a screen reader says for it. */
-export function entryLabel(entry: Placed): string {
+export function entryLabel(entry: Placed, signed = false): string {
   const { title, creator, kept, free, aloud } = entry;
   return [
     title,
     creator,
     KIND[entry.kind].name,
+    signed && 'curated',
     kept && 'bookmarked',
     free ? 'free to read' : aloud ? 'free to listen to' : '',
   ]

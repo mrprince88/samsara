@@ -37,6 +37,7 @@ import {
 import { aloudText, type AloudText } from '../data/aloud';
 import type { Block } from '../data/epub';
 import { bookByOneOf, otherForm } from '../data/library';
+import { useEntry } from '../data/lists';
 import { copyOfPage, isCopy, isPdf, safeLink, type PageCopy } from '../data/pageCopy';
 import { minutesInto, minutesLeft, sayMinutes } from '../data/place';
 import { formatLength, sayDay, shortTitle } from '../data/text';
@@ -54,6 +55,7 @@ import { subjectLook } from '../theme/subjects';
 import { ArticleActions, openNext, openWebsite, setBarsAway, useBarsAway, useReading } from '../ui/ArticleActions';
 import { Button, FullMessage, Icon, Skeleton, Txt } from '../ui/base';
 import { BlockView, Heard } from '../ui/BookBlock';
+import { CuratedBadge } from '../ui/Curated';
 import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
 import { useDockSpace, usePane } from '../ui/dock';
@@ -484,6 +486,7 @@ function Hero({
   const { fontScale } = useLayout();
   const { ground, ink } = subjectLook(article.subject);
   const first = useReadFirst(article.id);
+  const curated = useEntry(article.id) !== null;
   const larger = Math.min(fontScale, 1.3);
   const across = Math.min(width, 700) - space.l * 2;
   // The page is for reading: its title doesn't need to shout as it does on a card.
@@ -500,6 +503,7 @@ function Hero({
           <Txt kind="item" maxFontSizeMultiplier={1.3} style={{ color: ink }}>
             {article.subject}
           </Txt>
+          {curated ? <CuratedBadge ink={ink} /> : null}
         </View>
         <Txt
           ref={first}
@@ -860,7 +864,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: '600' },
   hero: { overflow: 'hidden', borderBottomLeftRadius: 26, borderBottomRightRadius: 26 },
   heroWords: { width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: space.l, paddingBottom: 22 },
-  subject: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 28 },
+  subject: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 9, rowGap: 6, minHeight: 28 },
   title: { marginTop: 10, fontWeight: '800' },
   source: { marginTop: space.m, fontWeight: '500' },
   byline: { paddingTop: 26, paddingBottom: space.m, gap: 2 },

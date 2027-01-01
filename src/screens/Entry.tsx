@@ -14,6 +14,7 @@ import { useHasNuvio } from '../state/nuvio';
 import { CoverTheme, radius, space, useColors, useLayout } from '../theme';
 import { FullMessage, Icon, IconButton, Txt } from '../ui/base';
 import { useDockSpace, usePane } from '../ui/dock';
+import { CuratedBadge } from '../ui/Curated';
 import { EntryCover, EntryShelf, openLink, Score } from '../ui/entry';
 import { EntryActions } from '../ui/EntryActions';
 import { Glow } from '../ui/Glow';
@@ -101,7 +102,10 @@ function Page({ entry }: { entry: Placed }) {
           </Txt>
         </View>
         <View style={styles.about}>
-          {about ? <Txt tone="muted">{about}</Txt> : null}
+          <View style={styles.what}>
+            {about ? <Txt tone="muted">{about}</Txt> : null}
+            <CuratedBadge />
+          </View>
           {entry.score || facts.length > 0 ? (
             <View style={styles.facts}>
               <Score entry={entry} by={scoredBy(entry)} />
@@ -236,6 +240,7 @@ const styles = StyleSheet.create({
   head: { paddingHorizontal: space.l },
   title: { marginTop: 22 },
   about: { paddingHorizontal: space.l, paddingTop: 6, gap: 8 },
+  what: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 6 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 4 },
   actions: { maxWidth: 440, marginTop: 20, marginHorizontal: space.l },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: space.l, paddingTop: 18 },

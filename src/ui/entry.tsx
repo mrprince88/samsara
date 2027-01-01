@@ -13,6 +13,7 @@ import { Icon, Txt } from './base';
 import { cardHeight } from './book';
 import { BookmarkButton } from './BookmarkButton';
 import { Cover } from './Cover';
+import { SignedLine } from './Curated';
 import { Press, SwapIcon } from './motion';
 import { SubjectThumb } from './SubjectArt';
 import { say } from './voice';
@@ -95,24 +96,33 @@ export function Score({ entry, by, color }: { entry: Pick<Entry, 'score'>; by?: 
 export const EntryCard = memo(function EntryCard({
   entry,
   width,
-  plain,
+  bookmarked,
 }: {
   entry: Placed;
   width: number;
-  plain?: boolean;
+  /** It stands with others that are bookmarked, from the curated lists or not. */
+  bookmarked?: boolean;
 }) {
   return (
     <View style={{ width }}>
-      <Card entry={entry} width={width} plain={plain} />
+      <Card entry={entry} width={width} plain={bookmarked} signed={bookmarked} />
     </View>
   );
 });
 
 /** A large one, as the books of the Read page are. */
-export const WallEntry = memo(function WallEntry({ entry, width }: { entry: Placed; width: number }) {
+export const WallEntry = memo(function WallEntry({
+  entry,
+  width,
+  signed,
+}: {
+  entry: Placed;
+  width: number;
+  signed?: boolean;
+}) {
   return (
     <View style={[styles.onWall, { width }]}>
-      <Card entry={entry} width={width} onWall />
+      <Card entry={entry} width={width} onWall signed={signed} />
     </View>
   );
 });
@@ -123,17 +133,20 @@ function Card({
   width,
   onWall,
   plain,
+  signed,
 }: {
   entry: Placed;
   width: number;
   onWall?: boolean;
   /** Without the sign, where all of them have a bookmark. */
   plain?: boolean;
+  /** With the sign of the curated lists, where others aren't from there. */
+  signed?: boolean;
 }) {
   return (
     <>
       <Press
-        accessibilityLabel={entryLabel(entry)}
+        accessibilityLabel={entryLabel(entry, signed)}
         accessibilityRole="button"
         onPress={() => openEntry(entry)}
         testID="entry"
@@ -143,9 +156,11 @@ function Card({
         <Txt kind="item" numberOfLines={2} style={styles.title}>
           {entry.title}
         </Txt>
-        <Txt kind="small" tone="muted" numberOfLines={1} style={styles.line}>
-          {lineFor(entry)}
-        </Txt>
+        <SignedLine signed={signed} style={styles.line}>
+          <Txt kind="small" tone="muted" numberOfLines={1}>
+            {lineFor(entry)}
+          </Txt>
+        </SignedLine>
       </Press>
       {entry.kept && !plain ? <Ribbon foot={Math.round(width * KIND[entry.kind].shape)} /> : null}
     </>
@@ -180,19 +195,32 @@ function Ribbon({ foot }: { foot: number }) {
 }
 
 /** An entry in a list, with a bookmark, or else the sign of what it is. */
-export const EntryRow = memo(function EntryRow({ entry, keeps }: { entry: Placed; keeps?: boolean }) {
+export const EntryRow = memo(function EntryRow({
+  entry,
+  keeps,
+  signed,
+}: {
+  entry: Placed;
+  keeps?: boolean;
+  /** With the sign of the curated lists, where others aren't from there. */
+  signed?: boolean;
+}) {
   const colors = useColors();
   const { kind, title, creator, year, section } = entry;
   const { name, sign, shape } = KIND[kind];
   const isEssay = kind === 'essay';
-  const line = [keeps && isEssay ? null : name, creator ?? (year ? String(year) : null), keeps ? null : section]
+  const line = [
+    keeps && isEssay && !signed ? null : name,
+    creator ?? (year ? String(year) : null),
+    keeps ? null : section,
+  ]
     .filter(Boolean)
     .join(' · ');
   const width = shape < 1 ? 92 : 60;
   return (
     <View style={styles.entryRow}>
       <Press
-        accessibilityLabel={entryLabel(entry)}
+        accessibilityLabel={entryLabel(entry, signed)}
         accessibilityRole="button"
         onPress={() => openEntry(entry)}
         shrink={0.98}
@@ -205,9 +233,11 @@ export const EntryRow = memo(function EntryRow({ entry, keeps }: { entry: Placed
             {title}
           </Txt>
           {line ? (
-            <Txt kind="label" numberOfLines={1} tone="muted">
-              {line}
-            </Txt>
+            <SignedLine signed={signed}>
+              <Txt kind="label" numberOfLines={1} tone="muted">
+                {line}
+              </Txt>
+            </SignedLine>
           ) : null}
         </View>
         {keeps ? null : (

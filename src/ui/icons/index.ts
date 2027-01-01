@@ -49,6 +49,7 @@ export const icons = {
   shuffle: require('./shuffle.xml'),
   star: require('./star.xml'),
   gear: require('./gear.xml'),
+  curated: require('./curated.xml'),
   sparkle: require('./sparkle.xml'),
 } as const;
 

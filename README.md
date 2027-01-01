@@ -10,7 +10,7 @@ Samsara opens up the English and Hindi books of the [Internet Archive](https://a
 ## What you can do
 
 - **Begin with Today.** Go on where you stopped, or start a film or show, a book or comic, an audiobook or an essay picked for the day. If it isn't for you, ask for another.
-- **Go through the curated lists.** Books, comics, essays, films, shows, documentaries, talks and podcasts, chosen by hand and sorted by subject. Bookmark what you want to come back to, and see which of the books and comics are free to read or hear. With Nuvio on your phone, films and shows open in it.
+- **Go through the curated lists.** Books, comics, essays, films, shows, documentaries, talks and podcasts, chosen by hand and sorted by subject. A small rosette tells them from everything else. Bookmark what you want to come back to, and see which of the books and comics are free to read or hear. With Nuvio on your phone, films and shows open in it.
 - **Read** novels and old illustrated books. Choose the size, the typeface and the colour of the paper, scroll down or turn pages sideways, and see how long is left in the chapter.
 - **Listen** to audiobooks while you do something else. Set the speed or a sleep timer, and every book remembers where you stopped.
 - **Switch between the two.** For about 370 audiobooks the app has the same book to read. Go from listening to reading and back, and you land at about the same place.

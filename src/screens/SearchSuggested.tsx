@@ -17,6 +17,7 @@ import { Icon, Skeleton, Txt } from '../ui/base';
 import { bookLabel, kindName, lineOf } from '../ui/book';
 import { Cover } from '../ui/Cover';
 import { useDockSpace } from '../ui/dock';
+import { SignedLine } from '../ui/Curated';
 import { EntryCover } from '../ui/entry';
 import { openBook } from '../ui/flight';
 import type { IconName } from '../ui/icons';
@@ -274,10 +275,10 @@ const SignButton = ({ icon, label, item }: { icon: IconName; label: string; item
 function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
   const { name, sign, shape } = KIND[entry.kind];
   const isEssay = entry.kind === 'essay';
-  const line = [name, lineFor(entry) === name ? null : lineFor(entry), 'Curated'].filter(Boolean).join(' · ');
+  const line = [name, lineFor(entry) === name ? null : lineFor(entry)].filter(Boolean).join(' · ');
   return (
     <Press
-      accessibilityLabel={`${entryLabel(entry)}, on a curated list`}
+      accessibilityLabel={entryLabel(entry, true)}
       accessibilityRole="button"
       onPress={() => openEntry(entry)}
       shrink={0.98}
@@ -293,9 +294,11 @@ function EntryLine({ entry, typed }: { entry: Placed; typed: string }) {
       </View>
       <View style={styles.words}>
         <Marked text={entry.title} typed={typed} />
-        <Txt kind="label" numberOfLines={1} tone="muted">
-          {line}
-        </Txt>
+        <SignedLine signed>
+          <Txt kind="label" numberOfLines={1} tone="muted">
+            {line}
+          </Txt>
+        </SignedLine>
       </View>
       <Sign icon={sign} />
     </Press>

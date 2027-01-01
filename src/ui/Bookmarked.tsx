@@ -56,7 +56,7 @@ export function BookmarkedShelf({ part, style }: { part?: HomePart; style?: Styl
 const Card = memo(function Card({ one, width }: { one: Bookmarked; width: number }) {
   switch (one.type) {
     case 'entry':
-      return <EntryCard entry={one.entry} width={width} plain />;
+      return <EntryCard entry={one.entry} width={width} bookmarked />;
     case 'item':
       return <ItemCard item={one.item} width={width} />;
     case 'article':
@@ -153,7 +153,7 @@ export const BookmarkedRow = memo(function BookmarkedRow({ one }: { one: Bookmar
 /** As it is now, as its bookmark may have been taken off. */
 function Entry({ id }: { id: string }) {
   const entry = useEntry(id);
-  return entry ? <EntryRow entry={entry} keeps /> : null;
+  return entry ? <EntryRow entry={entry} keeps signed /> : null;
 }
 
 function ItemRow({ item }: { item: Item }) {

@@ -289,7 +289,7 @@ function Results({ kind, close, back }: { kind: Kind | 'all'; close: ReactElemen
       case 'free':
         return <ShelfName name="Free to read and hear" testID="found_free" />;
       case 'entry':
-        return <EntryRow entry={row.entry} />;
+        return <EntryRow entry={row.entry} signed />;
       case 'article':
         return <ArticleRow article={row.article} size={70} round={radius.m} onOpen={openArticle} />;
       case 'book':

@@ -25,7 +25,7 @@ import { Wall } from '../ui/Wall';
 type Comic = { entry: Placed } | { item: Item };
 const idOf = (one: Comic) => ('entry' in one ? one.entry.id : one.item.itemId);
 const render = (one: Comic, width: number) =>
-  'entry' in one ? <WallEntry entry={one.entry} width={width} /> : <WallBook item={one.item} width={width} />;
+  'entry' in one ? <WallEntry entry={one.entry} width={width} signed /> : <WallBook item={one.item} width={width} />;
 
 const FREE = '/free';
 const LANGUAGES: readonly Choice<string>[] = [

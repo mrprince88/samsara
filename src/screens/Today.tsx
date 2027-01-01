@@ -28,6 +28,7 @@ import { bookmarkIcon, bookmarkLabel } from '../ui/BookmarkButton';
 import { cardTitleSize } from '../ui/cardTitle';
 import { Cover } from '../ui/Cover';
 import { useDockSpace, usePane } from '../ui/dock';
+import { CuratedBadge, CuratedSign } from '../ui/Curated';
 import { CountedName, EntryCover, keepEntry, OnCard, Score } from '../ui/entry';
 import { openBook } from '../ui/flight';
 import { Glow } from '../ui/Glow';
@@ -229,7 +230,10 @@ function FilmTile({ entry, width }: { entry: Placed; width: number }) {
         </Press>
         <View style={styles.filmWords}>
           <Press accessible={false} onPress={() => openEntry(entry)} shrink={1}>
-            <Txt kind="label">{KIND[entry.kind].name}</Txt>
+            <View style={styles.what}>
+              <Txt kind="label">{KIND[entry.kind].name}</Txt>
+              <CuratedBadge />
+            </View>
             <Txt kind="title" maxFontSizeMultiplier={1.4} numberOfLines={3} style={styles.filmTitle}>
               {entry.title}
             </Txt>
@@ -293,7 +297,7 @@ function SmallTile({ entry, slot, width }: { entry: Placed; slot: 'book' | 'list
           style={styles.small}
           testID={`today_${slot}`}
         >
-          <TileName name={name} />
+          <TileName name={name} curated />
           <View style={styles.smallCover}>
             {slot === 'book' ? (
               <EntryCover entry={entry} width={Math.round(COVER.book / 1.48)} height={COVER.book} round={radius.s} />
@@ -355,11 +359,17 @@ function ItemTile({ item, width }: { item: Item; width: number }) {
   );
 }
 
-const TileName = ({ name }: { name: string }) => (
-  <Txt kind="label" maxFontSizeMultiplier={1.4} numberOfLines={1} style={styles.tileName}>
-    {name}
-  </Txt>
-);
+const TileName = ({ name, curated }: { name: string; curated?: boolean }) => {
+  const { text } = useColors();
+  return (
+    <View style={styles.tileName}>
+      <Txt kind="label" maxFontSizeMultiplier={curated ? 1.2 : 1.4} numberOfLines={1} style={styles.shrinks}>
+        {name}
+      </Txt>
+      {curated ? <CuratedSign color={text} /> : null}
+    </View>
+  );
+};
 
 /** They take the same room whatever is in them, so two tiles end together, and the next book doesn't move the page. */
 const TileWords = ({ title, line }: { title: string; line: string | null }) => (
@@ -378,6 +388,7 @@ function EssayTile({ entry, width }: { entry: Placed; width: number }) {
   return (
     <PaperTile
       name="Essay"
+      curated
       title={entry.title}
       line={entry.creator ?? entry.section}
       subject={subjectFor(entry.section)}
@@ -414,6 +425,7 @@ function ArticleTile({ article, width }: { article: Article; width: number }) {
 
 function PaperTile({
   name,
+  curated,
   title,
   line,
   subject,
@@ -422,6 +434,7 @@ function PaperTile({
   children,
 }: {
   name: string;
+  curated?: boolean;
   title: string;
   line: string;
   subject: Article['subject'];
@@ -447,9 +460,12 @@ function PaperTile({
         <View style={styles.paperSign}>
           <Sign subject={subject} size={150} color={tint} />
         </View>
-        <Txt kind="label" maxFontSizeMultiplier={1.3} style={[styles.strong, { color: ink }]}>
-          {name}
-        </Txt>
+        <View style={styles.what}>
+          <Txt kind="label" maxFontSizeMultiplier={1.3} style={[styles.strong, { color: ink }]}>
+            {name}
+          </Txt>
+          {curated ? <CuratedBadge ink={ink} /> : null}
+        </View>
         <Txt
           kind="display"
           maxFontSizeMultiplier={1.3}
@@ -485,7 +501,9 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   pair: { flexDirection: 'row', gap: GAP },
   small: { paddingTop: 14, paddingBottom: 15 },
-  tileName: { paddingHorizontal: 16, paddingRight: 56 },
+  what: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 },
+  tileName: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 16, paddingRight: 52 },
+  shrinks: { flexShrink: 1 },
   smallCover: { height: COVER.book, marginTop: 14, alignItems: 'center', justifyContent: 'center' },
   tileWords: { paddingHorizontal: 16, marginTop: 12, gap: 1 },
   corner: { position: 'absolute', top: 7, right: 8 },

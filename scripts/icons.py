@@ -2,9 +2,12 @@
 import math, pathlib
 C = lambda x, y, r: f"M{x-r},{y} a{r},{r} 0 1 1 {2*r},0 a{r},{r} 0 1 1 {-2*r},0 Z"
 REPEAT = "M17,3 L20,6 L17,9 M20,6 H7 a3,3 0 0 0 -3,3 V11 M7,21 L4,18 L7,15 M4,18 H17 a3,3 0 0 0 3,-3 V13"
-HEART = "M12,20 C5,15.5 3.5,12 3.5,8.8 A4.4,4.4 0 0 1 12,7 A4.4,4.4 0 0 1 20.5,8.8 C20.5,12 19,15.5 12,20 Z"
 EYE = "M2.5,12 C5,7.5 8.3,5.5 12,5.5 C15.7,5.5 19,7.5 21.5,12 C19,16.5 15.7,18.5 12,18.5 C8.3,18.5 5,16.5 2.5,12 Z " + C(12, 12, 3)
 BOOKMARK = "M8.5,4 H15.5 a1.5,1.5 0 0 1 1.5,1.5 V20 L12,16 L7,20 V5.5 a1.5,1.5 0 0 1 1.5,-1.5 Z"
+# A rosette with a star cut out of it, which is drawn the other way round.
+at = lambda r, a: f"{12 + r * math.sin(math.radians(a)):.2f},{12 - r * math.cos(math.radians(a)):.2f}"
+ROSETTE = f"M{at(9, 0)} " + " ".join(f"A3.9,3.9 0 0 1 {at(9, 45 * k)}" for k in range(1, 9)) + " Z " + " ".join(
+    "ML"[i > 0] + at(2.5 if i % 2 else 5.6, -36 * i) for i in range(10)) + " Z"
 ICONS = {
   "home": "M4,11 L12,4 L20,11 V20 H14.5 V14.5 H9.5 V20 H4 Z",
   "search": C(10.5, 10.5, 6.5) + " M15.3,15.3 L20,20",
@@ -16,7 +19,6 @@ ICONS = {
   "chevron_left": "M15,5 L8,12 L15,19",
   "text": "M5,6 H19 M5,10.5 H19 M5,15 H19 M5,19.5 H13",
   "share": "M12,15 V4 M7.8,8 L12,3.8 L16.2,8 M5,12.5 V20 H19 V12.5",
-  "heart": HEART, "heart_filled": "#" + HEART,
   "download": "M12,4 V15 M7.5,10.5 L12,15 L16.5,10.5 M5,20 H19",
   "play": "#M8,5 L19,12 L8,19 Z",
   "pause": "#M7,5 H10.2 V19 H7 Z M13.8,5 H17 V19 H13.8 Z",
@@ -54,6 +56,7 @@ ICONS = {
   "shuffle": "M4,7 H6 C10.8,7 12.2,17 17,17 H20 M17,14 L20,17 L17,20 M4,17 H6 C7.8,17 9.1,15.6 10.1,13.8 M12.9,10.2 C13.9,8.4 15.2,7 17,7 H20 M17,4 L20,7 L17,10",
   "star": "#M12,3.4 L14.7,9 L20.7,9.8 L16.3,14 L17.4,20.1 L12,17.2 L6.6,20.1 L7.7,14 L3.3,9.8 L9.3,9 Z",
   "gear": " ".join("ML"[i > 0] + f"{12 + r * math.cos(math.radians(a)):.2f},{12 + r * math.sin(math.radians(a)):.2f}" for i, (r, a) in enumerate((r, 45 * k + d) for k in range(8) for r, d in ((6.3, -13), (8.7, -9), (8.7, 9), (6.3, 13)))) + " Z " + C(12, 12, 2.9),
+  "curated": "#" + ROSETTE,
   "sparkle": "M12,4 L13.8,10.2 L20,12 L13.8,13.8 L12,20 L10.2,13.8 L4,12 L10.2,10.2 Z",
 }
 out = pathlib.Path(__file__).parent.parent / "src/ui/icons"
