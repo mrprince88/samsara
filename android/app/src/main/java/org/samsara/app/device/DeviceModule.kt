@@ -317,9 +317,9 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
   }
 
   private fun unpacked(uri: String, input: InputStream): ByteArray = when {
-    uri.endsWith(".gz") -> GZIPInputStream(input).readBytes()
+    uri.endsWith(".gz") -> Limited(GZIPInputStream(input), MOST_TEXT).readBytes()
     uri.endsWith("_djvu.xml") -> wordsOf(input.bufferedReader()).toByteArray()
-    else -> input.readBytes()
+    else -> Limited(input, MOST_TEXT).readBytes()
   }
 
   /** The start of a file, up to the end of a line so that no letter is cut in half. */
@@ -357,29 +357,42 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
     if (online && ready.exists()) return ready.readText()
     dir.deleteRecursively()
     dir.mkdirs()
-    val texts = JSONObject()
     val input = if (online) download(uri)
     else context.contentResolver.openInputStream(uri.toUri()) ?: throw IOException("Can't open $uri")
+    val texts = try {
+      unzip(input, dir)
+    } catch (error: Exception) {
+      dir.deleteRecursively()
+      throw error
+    }
+    val book = JSONObject().put("dir", dir.toUri().toString().trimEnd('/')).put("texts", texts).toString()
+    if (online) ready.writeText(book)
+    return book
+  }
+
+  /** Puts the pictures of a book in a folder, and returns its texts. */
+  private fun unzip(input: InputStream, dir: File): JSONObject {
+    val texts = JSONObject()
     ZipInputStream(input.buffered()).use { zip ->
+      val words = Limited(zip, MOST_TEXT)
+      val pictures = Limited(zip, MOST_PICTURES)
       while (true) {
         val entry = zip.nextEntry ?: break
         if (entry.isDirectory) continue
         when (entry.name.substringAfterLast('.').lowercase()) {
-          "xml", "opf", "ncx", "xhtml", "html", "htm" -> texts.put(entry.name, zip.readBytes().toString(Charsets.UTF_8))
+          "xml", "opf", "ncx", "xhtml", "html", "htm" -> texts.put(entry.name, words.readBytes().toString(Charsets.UTF_8))
           "jpg", "jpeg", "png", "gif", "webp" -> {
             val target = File(dir, entry.name)
             if (!target.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
               throw IOException("The book holds a file that points outside itself")
             }
             target.parentFile?.mkdirs()
-            target.outputStream().use { zip.copyTo(it) }
+            target.outputStream().use { pictures.copyTo(it) }
           }
         }
       }
     }
-    val book = JSONObject().put("dir", dir.toUri().toString().trimEnd('/')).put("texts", texts).toString()
-    if (online) ready.writeText(book)
-    return book
+    return texts
   }
 
   /** Unpacked as it arrives, so nothing waits for the whole file. */
@@ -417,6 +430,10 @@ class DeviceModule(private val context: ReactApplicationContext) : NativeDeviceS
 
   companion object {
     private const val PLAIN = "plain"
+
+    /** The longest books have a tenth of this. */
+    private const val MOST_TEXT = 64L * 1024 * 1024
+    private const val MOST_PICTURES = 1024L * 1024 * 1024
 
     /** Dots looked at across a cover, and down it. */
     private const val SAMPLES = 64
