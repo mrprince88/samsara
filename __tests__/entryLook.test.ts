@@ -1,4 +1,4 @@
-import { entryLabel, playsAt, scoredBy, wholePage } from '../src/data/entryLook';
+import { entryLabel, nuvioLink, playsAt, scoredBy, wholePage } from '../src/data/entryLook';
 import type { EntryKind, Placed } from '../src/data/lists';
 
 const entry = (kind: EntryKind, links: [name: string, url: string][] = []) => ({
@@ -21,6 +21,20 @@ test('a film or a documentary only plays where it can be seen', () => {
   expect(playsAt(entry('doc', [IMDB, ['About', 'https://notyoutube.com.example/']]))).toBeNull();
   // A book is read at the archive, whatever its links say.
   expect(playsAt(entry('book', [['Watch', 'https://www.youtube.com/watch?v=abc']]))).toBeNull();
+});
+
+test('films and shows have a page in Nuvio, by their number at IMDb', () => {
+  const at = (kind: EntryKind, links: [string, string][], episodes: number | null = null) =>
+    nuvioLink({ ...entry(kind, links), episodes });
+  const boxd: [string, string] = ['Letterboxd', 'https://letterboxd.com/film/one/'];
+  expect(at('film', [IMDB, boxd])).toBe('nuvio://meta?type=movie&id=tt0000001');
+  expect(at('tv', [IMDB])).toBe('nuvio://meta?type=series&id=tt0000001');
+  expect(at('anime', [IMDB])).toBe('nuvio://meta?type=series&id=tt0000001');
+  expect(at('anime', [IMDB, boxd])).toBe('nuvio://meta?type=movie&id=tt0000001');
+  expect(at('doc', [IMDB])).toBe('nuvio://meta?type=movie&id=tt0000001');
+  expect(at('doc', [IMDB], 6)).toBe('nuvio://meta?type=series&id=tt0000001');
+  expect(at('talk', [IMDB])).toBeNull();
+  expect(at('film', [boxd])).toBeNull();
 });
 
 test('a picture for a whole page is asked for by the size in its address', () => {

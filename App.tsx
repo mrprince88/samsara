@@ -10,6 +10,7 @@ import { sync } from './src/state/account';
 import { useArticlesUpkeep } from './src/state/articles';
 import { useAppBook } from './src/state/book';
 import { useListsUpkeep } from './src/state/lists';
+import { useNuvioUpkeep } from './src/state/nuvio';
 import { checkNotices } from './src/state/notices';
 import { ThemeProvider, useColors, useIsDark } from './src/theme';
 import { CoverForSystem } from './src/ui/CoverForSystem';
@@ -25,6 +26,7 @@ export default function App() {
   const book = useAppBook();
   useArticlesUpkeep();
   useListsUpkeep();
+  useNuvioUpkeep();
   useEffect(() => {
     const later = requestIdleCallback(() => {
       sync()

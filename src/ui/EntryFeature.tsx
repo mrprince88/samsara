@@ -9,10 +9,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KIND, lightOf, playsAt, scoreOf, wholePage } from '../data/entryLook';
+import { KIND, lightOf, nuvioLink, playsAt, scoreOf, wholePage } from '../data/entryLook';
 import type { Placed } from '../data/lists';
 import { openEntry } from '../nav/actions';
 import { useFrontWhen } from '../state/book';
+import { useHasNuvio } from '../state/nuvio';
 import { space, useColors, useLayout } from '../theme';
 import { Button, Icon, Txt } from './base';
 import { usePane } from './dock';
@@ -111,6 +112,7 @@ export function EntryFeature({
 }) {
   const { background } = useColors();
   const insets = useSafeAreaInsets();
+  const hasNuvio = useHasNuvio();
   const { pane, beside, under, height, picture, words } = usePlaces(wide);
   // The order stays as it is, whatever is ticked, until the page is built again.
   const [ids, setIds] = useState(() => shuffled(entries));
@@ -145,7 +147,8 @@ export function EntryFeature({
       </View>
     );
   const plays = playsAt(entry);
-  const link = plays ?? entry.links[0];
+  const inNuvio = hasNuvio ? nuvioLink(entry) : null;
+  const link = inNuvio ? { name: 'Nuvio', url: inNuvio } : plays ?? entry.links[0];
   // Only the one in front and those on either side of it are built.
   const near = held.map((one, i) => ({ one, i })).slice(Math.max(0, front - 1), front + 2);
   return (
@@ -232,7 +235,7 @@ export function EntryFeature({
           />
           {link ? (
             <OnCard
-              icon={plays ? 'play' : 'browser'}
+              icon={plays || inNuvio ? 'play' : 'browser'}
               label={`${entry.title} on ${link.name}`}
               onPage
               onPress={() => openLink(link.url)}

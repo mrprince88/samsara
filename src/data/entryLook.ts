@@ -73,6 +73,18 @@ export function playsAt({ kind: of, links }: Pick<Entry, 'kind' | 'links'>): Ent
   return links.find(({ name, url }) => /^watch\b/i.test(name) || SHOWS_IT.test(url)) ?? null;
 }
 
+/** Its page in Nuvio, which knows films and shows by their number at IMDb. Talks and podcasts aren't there. */
+export function nuvioLink({ kind: of, links, episodes }: Pick<Entry, 'kind' | 'links' | 'episodes'>): string | null {
+  if (KIND[of].sign !== 'watch' || of === 'talk') return null;
+  const numbers = links.map(({ url }) => /^https?:\/\/(?:\w+\.)?imdb\.com\/title\/(tt\d+)/.exec(url)?.[1]);
+  const number = numbers.find(Boolean);
+  if (!number) return null;
+  // Letterboxd has films only, those among the anime too.
+  const isFilm = links.some(({ name }) => name === 'Letterboxd');
+  const isSeries = of === 'tv' || (of === 'anime' ? !isFilm : (episodes ?? 0) > 1);
+  return `nuvio://meta?type=${isSeries ? 'series' : 'movie'}&id=${number}`;
+}
+
 /** What lights a page with it: its colour where that's known, as its picture needn't be looked at then. */
 export const lightOf = (entry: Pick<Entry, 'id' | 'colour' | 'cover' | 'title'>) => ({
   key: entry.id,

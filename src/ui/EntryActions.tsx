@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { KIND, playsAt } from '../data/entryLook';
+import { KIND, nuvioLink, playsAt } from '../data/entryLook';
 import { itemsById } from '../data/library';
 import { useCopies, useEntry, type Placed } from '../data/lists';
 import { Player } from '../native';
+import { useHasNuvio } from '../state/nuvio';
 import { canResume, usePlayer } from '../state/player';
 import { playNow, readOn } from '../state/start';
 import { useColors, useLayout } from '../theme';
@@ -22,6 +23,7 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
   const { width } = useLayout();
   const entry = useEntry(id);
   const copies = useCopies(id);
+  const hasNuvio = useHasNuvio();
   if (!entry) return null;
   const { kind, mark } = entry;
   const { read = null, listen = null } = copies ?? {};
@@ -50,8 +52,10 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
       testID="entry_no"
     />
   );
-  const link = playsAt(entry);
-  if (!isFree && !link) {
+  const link = playsAt(entry)?.url;
+  const nuvio = hasNuvio ? nuvioLink(entry) : null;
+  const opens = nuvio ?? link;
+  if (!isFree && !opens) {
     const isDone = mark === 'done';
     return (
       <View style={[styles.row, style]}>
@@ -98,13 +102,13 @@ export function EntryActions({ id, style }: { id: string; style?: StyleProp<View
         <Hear id={listen} entry={entry} />
       ) : (
         <Button
-          accessibilityHint="Leaves the app"
+          accessibilityHint={nuvio ? 'Opens it in Nuvio' : 'Leaves the app'}
           icon={kind === 'podcast' ? 'audio' : 'play'}
           inBar
-          onPress={() => openLink(link!.url)}
+          onPress={() => openLink(opens!)}
           style={styles.main}
           testID="entry_open"
-          title={kind === 'podcast' ? 'Listen' : 'Watch'}
+          title={nuvio ? 'Nuvio' : kind === 'podcast' ? 'Listen' : 'Watch'}
         />
       )}
       {rounds.filter(Boolean).slice(0, width < 350 ? 2 : 3)}
