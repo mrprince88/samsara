@@ -42,7 +42,7 @@ import { finishBook } from '../state/finished';
 import { clearMessage, showMessage } from '../state/messages';
 import { usePlayer } from '../state/player';
 import type { HeardAt } from '../state/together';
-import { CoverTheme, radius, space, useColors } from '../theme';
+import { CoverTheme, radius, space, useColors, useIsDark } from '../theme';
 import { Button, FullMessage, IconButton, TextButton, Txt } from '../ui/base';
 import type { Seen } from '../ui/BookBlock';
 import { BookSheet, HighlightList } from '../ui/BookSheet';
@@ -520,6 +520,7 @@ function PagesScreen({
     top.current = paragraph;
   }, []);
   const paper = usePaper();
+  const isDark = useIsDark();
   const insets = useSafeAreaInsets();
   const here = place?.page ?? saved ?? 1;
 
@@ -689,6 +690,7 @@ function PagesScreen({
                 accessibilityLabel={place ? `Page ${place.page} of ${place.pages}` : 'Pages'}
                 accessible
                 initialPage={here}
+                isDark={isDark}
                 look={look ? JSON.stringify([look.id, look.page, look.boxes]) : ''}
                 onFail={e => onFail?.(e.nativeEvent.message)}
                 onPageChange={e => arrive(e.nativeEvent.page, e.nativeEvent.pages)}

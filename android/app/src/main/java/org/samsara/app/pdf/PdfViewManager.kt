@@ -47,6 +47,11 @@ class PdfViewManager : SimpleViewManager<PdfView>(), SamsaraPdfViewManagerInterf
   @ReactProp(name = "initialPage", defaultInt = 1)
   override fun setInitialPage(view: PdfView, value: Int) = change(view) { copy(page = value) }
 
+  @ReactProp(name = "isDark", defaultBoolean = true)
+  override fun setIsDark(view: PdfView, value: Boolean) {
+    view.isDark = value
+  }
+
   @ReactProp(name = "look")
   override fun setLook(view: PdfView, value: String?) = view.look(value.orEmpty())
 

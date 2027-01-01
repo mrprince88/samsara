@@ -10,6 +10,8 @@ export interface NativeProps extends ViewProps {
   scans?: string;
   /** Pages count from 1. */
   initialPage?: CodegenTypes.WithDefault<CodegenTypes.Int32, 1>;
+  /** What a page looks like until it's drawn. */
+  isDark?: CodegenTypes.WithDefault<boolean, true>;
   /**
    * A page to go to, and what to light up on it, as JSON: [id, page, [left, top, right, bottom][]], from 0 to 1. With the
    * id of the last one it only lights up.

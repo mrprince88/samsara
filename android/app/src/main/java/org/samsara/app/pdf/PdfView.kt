@@ -90,9 +90,8 @@ class PdfView(context: Context) : View(context) {
   private var handleShownAt = 0L
 
   private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-  private val blank = Paint().apply { color = 0xFF242424.toInt() }
+  private val blank = Paint()
   private val note = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = 0xFFB4B1AC.toInt()
     typeface = letters
     textSize = 15 * density
     textAlign = Paint.Align.CENTER
@@ -112,6 +111,19 @@ class PdfView(context: Context) : View(context) {
   private val rect = RectF()
   /** Amber, on paper of any colour. */
   private val litPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80F0A02C.toInt() }
+
+  /** Whether a page that isn't drawn yet is dark, as the rest of the app is. */
+  var isDark = true
+    set(value) {
+      field = value
+      blank.color = if (value) 0xFF242424.toInt() else 0xFFEBEAE7.toInt()
+      note.color = if (value) 0xFFB4B1AC.toInt() else 0xFF66635E.toInt()
+      invalidate()
+    }
+
+  init {
+    isDark = true
+  }
 
   /** Opens the PDF at `uri`, or the list of scans if there is one. */
   fun open(uri: String, scans: String, page: Int) {
