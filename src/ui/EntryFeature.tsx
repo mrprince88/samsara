@@ -18,6 +18,7 @@ import { Button, Icon, Txt } from './base';
 import { usePane } from './dock';
 import { markEntry, OnCard, openLink } from './entry';
 import { Glow } from './Glow';
+import { DrawnCover } from './Jacket';
 import { TOP_LIGHT, useFront } from './Lights';
 import { isStill, Touch } from './motion';
 
@@ -83,7 +84,8 @@ const BEHIND = 320;
 const wash = (from: 'top' | 'bottom', page: string, stops: string): ViewStyle => ({
   backgroundImage: `linear-gradient(${from === 'top' ? 180 : 0}deg, ${stops.replace(/#/g, page)})`,
 });
-const OVER_TOP = '#F2 0%, #E0 54%, #A6 72%, #00 100%';
+/** Nearly closed as far as the names of the parts reach, as most posters have lettering up there. */
+const OVER_TOP = '#F5 0%, #F5 52%, #A6 74%, #00 100%';
 /** How far that reaches under the clock. */
 const SHADED = 232;
 const OVER_FOOT = '#FF 0%, #FF 26%, #D9 52%, #8C 72%, #00 100%';
@@ -299,9 +301,16 @@ function Picture({ uri, width, shape }: { uri: string; width: number; shape: num
     { width: across, height: down, left: (width - across) / 2, top: (width * shape - down) / 2 },
   ];
   const large = wholePage(uri);
+  const [failed, setFailed] = useState(false);
   return (
     <>
-      <Image resizeMethod="resize" source={{ uri }} style={style} />
+      {failed ? (
+        <View style={style}>
+          <DrawnCover uri={uri} audio={false} width={across} height={down} />
+        </View>
+      ) : (
+        <Image onError={() => setFailed(true)} resizeMethod="resize" source={{ uri }} style={style} />
+      )}
       {large === uri ? null : (
         <Image resizeMethod="resize" source={{ uri: large }} style={style} testID="feature_picture" />
       )}
